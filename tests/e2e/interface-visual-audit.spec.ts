@@ -39,6 +39,10 @@ test.describe("Interface visual and responsive acceptance", () => {
           await expect(page.locator("main ol li")).toHaveCount(3);
           await expect(page.locator("main")).not.toContainText(/\\n|## FAQ/);
         }
+        if (route.path === "/" && viewport.width < 1024) {
+          await expect(page.getByRole("button", { name: "Открыть меню" })).toBeVisible();
+          await expect(page.getByRole("link", { name: "Перейти к основному содержимому" })).toBeAttached();
+        }
         // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
         // в mobile emulation браузер может не завершить загрузку webfont
         // до screenshot, а это не должно блокировать responsive-проверку.
