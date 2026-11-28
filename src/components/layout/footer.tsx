@@ -6,7 +6,7 @@ import { usePublishedBrand } from "@/hooks/use-published-cms";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { siteConfig, getCopyrightYears } from "@/lib/site-config";
-import { Cake, Mail, Phone, MapPin, Sparkles } from "lucide-react";
+import { Cake, Mail, Phone, MapPin, Send } from "lucide-react";
 import type { ViewKey } from "@/lib/types";
 
 const FOOTER_COLUMNS: {
@@ -117,13 +117,15 @@ export function Footer() {
                 <Mail className="h-4 w-4" />
                 {siteConfig.supportEmail}
               </a>
-              <a
-                href={`tel:${siteConfig.phoneHref}`}
-                className="flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
-              >
-                <Phone className="h-4 w-4" />
-                {siteConfig.phone}
-              </a>
+              {siteConfig.phone && siteConfig.phoneHref && (
+                <a
+                  href={`tel:${siteConfig.phoneHref}`}
+                  className="flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
+                >
+                  <Phone className="h-4 w-4" />
+                  {siteConfig.phone}
+                </a>
+              )}
               {siteConfig.address && (
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <MapPin className="h-4 w-4" />
@@ -131,6 +133,32 @@ export function Footer() {
                 </div>
               )}
             </div>
+            {(siteConfig.telegramUrl || siteConfig.vkUrl) && (
+              <nav aria-label="Социальные сети" className="mt-5 flex items-center gap-2">
+                {siteConfig.telegramUrl && (
+                  <a
+                    href={siteConfig.telegramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Telegram"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                )}
+                {siteConfig.vkUrl && (
+                  <a
+                    href={siteConfig.vkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="ВКонтакте"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    <span className="text-sm font-bold" aria-hidden="true">vk</span>
+                  </a>
+                )}
+              </nav>
+            )}
           </div>
 
           {/* Link columns */}
