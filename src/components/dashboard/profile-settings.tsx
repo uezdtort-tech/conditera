@@ -176,11 +176,11 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
       } catch (error) {
         if (controller.signal.aborted) return;
         // Не блокируем редактирование, если профильный API временно недоступен.
-        setName(user.name || "");
-        setPhone(user.phone || "");
-        setBio((user as { bio?: string }).bio || "");
-        setAvatar(user.avatar || "");
-        setAddresses((user as { addresses?: AddressItem[] }).addresses || []);
+        setName(user?.name || "");
+        setPhone(user?.phone || "");
+        setBio((user as { bio?: string } | undefined)?.bio || "");
+        setAvatar(user?.avatar || "");
+        setAddresses((user as { addresses?: AddressItem[] } | undefined)?.addresses || []);
         console.error("[profile-settings] profile load failed:", error);
       }
     };
