@@ -1,6 +1,7 @@
 "use client";
 
 import { useAppStore } from "@/lib/store";
+import type { Confectioner } from "@/lib/types";
 import { useConfectioners, type ConfectionerPublic } from "@/lib/supabase/use-marketplace";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -189,7 +190,7 @@ function mapDashboardConfectioner(c: ConfectionerPublic) {
     joinedAt: c.joinedAt,
     selfPickup: c.selfPickup,
     deliveryOptions: (c.deliveryOptions || ["own"]) as any,
-  } as typeof MOCK_CONFECTIONERS[number];
+  } as Confectioner;
 }
 
 export function ConfectionerDashboard() {
