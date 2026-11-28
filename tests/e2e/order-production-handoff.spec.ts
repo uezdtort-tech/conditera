@@ -115,11 +115,21 @@ test.describe("Полный заказ: оплата → производств�
       paymentWebhookResponse.status(),
       `Mock provider callback must settle payment before production starts: ${JSON.stringify(paymentWebhookPayload)}`,
     ).toBe(200);
-    const settledOrderResponse = await page.request.get(
-      `${BASE_URL}/api/orders/${encodeURIComponent(createdOrderId)}`,
-    );
-    expect(settledOrderResponse.status()).toBe(200);
-    const settledOrderPayload = await settledOrderResponse.json();
+    const settledOrderResponse = await page.evaluate(async (orderId) => {
+      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      return {
+        status: response.status,
+        body: await response.json().catch(async () => ({ raw: (await response.text()).slice(0, 500) })),
+      };
+    }, createdOrderId);
+    expect(
+      settledOrderResponse.status,
+      `Settled order must remain readable: ${JSON.stringify(settledOrderResponse.body)}`,
+    ).toBe(200);
+    const settledOrderPayload = settledOrderResponse.body;
     expect(settledOrderPayload.order?.payment_status).toBe("escrow");
     await expect(page.getByText(/Платёж создан в демо-режиме/)).toBeVisible();
 
