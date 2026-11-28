@@ -141,6 +141,11 @@ export default function DashboardPage(): React.JSX.Element {
       setAuthModalOpen(true);
       return;
     }
+    // Защита от гонки гидратации: при перезагрузке dashboard мог успеть
+    // открыть AuthModal на кратковременном user=null. Если пользователь уже
+    // восстановлен, модалка входа не должна перекрывать авторизованный кабинет.
+    if (authModalOpen) setAuthModalOpen(false);
+
     const userChanged = lastUserIdRef.current !== user.id;
     lastUserIdRef.current = user.id;
     // Если view не дашборд ИЛИ пользователь сменился — выставляем по роли.
