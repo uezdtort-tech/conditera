@@ -19,6 +19,16 @@ assert.match(
   /^      KONG_PLUGINS: .*\brate-limiting\b.*$/m,
   "KONG_PLUGINS must include rate-limiting because supabase/kong.yml configures that plugin."
 );
+const pluginsLine = compose.match(/^      KONG_PLUGINS: (.+)$/m)?.[1] ?? "";
+const configuredPlugins = new Set(pluginsLine.split(",").map((name) => name.trim()));
+const requiredPlugins = [...new Set(
+  [...kongTemplate.matchAll(/^\\s*- name: ([a-z0-9-]+)\\s*$/gm)]
+    .map((match) => match[1])
+    .filter((name) => ["cors", "key-auth", "acl", "rate-limiting"].includes(name))
+)];
+for (const plugin of requiredPlugins) {
+  assert.ok(configuredPlugins.has(plugin), `KONG_PLUGINS is missing required plugin: ${plugin}`);
+}
 assert.match(compose, /^      KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: "160k"\s*$/m);
 assert.match(compose, /^      KONG_NGINX_PROXY_PROXY_BUFFERS: "64 160k"\s*$/m);
 assert.match(compose, /^      KONG_NGINX_PROXY_PROXY_BUSY_BUFFERS_SIZE: "320k"\s*$/m);
@@ -36,5 +46,8 @@ assert.match(kongTemplate, /\$\{SUPABASE_SERVICE_KEY\}/);
 assert.doesNotMatch(kongTemplate, /\$\{(?:ANON_KEY|SERVICE_ROLE_KEY)\}/);
 assert.match(entrypoint, /unresolved API-key placeholders remain/);
 assert.match(entrypoint, /placeholder\/test API keys are forbidden/);
+assert.match(entrypoint, /chown kong/);
+assert.match(entrypoint, /id -u/);
+assert.match(entrypoint, /chmod 600/);
 
 console.log("Kong Compose contract: PASS (DB-less mode, typed proxy buffers, explicit key injection and rendered declarative config).");
