@@ -158,6 +158,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const category = searchParams.get("category");
     const search = searchParams.get("q");
     const confectionerId = searchParams.get("confectionerId");
+    const selectedCity = searchParams.get("city") || request.cookies.get("selected_city_name")?.value || null;
     const sort = searchParams.get("sort") || "popular";
 
     // mine=1 — личный каталог кондитера: владелец резолвится ТОЛЬКО из сессии
@@ -233,6 +234,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           // Категории с таким slug нет в БД — товаров по ней не может быть
           return NextResponse.json({ products: [], total: 0, limit, offset });
         }
+      }
+    }
+
+    // Город из явного фильтра или SSR-cookie. В products.confectioner_id хранится auth.users.id,
+    // поэтому сначала резолвим город в confectioners.userId, затем фильтруем товары.
+    let cityConfectionerIds: string[] | null = null;
+    if (selectedCity && !mineUserId) {
+      const { data: cityConfectioners, error: cityError } = await supabaseAdmin
+        .from("confectioners").select("userId").eq("city", selectedCity);
+      if (cityError) {
+        console.error("[products] city filter error:", cityError.message);
+        return NextResponse.json({ error: "City filter unavailable" }, { status: 503 });
+      }
+      cityConfectionerIds = (cityConfectioners || []).map((row: { userId: string }) => row.userId).filter(Boolean);
+      if (cityConfectionerIds.length === 0) {
+        return NextResponse.json({ products: [], total: 0, limit, offset });
       }
     }
 
@@ -381,6 +398,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
       if (categoryIds) candidatesQuery = candidatesQuery.in("category_id", categoryIds);
       if (confectionerId) candidatesQuery = candidatesQuery.eq("confectioner_id", confectionerId);
+      if (cityConfectionerIds) candidatesQuery = candidatesQuery.in("confectioner_id", cityConfectionerIds);
       candidatesQuery = candidatesQuery.range(0, SEARCH_CANDIDATES_CAP - 1);
 
       const { data: rows, error } = await candidatesQuery;
@@ -466,6 +484,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     if (categoryIds) countQuery = countQuery.in("category_id", categoryIds);
     if (confectionerId) countQuery = countQuery.eq("confectioner_id", confectionerId);
+    if (cityConfectionerIds) countQuery = countQuery.in("confectioner_id", cityConfectionerIds);
     const { count: totalCount, error: countError } = await countQuery;
     if (countError) {
       console.error("[products] GET count error:", countError.message);
@@ -475,6 +494,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (confectionerId) {
       query = query.eq("confectioner_id", confectionerId);
     }
+    if (cityConfectionerIds) query = query.in("confectioner_id", cityConfectionerIds);
     if (categoryIds) {
       query = query.in("category_id", categoryIds);
     }
