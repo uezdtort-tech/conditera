@@ -1,6 +1,7 @@
 "use client";
 
 import { useAppStore } from "@/lib/store";
+import { useConfectioners, type ConfectionerPublic } from "@/lib/supabase/use-marketplace";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -154,11 +155,49 @@ import { ConfectionerProcurement } from "@/components/dashboard/confectioner-pro
 import { serverLogout } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 
+function mapDashboardConfectioner(c: ConfectionerPublic) {
+  return {
+    id: c.id,
+    userId: c.userId,
+    businessName: c.businessName,
+    slug: c.slug,
+    description: c.description,
+    avatar: c.avatar,
+    cover: c.cover || undefined,
+    location: (c.location as any) || {
+      country: "Россия", region: "", city: c.city, district: "", street: "",
+      house: "", apartment: "", postalCode: "", lat: 0, lng: 0,
+    },
+    city: c.city,
+    rating: c.rating,
+    reviewsCount: c.reviewsCount,
+    ordersCount: c.ordersCount,
+    verified: c.verified,
+    trustLevel: (c.trustLevel || "NEW") as any,
+    tariff: (c.tariff || "START") as any,
+    legalInfo: {
+      status: "NPD" as const,
+      npdRegisteredAt: c.joinedAt,
+      documentsVerified: c.verified,
+      verifiedAt: c.verified ? c.joinedAt : undefined,
+    },
+    taxMode: "NPD" as const,
+    specialization: c.specialization || [],
+    portfolioImages: c.portfolioImages || [],
+    followersCount: c.followersCount,
+    responseTime: c.responseTime,
+    joinedAt: c.joinedAt,
+    selfPickup: c.selfPickup,
+    deliveryOptions: (c.deliveryOptions || ["own"]) as any,
+  } as typeof MOCK_CONFECTIONERS[number];
+}
+
 export function ConfectionerDashboard() {
   const router = useRouter();
   const navigate = useAppStore((s) => s.navigate);
   const user = useAppStore((s) => s.user);
   const confectioners = useAppStore((s) => s.confectioners);
+  const { data: liveConfectioners, isLoading: confectionersLoading } = useConfectioners({ sort: "rating", limit: 100 });
   const orders = useAppStore((s) => s.orders);
   const allProducts = useAppStore((s) => s.products);
   // Этап 10 §D1: store-заявки удалены — реальные приходят из useRealInquiries() ниже
@@ -253,7 +292,24 @@ export function ConfectionerDashboard() {
     );
   }
 
-  const confectioner = confectioners.find((c) => c.userId === user.id) || confectioners[0];
+  const confectioner =
+    confectioners.find((c) => c.userId === user.id) ||
+    liveConfectioners?.map(mapDashboardConfectioner).find((c) => c.userId === user.id) ||
+    null;
+
+  // Никогда не подменяем профиль текущего пользователя первым элементом общего
+  // списка: это раскрывает чужие данные и привязывает заказы к чужому кабинету.
+  if (!confectioner && confectionersLoading) {
+    return <div className="container mx-auto px-4 py-20 text-center" role="status">Загружаем профиль кондитера…</div>;
+  }
+  if (!confectioner) {
+    return (
+      <div className="container mx-auto px-4 py-20 text-center">
+        <h2 className="font-display text-2xl font-bold mb-2">Профиль кондитера не найден</h2>
+        <p className="text-muted-foreground">Завершите регистрацию профиля кондитера, чтобы открыть рабочий кабинет.</p>
+      </div>
+    );
+  }
   const storeMyOrders = orders.filter((o) => o.confectionerId === confectioner.id);
   // API-заказы уже скоупнуты ролью на сервере; фильтр по store-id ('c0' vs uuid) не нужен
   const myOrders = ordersStale ? storeMyOrders : apiOrders || storeMyOrders;
