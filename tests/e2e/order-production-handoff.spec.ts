@@ -253,6 +253,9 @@ test.describe("Полный заказ: оплата → производств�
 
       const workspace = confectionerPage.getByTestId("order-workspace-dialog");
       await expect(workspace).toBeVisible({ timeout: 15_000 });
+      const productionTab = workspace.getByRole("tab", { name: "Производство", exact: true });
+      await expect(productionTab).toBeVisible({ timeout: 10_000 });
+      await productionTab.click();
 
       // CONFIRMED → IN_PRODUCTION.
       const startProduction = workspace.getByTestId("order-action-production-start");
