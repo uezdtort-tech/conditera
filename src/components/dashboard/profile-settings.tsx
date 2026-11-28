@@ -115,6 +115,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
   const uploadAvatar = useUploadAvatar();
 
   // Локальное состояние формы
+  const [profileLoading, setProfileLoading] = React.useState(true);
   const [name, setName] = React.useState(user?.name || "");
   const [phone, setPhone] = React.useState(user?.phone || "");
   const [bio, setBio] = React.useState((user as { bio?: string })?.bio || "");
@@ -153,6 +154,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
   // неполный набор полей и может гидратироваться позже, чем эта вкладка.
   React.useEffect(() => {
     const controller = new AbortController();
+    setProfileLoading(true);
     const loadProfile = async (): Promise<void> => {
       try {
         const headers = await getSessionAuthHeaders();
@@ -182,6 +184,8 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
         setAvatar(user?.avatar || "");
         setAddresses((user as { addresses?: AddressItem[] } | undefined)?.addresses || []);
         console.error("[profile-settings] profile load failed:", error);
+      } finally {
+        if (!controller.signal.aborted) setProfileLoading(false);
       }
     };
     void loadProfile();
@@ -380,6 +384,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
                 id="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                disabled={profileLoading}
                 placeholder="Как вас зовут"
               />
             </div>
@@ -389,6 +394,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
                 id="phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
+                disabled={profileLoading}
                 placeholder="+7 (000) 000-00-00"
               />
             </div>
@@ -400,11 +406,12 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
             id="bio"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
+            disabled={profileLoading}
             placeholder="Расскажите немного о себе"
             rows={3}
           />
         </div>
-        <Button onClick={handleSaveProfile} disabled={isSaving}>
+        <Button onClick={handleSaveProfile} disabled={isSaving || profileLoading}>
           <Save className="h-4 w-4 mr-2" />
           {isSaving ? "Сохранение..." : "Сохранить"}
         </Button>
