@@ -89,7 +89,7 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   }
   const telegramToken = values.get("TELEGRAM_BOT_TOKEN") || "";
   if (telegramToken && !/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(telegramToken)) {
-    errors.push("TELEGRAM_BOT_TOKEN: некорректный формат токена Bot API");
+    errors.push("TELEGRAM_BOT_TOKEN: неверный формат значения");
   }
   const telegramChannel = values.get("TELEGRAM_CHANNEL_ID") || "";
   if (telegramChannel && !/^(?:@[A-Za-z0-9_]{5,}|-100\d{5,})$/.test(telegramChannel)) {
