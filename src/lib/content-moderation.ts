@@ -411,6 +411,14 @@ export async function moderateContent(
       auto_reason: reasons.join("; ") || null,
       flagged_keywords: matchedRules,
       manual_status: manualStatus,
+      // Dedicated columns are indexed for moderation queue search and ops
+      // verification; content_snapshot remains the canonical full payload.
+      author_name: input.authorName || null,
+      title: title || null,
+      content,
+      images,
+      auto_score: maxScore,
+      violations,
       content_snapshot: {
         title: title || null,
         content,
