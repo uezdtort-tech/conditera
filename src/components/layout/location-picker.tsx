@@ -159,7 +159,7 @@ export function LocationPicker() {
       </Button>
 
       {suggestedCity && (
-        <div role="status" className="absolute left-0 top-full z-[70] mt-2 w-[min(21rem,calc(100vw-2rem))] rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl">
+        <div role="status" className="fixed left-4 right-4 top-20 z-[70] mx-auto w-auto max-w-[21rem] rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl">
           <div className="text-sm font-medium">Ваш город — {suggestedCity.name}?</div>
           <div className="mt-2 flex gap-2">
             <Button size="sm" className="flex-1" onClick={() => applyCity(suggestedCity, "geo")}>Да, всё верно</Button>
