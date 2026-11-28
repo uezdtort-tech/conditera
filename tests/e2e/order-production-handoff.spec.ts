@@ -127,26 +127,41 @@ test.describe("Полный заказ: оплата → производств�
         },
       },
     });
-    const paymentWebhookPayload = await paymentWebhookResponse.json().catch(() => ({}));
+    const paymentWebhookText = await paymentWebhookResponse.text();
+    let paymentWebhookPayload: Record<string, unknown> = {};
+    try {
+      paymentWebhookPayload = JSON.parse(paymentWebhookText) as Record<string, unknown>;
+    } catch {
+      paymentWebhookPayload = { raw: paymentWebhookText.slice(0, 500) };
+    }
     expect(
       paymentWebhookResponse.status(),
       `Mock provider callback must settle payment before production starts: ${JSON.stringify(paymentWebhookPayload)}`,
     ).toBe(200);
     const settledOrderResponse = await page.evaluate(async (orderId) => {
+      const token = sessionStorage.getItem("cd_access_token");
       const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
-        credentials: "same-origin",
-        headers: { Accept: "application/json" },
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       });
-      return {
-        status: response.status,
-        body: await response.json().catch(async () => ({ raw: (await response.text()).slice(0, 500) })),
-      };
+      const responseText = await response.text();
+      let body: unknown;
+      try {
+        body = JSON.parse(responseText);
+      } catch {
+        body = { raw: responseText.slice(0, 500) };
+      }
+      return { status: response.status, body };
     }, createdOrderId);
     expect(
       settledOrderResponse.status,
       `Settled order must remain readable: ${JSON.stringify(settledOrderResponse.body)}`,
     ).toBe(200);
-    const settledOrderPayload = settledOrderResponse.body;
+    const settledOrderPayload = settledOrderResponse.body as { order?: { payment_status?: string } };
     expect(settledOrderPayload.order?.payment_status).toBe("escrow");
     await expect(page.getByText(/Платёж создан в демо-режиме/)).toBeVisible();
 
