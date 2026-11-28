@@ -62,6 +62,7 @@ async function verifyRoleProfile(
     const response = await saveResponse;
     const savePayload = await response.json().catch(() => ({}));
     expect(response.status(), `PATCH profile failed for ${email}: ${JSON.stringify(savePayload)}`).toBe(200);
+    expect(savePayload.profile).toMatchObject({ name: updatedName, phone: updatedPhone, bio: updatedBio });
 
     await page.reload();
     // После полной перезагрузки Zustand восстанавливает роль асинхронно,
@@ -73,10 +74,29 @@ async function verifyRoleProfile(
     await expect(page.locator("#phone")).toHaveValue(updatedPhone);
     await expect(page.locator("#bio")).toHaveValue(updatedBio);
 
-    const profileResponse = await page.request.get(`${BASE_URL}/api/profile`);
-    expect(profileResponse.status()).toBe(200);
-    const payload = await profileResponse.json();
-    expect(payload.profile).toMatchObject({ name: updatedName, phone: updatedPhone, bio: updatedBio });
+    const profileResult = await page.evaluate(async () => {
+      const token = sessionStorage.getItem("cd_access_token");
+      const response = await fetch("/api/profile", {
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const responseText = await response.text();
+      let payload: unknown;
+      try {
+        payload = JSON.parse(responseText);
+      } catch {
+        payload = { raw: responseText.slice(0, 500) };
+      }
+      return { status: response.status, payload };
+    });
+    expect(profileResult.status, `GET profile failed: ${JSON.stringify(profileResult.payload)}`).toBe(200);
+    expect(profileResult.payload).toMatchObject({
+      profile: { name: updatedName, phone: updatedPhone, bio: updatedBio },
+    });
     return updatedName;
   } finally {
     await page.request.post(`${BASE_URL}/api/auth/logout`).catch(() => undefined);
