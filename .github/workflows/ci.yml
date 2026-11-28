@@ -485,8 +485,10 @@ jobs:
       - name: Scanner downgrade-rule adversarial regression
         run: node scripts/verify/scan-evidence-rules-verify.mjs
 
-      - name: Production env template contract
-        run: node scripts/verify/production-env-template.mjs
+      - name: Production env template and preflight contract
+        run: |
+          node scripts/verify/production-env-template.mjs
+          node scripts/verify/production-env-preflight-test.mjs
 
       - name: Route error-capture coverage (DEPLOY-01 §3)
         # Гвард единой регистрации ошибок: каждый маршрут критичного
