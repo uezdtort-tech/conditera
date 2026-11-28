@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
     .from("cities")
     .select("id,name,slug,region,latitude,longitude,is_major", { count: "exact" })
     .eq("is_active", true)
-    .or(`name.ilike.%${safeQuery}%,region.ilike.%${safeQuery}%`)
+    .ilike("name", `%${safeQuery}%`)
     .order("is_major", { ascending: false })
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true })
