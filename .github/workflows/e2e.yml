@@ -28,7 +28,9 @@ name: E2E Tests
 # одновременно занимать runner-ы идентичными Chromium/mobile E2E.
 concurrency:
   group: e2e-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  # Push и pull_request для одного PR могут прийти почти одновременно.
+  # Не отменяем уже работающую проверку; следующий запуск ждёт в очереди.
+  cancel-in-progress: false
 
 on:
   schedule:
