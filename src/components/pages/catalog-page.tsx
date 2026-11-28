@@ -248,7 +248,7 @@ export function CatalogPage() {
       });
     }
     return result;
-  }, [products, searchQuery, activeCategory, priceRange, selectedConfectioners, onlyHit, paymentFilters, tasteFilters, minRating, confectioners, sortBy, aiServings, aiKeywords, aiExclude, maxPrice, occasion, restrictions, servingsMin, userCity]);
+  }, [products, searchQuery, activeCategory, priceRange, selectedConfectioners, onlyHit, paymentFilters, tasteFilters, minRating, confectioners, sortBy, aiServings, aiKeywords, aiExclude, maxPrice, occasion, restrictions, servingsMin]);
 
   // Честные состояния витрины (по образцу recipes-catalog / корзины):
   //   loading → skeleton; ошибка → сообщение + «Повторить»;
