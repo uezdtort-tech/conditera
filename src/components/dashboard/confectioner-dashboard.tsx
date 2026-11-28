@@ -175,7 +175,7 @@ function mapDashboardConfectioner(c: ConfectionerPublic) {
     ordersCount: c.ordersCount,
     verified: c.verified,
     trustLevel: (c.trustLevel || "NEW") as any,
-    tariff: (c.tariff || "START") as any,
+    tariff: (["START", "PROFI", "PREMIUM"].includes(c.tariff) ? c.tariff : "START") as Confectioner["tariff"],
     legalInfo: {
       status: "NPD" as const,
       npdRegisteredAt: c.joinedAt,
