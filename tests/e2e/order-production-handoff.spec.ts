@@ -103,7 +103,12 @@ test.describe("Полный заказ: оплата → производств�
       paymentWebhookResponse.status(),
       `Mock provider callback must settle payment before production starts: ${JSON.stringify(paymentWebhookPayload)}`,
     ).toBe(200);
-    await expect(page.getByRole("heading", { name: "Заказ оплачен!" })).toBeVisible({ timeout: 20_000 });
+    const settledOrderResponse = await page.request.get(
+      `${BASE_URL}/api/orders/${encodeURIComponent(createdOrderId)}`,
+    );
+    expect(settledOrderResponse.status()).toBe(200);
+    const settledOrderPayload = await settledOrderResponse.json();
+    expect(settledOrderPayload.order?.payment_status).toBe("escrow");
     await expect(page.getByText(/Платёж создан в демо-режиме/)).toBeVisible();
 
     // Второй пользователь — назначенный кондитер. Все дальнейшие действия также выполняются в браузере.
