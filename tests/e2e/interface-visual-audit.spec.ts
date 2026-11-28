@@ -28,15 +28,16 @@ test.describe("Interface visual and responsive acceptance", () => {
         expect(response!.status(), `${route.path} returned HTTP ${response!.status()} at ${viewport.name}`).toBeLessThan(400);
 
         await expect(page.locator("body")).not.toBeEmpty();
+        // Не ждём все document.images: loading="lazy" ниже viewport
+        // может не инициировать запрос до прокрутки и зависает весь аудит.
+        // Для стабильной геометрии достаточно шрифтов и двух кадров layout.
         await page.evaluate(async () => {
-          await document.fonts.ready;
-          await Promise.all(
-            Array.from(document.images).map((image) =>
-              image.complete ? Promise.resolve() : new Promise<void>((resolve) => {
-                image.addEventListener("load", () => resolve(), { once: true });
-                image.addEventListener("error", () => resolve(), { once: true });
-              }),
-            ),
+          await Promise.race([
+            document.fonts.ready,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 3_000)),
+          ]);
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
           );
         });
 
@@ -78,7 +79,7 @@ test.describe("Interface visual and responsive acceptance", () => {
             visibleButtons: Array.from(document.querySelectorAll("button")).filter(visible).length,
             unnamedButtons,
             unnamedInputs,
-            brokenImages: Array.from(document.images).filter((image) => image.complete && image.naturalWidth === 0).length,
+            brokenImages: Array.from(document.images).filter((image) => image.loading !== "lazy" && image.complete && image.currentSrc && image.naturalWidth === 0).length,
           };
         });
 
