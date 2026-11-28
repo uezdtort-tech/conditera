@@ -64,6 +64,10 @@ async function verifyRoleProfile(
     expect(response.status(), `PATCH profile failed for ${email}: ${JSON.stringify(savePayload)}`).toBe(200);
 
     await page.reload();
+    // После полной перезагрузки Zustand восстанавливает роль асинхронно,
+    // затем динамически монтируется нужный dashboard. Дождаться его вкладки
+    // прежде чем искать настройки, иначе тест кликает до завершения hydration.
+    await expect(page.getByRole("button", { name: new RegExp(roleTab) })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
     await expect(page.locator("#name")).toHaveValue(updatedName, { timeout: 15_000 });
     await expect(page.locator("#phone")).toHaveValue(updatedPhone);
