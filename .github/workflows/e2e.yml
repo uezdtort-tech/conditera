@@ -279,6 +279,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NODE_ENV: ${{ env.NODE_ENV }}
+          E2E_PAYMENT_STUB_ENABLED: "true"
 
       - name: Run Playwright tests
         run: |
