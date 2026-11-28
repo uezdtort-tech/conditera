@@ -399,9 +399,12 @@ jobs:
           const totals = { tests: 0, failures: 0, errors: 0, skipped: 0 };
           for (const file of files) {
             const xml = fs.readFileSync(file, "utf8");
-            const root = xml.match(/<testsuites\\b([^>]*)>/);
-            if (!root) throw new Error(`JUnit root <testsuites> not found in ${file}`);
-            const attrs = Object.fromEntries([...root[1].matchAll(/([a-zA-Z]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+            const suites = [...xml.matchAll(/<testsuite\b([^>]*)>/g)];
+            if (!suites.length) throw new Error(`JUnit <testsuite> entries not found in ${file}`);
+            for (const suite of suites) {
+              const attrs = Object.fromEntries([...suite[1].matchAll(/([a-zA-Z]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+              for (const key of Object.keys(totals)) totals[key] += Number(attrs[key] || 0);
+            }
             for (const key of Object.keys(totals)) totals[key] += Number(attrs[key] || 0);
           }
           console.log(JSON.stringify(totals, null, 2));
@@ -431,5 +434,8 @@ jobs:
           path: |
             playwright-report/
             test-results/
+            /tmp/pg17-junit/
+            /tmp/pg17-playwright-chromium/
+            /tmp/pg17-playwright-mobile/
           if-no-files-found: warn
           retention-days: 14
