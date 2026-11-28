@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const BASE_URL = (process.env.E2E_BASE_URL || process.env.E2E_APP_URL || "http://localhost:3000").replace(/\/$/, "");
 const DEMO_PASSWORD = "Demo123!";
-const PROFILE_CONFECTIONER_EMAIL = process.env.PROFILE_E2E_CONFECTIONER_EMAIL || "confectioner@demo.ru";
+const ORDER_CONFECTIONER_EMAIL = process.env.E2E_ORDER_CONFECTIONER_EMAIL || "confectioner@demo.ru";
 const READY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
   "base64",
@@ -84,7 +84,7 @@ test.describe("Полный заказ: оплата → производств�
 
     try {
       await confectionerPage.goto(`${BASE_URL}/login`);
-      await confectionerPage.getByLabel("Email").fill(PROFILE_CONFECTIONER_EMAIL);
+      await confectionerPage.getByLabel("Email").fill(ORDER_CONFECTIONER_EMAIL);
       await confectionerPage.getByLabel("Пароль").fill(DEMO_PASSWORD);
       const confectionerLoginPromise = confectionerPage.waitForResponse((response) =>
         response.url().endsWith("/api/auth/login") && response.request().method() === "POST",
