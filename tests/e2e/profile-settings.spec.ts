@@ -99,7 +99,8 @@ async function verifyRoleProfile(
     });
     return updatedName;
   } finally {
-    await page.request.post(`${BASE_URL}/api/auth/logout`).catch(() => undefined);
+    const logout = page.getByRole("button", { name: /Выйти/ }).first();
+    if (await logout.count()) await logout.click().catch(() => undefined);
     await context.close();
   }
 }
