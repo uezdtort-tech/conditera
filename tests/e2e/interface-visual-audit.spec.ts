@@ -33,6 +33,11 @@ test.describe("Interface visual and responsive acceptance", () => {
         // DOMContentLoaded ещё не означает, что клиентский маршрут Next.js
         // гидратировался. Измеряем страницу только после появления содержимого main.
         await expect(page.locator("main")).not.toBeEmpty({ timeout: 15_000 });
+        if (route.path === "/faq") {
+          await expect(page.getByRole("heading", { name: "Как заказать торт?", exact: true })).toBeVisible({ timeout: 15_000 });
+          await expect(page.locator("main ol li")).toHaveCount(3);
+          await expect(page.locator("main")).not.toContainText(/\\\\n|## FAQ/);
+        }
         // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
         // в mobile emulation браузер может не завершить загрузку webfont
         // до screenshot, а это не должно блокировать responsive-проверку.
