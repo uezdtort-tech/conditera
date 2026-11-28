@@ -1,17 +1,30 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("city selector", () => {
-  test("loads major cities, searches, persists selection and exposes it in the header", async ({ page, context }) => {
+  test("returns paginated city APIs and restores manual selection after reload", async ({ page, context }) => {
     await context.grantPermissions([], { origin: "http://127.0.0.1:3000" }).catch(() => undefined);
     await page.goto("/");
     await expect(page.getByRole("button", { name: /выбрать город|выбранный город/i })).toBeVisible();
 
-    const majorResponse = await page.request.get("/api/cities/major");
+    const majorResponse = await page.request.get("/api/cities/major?limit=5&page=1");
     expect(majorResponse.ok()).toBeTruthy();
     const majorPayload = await majorResponse.json();
+    expect(majorPayload.data).toHaveLength(5);
     expect(majorPayload.data).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: "Казань", slug: "kazan", isMajor: true }),
+      expect.objectContaining({ name: "Москва", slug: "moscow", isMajor: true }),
     ]));
+    expect(majorPayload.meta).toMatchObject({
+      page: 1, limit: 5, total: expect.any(Number), totalPages: expect.any(Number),
+      hasNextPage: true, hasPrevPage: false,
+    });
+    const secondPageResponse = await page.request.get("/api/cities/major?limit=5&page=2");
+    const secondPage = await secondPageResponse.json();
+    expect(secondPageResponse.ok()).toBeTruthy();
+    expect(secondPage.data).toHaveLength(5);
+    expect(secondPage.meta).toMatchObject({ page: 2, limit: 5, hasPrevPage: true });
+
+    const invalidPageResponse = await page.request.get("/api/cities/major?page=0");
+    expect(invalidPageResponse.status()).toBe(400);
 
     await page.getByRole("button", { name: /выбрать город|выбранный город/i }).click();
     const search = page.getByRole("textbox", { name: "Поиск города" });
@@ -23,5 +36,8 @@ test.describe("city selector", () => {
     await expect.poll(async () => page.evaluate(() => localStorage.getItem("selected_city_slug"))).toBe("kazan");
     const cookies = await context.cookies();
     expect(decodeURIComponent(cookies.find((cookie) => cookie.name === "selected_city_name")?.value || "")).toBe("Казань");
+
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Выбранный город: Казань/i })).toBeVisible();
   });
 });
