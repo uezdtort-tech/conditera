@@ -38,21 +38,57 @@ async function main() {
     );
     if (category.rowCount !== 1) throw new Error("Product category 'cakes' is missing");
 
-    const inventory = await client.query(
+    const requiredInventory = ["Мука пшеничная в/с", "Сливки 33-35%", "Шоколад тёмный 70%", "Сахар-песок"];
+    let inventory = await client.query(
       `SELECT id::text, name
          FROM public.inventory_items
         WHERE owner_id = $1::uuid
           AND is_active = true
           AND name = ANY($2::text[])`,
-      [
-        ownerId,
-        ["Мука пшеничная в/с", "Сливки 33-35%", "Шоколад тёмный 70%", "Сахар-песок"],
-      ]
+      [ownerId, requiredInventory],
     );
+
+    // Each matrix project has its own confectioner UUID. Copy only the four
+    // explicitly required synthetic ingredients from the demo fixture so the
+    // recipe/acceptance gate uses real owner-scoped inventory rows.
+    if (inventory.rowCount !== requiredInventory.length) {
+      const demoOwner = await client.query(
+        "SELECT id::text FROM public.profiles WHERE email = $1 LIMIT 1",
+        ["confectioner@demo.ru"],
+      );
+      if (demoOwner.rowCount !== 1) throw new Error("Source demo confectioner profile is missing");
+      const sourceInventory = await client.query(
+        `SELECT name, category, quantity, unit, min_quantity, cost_per_unit, supplier, is_active
+           FROM public.inventory_items
+          WHERE owner_id = $1::uuid
+            AND is_active = true
+            AND name = ANY($2::text[])`,
+        [demoOwner.rows[0].id, requiredInventory],
+      );
+      for (const item of sourceInventory.rows) {
+        await client.query(
+          `INSERT INTO public.inventory_items
+             (owner_id, name, category, quantity, unit, min_quantity, cost_per_unit, supplier, is_active)
+           SELECT $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9
+           WHERE NOT EXISTS (
+             SELECT 1 FROM public.inventory_items WHERE owner_id = $1::uuid AND name = $2
+           )`,
+          [ownerId, item.name, item.category, item.quantity, item.unit, item.min_quantity,
+            item.cost_per_unit, item.supplier, item.is_active],
+        );
+      }
+      inventory = await client.query(
+        `SELECT id::text, name
+           FROM public.inventory_items
+          WHERE owner_id = $1::uuid
+            AND is_active = true
+            AND name = ANY($2::text[])`,
+        [ownerId, requiredInventory],
+      );
+    }
     const inventoryByName = new Map(inventory.rows.map((row) => [row.name, row.id]));
-    const requiredInventory = ["Мука пшеничная в/с", "Сливки 33-35%", "Шоколад тёмный 70%", "Сахар-песок"];
     const missing = requiredInventory.filter((name) => !inventoryByName.has(name));
-    if (missing.length) throw new Error(`Required demo inventory is missing: ${missing.join(", ")}`);
+    if (missing.length) throw new Error(`Required E2E inventory is missing for ${ownerEmail}: ${missing.join(", ")}`);
 
     const recipe = await client.query(
       `INSERT INTO public.recipes
