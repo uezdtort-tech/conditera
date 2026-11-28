@@ -96,6 +96,7 @@ async function main() {
        VALUES
          ($1::uuid, $2, $3, $4, 'easy', 8, $5, 'published', now())
        ON CONFLICT (slug) DO UPDATE SET
+         author_id = EXCLUDED.author_id,
          title = EXCLUDED.title,
          description = EXCLUDED.description,
          content = EXCLUDED.content,
