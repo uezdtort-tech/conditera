@@ -215,21 +215,22 @@ jobs:
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NODE_ENV: ${{ env.NODE_ENV }}
 
-      - name: Seed isolated orderable product for browser checkout
-        run: node scripts/db/seed-e2e-orderable-product.mjs
-        env:
-          DATABASE_URL: ${{ env.DATABASE_URL }}
-
-      - name: Seed isolated buyer and confectioner accounts for profile E2E
+      - name: Seed isolated buyer and confectioner accounts for profile and order E2E
         shell: bash
         run: |
           set -o pipefail
           node scripts/db/seed-e2e-profile-users.mjs | tee /tmp/e2e-profile-accounts.log
-          sed -n '/^PROFILE_E2E_/p' /tmp/e2e-profile-accounts.log >> "$GITHUB_ENV"
+          sed -n '/^PROFILE_E2E_/p; /^E2E_ORDER_/p' /tmp/e2e-profile-accounts.log >> "$GITHUB_ENV"
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           E2E_PROJECT: ${{ matrix.project }}
+
+      - name: Seed isolated orderable product for browser checkout
+        run: node scripts/db/seed-e2e-orderable-product.mjs
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          E2E_ORDER_CONFECTIONER_EMAIL: ${{ env.E2E_ORDER_CONFECTIONER_EMAIL }}
 
       - name: Export generated Supabase service-role key to CI runtime
         shell: bash
