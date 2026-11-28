@@ -13,7 +13,7 @@ const bcrypt = require("bcryptjs");
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required");
-const runId = String(process.env.GITHUB_RUN_ID || "local").replace(/[^a-zA-Z0-9-]/g, "-");
+const runId = `${process.env.GITHUB_RUN_ID || "local"}-${process.env.E2E_PROJECT || "local"}`.replace(/[^a-zA-Z0-9-]/g, "-");
 const password = "Demo123!";
 const passwordHash = bcrypt.hashSync(password, 10);
 
