@@ -77,8 +77,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // Поиск
     if (search) {
-      // Moderation content is stored in content_snapshot JSONB. The legacy
-      // title/content/author_name columns do not exist in moderation_queue.
+      // content_snapshot is the canonical search payload. Dedicated columns
+      // are also persisted for indexed legacy integrations and audit queries.
       // Strip PostgREST filter delimiters from user input before composing OR.
       const safeSearch = search
         .normalize("NFKC")
