@@ -147,7 +147,15 @@ export default function DashboardPage(): React.JSX.Element {
     // Fallback — pickPrimaryRole (каноническая иерархия), НЕ roles[0]:
     // у мультит-рольных аккаунтов roles[0] возрождал бы D-01-баг.
     if (!view || !view.startsWith("dashboard-") || userChanged) {
-      const role = (activeRole || pickPrimaryRole(user.roles)) as user_role;
+      // activeRole хранится в localStorage и может принадлежать предыдущему
+      // пользователю на этом же устройстве. Используем его только если роль
+      // действительно назначена текущей учётной записи; иначе берём её
+      // канонический приоритет из серверных ролей текущего пользователя.
+      const role = (
+        activeRole && user.roles?.includes(activeRole)
+          ? activeRole
+          : pickPrimaryRole(user.roles)
+      ) as user_role;
       const targetView = dashboardByRole[role] || "dashboard-customer";
       navigate(targetView as never);
     }
