@@ -18,6 +18,8 @@ const client = new Client({ connectionString });
 const productSlug = "e2e-orderable-demo-cake";
 const recipeSlug = "e2e-orderable-demo-cake-recipe";
 const productTitle = "E2E демо-торт (тестовый товар)";
+const ownerEmail = process.env.E2E_ORDER_CONFECTIONER_EMAIL;
+if (!ownerEmail) throw new Error("E2E_ORDER_CONFECTIONER_EMAIL is required for the isolated order fixture");
 
 async function main() {
   await client.connect();
@@ -25,9 +27,9 @@ async function main() {
   try {
     const owner = await client.query(
       "SELECT id::text FROM public.profiles WHERE email = $1 LIMIT 1",
-      ["confectioner@demo.ru"]
+      [ownerEmail]
     );
-    if (owner.rowCount !== 1) throw new Error("Demo confectioner profile is missing");
+    if (owner.rowCount !== 1) throw new Error(`Isolated order confectioner profile is missing: ${ownerEmail}`);
     const ownerId = owner.rows[0].id;
 
     const category = await client.query(
