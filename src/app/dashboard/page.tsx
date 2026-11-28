@@ -164,7 +164,7 @@ export default function DashboardPage(): React.JSX.Element {
       const targetView = dashboardByRole[role] || "dashboard-customer";
       navigate(targetView as never);
     }
-  }, [storeHydrated, user, activeRole, view, navigate, setAuthModalOpen]);
+  }, [storeHydrated, user, activeRole, view, navigate, setAuthModalOpen, authModalOpen]);
 
   const renderDashboard = (): React.JSX.Element => {
     switch (view) {
