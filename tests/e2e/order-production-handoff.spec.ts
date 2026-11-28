@@ -67,7 +67,40 @@ test.describe("Полный заказ: оплата → производств�
     const checkoutPayload = await checkoutResponse.json();
     const createdOrderId = checkoutPayload.orderId as string;
     expect(createdOrderId, "Checkout response must return the created order id").toBeTruthy();
-    await expect(page.getByRole("heading", { name: "Заказ оформлен!" })).toBeVisible({ timeout: 20_000 });
+
+    // Провайдер оплаты — внешний участник сценария. В CI используется только
+    // loopback-ограниченный mock provider; его callback должен пройти тот же
+    // webhook-контракт и сверку суммы, что и YooKassa, прежде чем кондитер
+    // получит право принять заказ. Без payment.succeeded заказ остаётся unpaid
+    // и lifecycle намеренно скрывает/блокирует подтверждение.
+    const orderDetailsResponse = await page.request.get(
+      `${BASE_URL}/api/orders/${encodeURIComponent(createdOrderId)}`,
+    );
+    expect(orderDetailsResponse.status(), "Created order must be readable by its buyer").toBe(200);
+    const orderDetailsPayload = await orderDetailsResponse.json();
+    const orderPayment = (orderDetailsPayload.order?.payment ?? []).find(
+      (payment: { yookassa_payment_id?: string; amount?: number; status?: string }) =>
+        typeof payment.yookassa_payment_id === "string" &&
+        payment.yookassa_payment_id.startsWith("mock_"),
+    );
+    expect(orderPayment, "Loopback E2E payment must have a persisted mock provider id").toBeTruthy();
+    const paymentWebhookResponse = await page.request.post(`${BASE_URL}/api/payment/webhook`, {
+      data: {
+        event: "payment.succeeded",
+        object: {
+          id: orderPayment.yookassa_payment_id,
+          status: "succeeded",
+          amount: { value: Number(orderPayment.amount).toFixed(2), currency: "RUB" },
+          metadata: { orderId: createdOrderId },
+        },
+      },
+    });
+    const paymentWebhookPayload = await paymentWebhookResponse.json().catch(() => ({}));
+    expect(
+      paymentWebhookResponse.status(),
+      `Mock provider callback must settle payment before production starts: ${JSON.stringify(paymentWebhookPayload)}`,
+    ).toBe(200);
+    await expect(page.getByRole("heading", { name: "Заказ оплачен!" })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/Платёж создан в демо-режиме/)).toBeVisible();
 
     // Второй пользователь — назначенный кондитер. Все дальнейшие действия также выполняются в браузере.
