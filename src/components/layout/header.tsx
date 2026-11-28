@@ -354,7 +354,7 @@ export function Header() {
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button className="flex items-center gap-1 px-1 py-1.5 rounded-md hover:bg-accent transition-colors sm:gap-2 sm:px-2">
+                      <button type="button" aria-label="Открыть меню пользователя" className="flex min-h-9 min-w-9 items-center gap-1 px-1 py-1.5 rounded-md hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2 sm:px-2">
                         <Avatar className="h-8 w-8 border border-border">
                           <AvatarImage src={user.avatar} alt={user.name} />
                           <AvatarFallback className="bg-primary/10 text-primary text-xs">{user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
