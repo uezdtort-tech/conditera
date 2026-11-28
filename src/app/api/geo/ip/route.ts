@@ -4,7 +4,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const edgeCity = request.headers.get("x-vercel-ip-city") || request.headers.get("cf-ipcity");
-  const edgeRegion = request.headers.get("x-vercel-ip-country-region") || request.headers.get("cf-region");
   let detectedName = edgeCity ? decodeURIComponent(edgeCity.replace(/\+/g, " ")) : "";
   let confidence: "high" | "medium" | "low" = edgeCity ? "medium" : "low";
   // No edge geolocation headers: use IPinfo-compatible ipwho.is endpoint.
