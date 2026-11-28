@@ -633,6 +633,7 @@ export function ConfectionerDashboard() {
                           {order.status === "PENDING" && (
                             <Button
                               size="sm"
+                              data-testid="order-action-confirm"
                               disabled={updateOrderStatusApi.isPending}
                               onClick={() => updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" })}
                             >
