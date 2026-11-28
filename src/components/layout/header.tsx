@@ -316,8 +316,8 @@ export function Header() {
               <Search className="h-4 w-4" />
             </Button>
 
-            {/* Visual search (по фото) */}
-            <VisualSearchButton compact />
+            {/* Visual search (по фото): на узком экране доступен из глобального поиска */}
+            <div className="hidden sm:block"><VisualSearchButton compact /></div>
 
             {/* Actions */}
             <div className="flex items-center gap-1 sm:gap-2 ml-auto">
