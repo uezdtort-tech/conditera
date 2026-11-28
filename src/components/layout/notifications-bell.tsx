@@ -203,11 +203,11 @@ export function NotificationsBell() {
                 </Button>
               )}
               {notifications.length > 0 && (
-                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearAll}>
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearAll} aria-label="Удалить все уведомления">
                   <Trash2 className="h-3 w-3" />
                 </Button>
               )}
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setOpen(false)}>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setOpen(false)} aria-label="Закрыть уведомления">
                 <X className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -252,7 +252,8 @@ export function NotificationsBell() {
                     {!notif.read && <div className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />}
                     <button
                       onClick={(e) => { e.stopPropagation(); deleteNotif(notif.id); }}
-                      className="text-muted-foreground hover:text-red-500 shrink-0"
+                      className="text-muted-foreground hover:text-red-500 shrink-0 h-8 w-8 inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`Удалить уведомление: ${notif.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
