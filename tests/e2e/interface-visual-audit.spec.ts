@@ -36,7 +36,7 @@ test.describe("Interface visual and responsive acceptance", () => {
         if (route.path === "/faq") {
           await expect(page.getByRole("heading", { name: "Как заказать торт?", exact: true })).toBeVisible({ timeout: 15_000 });
           await expect(page.locator("main ol li")).toHaveCount(3);
-          await expect(page.locator("main")).not.toContainText(/\\\\n|## FAQ/);
+          await expect(page.locator("main")).not.toContainText(/\\n|## FAQ/);
         }
         // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
         // в mobile emulation браузер может не завершить загрузку webfont
