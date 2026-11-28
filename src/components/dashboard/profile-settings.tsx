@@ -13,7 +13,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/store";
-import { serverLogout, csrfFetch } from "@/lib/api-client";
+import { serverLogout, csrfFetch, getSessionAuthHeaders } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -156,8 +156,10 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
     const controller = new AbortController();
     const loadProfile = async (): Promise<void> => {
       try {
+        const headers = await getSessionAuthHeaders();
         const response = await fetch("/api/profile", {
-          credentials: "same-origin",
+          headers,
+          credentials: "include",
           cache: "no-store",
           signal: controller.signal,
         });
@@ -192,9 +194,11 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
     setSecurityLoading(true);
     setSecurityError(null);
     try {
+      const headers = await getSessionAuthHeaders();
+      const requestInit: RequestInit = { headers, credentials: "include", cache: "no-store" };
       const [sessionsResponse, eventsResponse] = await Promise.all([
-        fetch("/api/auth/sessions", { credentials: "same-origin", cache: "no-store" }),
-        fetch("/api/auth/security-events", { credentials: "same-origin", cache: "no-store" }),
+        fetch("/api/auth/sessions", requestInit),
+        fetch("/api/auth/security-events", requestInit),
       ]);
       if (!sessionsResponse.ok) throw new Error("Не удалось загрузить активные сеансы");
       if (!eventsResponse.ok) throw new Error("Не удалось загрузить журнал безопасности");
