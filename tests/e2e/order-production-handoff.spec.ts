@@ -142,9 +142,9 @@ test.describe("Полный заказ: оплата → производств�
         throw error;
       }
 
-      const orderCard = confectionerPage
-        .getByTestId("confectioner-order-card")
-        .filter({ has: confectionerPage.locator(`[data-order-id="${createdOrderId}"]`) });
+      const orderCard = confectionerPage.locator(
+        `[data-testid="confectioner-order-card"][data-order-id="${createdOrderId}"]`,
+      );
       await expect(orderCard).toBeVisible({ timeout: 20_000 });
       await expect(orderCard).toContainText("E2E демо-торт (тестовый товар)");
       const orderId = await orderCard.getAttribute("data-order-id");
