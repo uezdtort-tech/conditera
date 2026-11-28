@@ -189,7 +189,7 @@ export function LocationPicker() {
               {query.trim().length < 2 && recentCities.length > 0 && (
                 <>
                   <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Недавно выбранные</div>
-                  {recentCities.map((city) => <button key={city.slug} type="button" onClick={() => applyCity({ ...city, region: null, latitude: null, longitude: null, isMajor: false }, "manual")} className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-accent">{city.name}</button>)}
+                  {recentCities.map((city) => <button key={city.slug} type="button" onClick={() => applyCity({ id: city.id, name: city.name, slug: city.slug }, "manual")} className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-accent">{city.name}</button>)}
                 </>
               )}
               <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
