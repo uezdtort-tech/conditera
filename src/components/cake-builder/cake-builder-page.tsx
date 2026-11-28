@@ -35,7 +35,7 @@ import {
   CAKE_BUILDER_OPTIONS,
   MOCK_CONFECTIONERS,
 } from "@/lib/mock-data";
-import { formatCurrency, calculateDelivery } from "@/lib/finance";
+import { formatCurrency, calculateDelivery, confectionerServesCity } from "@/lib/finance";
 import { calculateRegionalPriceSync } from "@/lib/regional-pricing";
 import {
   Cake,
@@ -115,6 +115,7 @@ interface OptionDetail {
 
 export function CakeBuilderPage() {
   const cakeBuilder = useAppStore((s) => s.cakeBuilder);
+  const userCity = useAppStore((s) => s.userCity);
   const updateCakeBuilder = useAppStore((s) => s.updateCakeBuilder);
   const resetCakeBuilder = useAppStore((s) => s.resetCakeBuilder);
   const addCustomToCart = useAppStore((s) => s.addCustomToCart);
@@ -133,6 +134,15 @@ export function CakeBuilderPage() {
   const [referenceFiles, setReferenceFiles] = useState<File[]>([]);
   const [builderPreviewFile, setBuilderPreviewFile] = useState<File | null>(null);
   const [isSubmittingQuote, setIsSubmittingQuote] = useState(false);
+
+  // The global city selector is the default context for a new/ongoing builder.
+  // A city chosen explicitly inside the builder remains intact until the global
+  // city changes again.
+  useEffect(() => {
+    if (userCity && cakeBuilder.city !== userCity) {
+      updateCakeBuilder({ city: userCity });
+    }
+  }, [userCity, cakeBuilder.city, updateCakeBuilder]);
 
   // Начинки загружаются из БД (45+ начинок, добавляются кондитерами)
   const [dbFillings, setDbFillings] = useState<DbFilling[]>([]);
@@ -238,10 +248,7 @@ export function CakeBuilderPage() {
   const availableConfectioners = useMemo(() => {
     return confectioners.filter((c) => {
       if (!cakeBuilder.city) return true;
-      const cityMatch = c.city === cakeBuilder.city;
-      const deliveryCities = (c.location as { deliveryCities?: string[] })?.deliveryCities;
-      const servesCity = deliveryCities?.includes(cakeBuilder.city);
-      return cityMatch || servesCity || c.city === "Москва";
+      return confectionerServesCity(c, cakeBuilder.city);
     });
   }, [confectioners, cakeBuilder.city]);
 
