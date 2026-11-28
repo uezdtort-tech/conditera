@@ -28,6 +28,9 @@ function readStoredCity(): StoredCity | null {
 
 function persistCity(city: StoredCity) {
   try {
+    const recent = JSON.parse(localStorage.getItem("selected_city_recent") || "[]") as StoredCity[];
+    const next = [city, ...recent.filter((item) => item.slug !== city.slug)].slice(0, 5);
+    localStorage.setItem("selected_city_recent", JSON.stringify(next));
     localStorage.setItem(STORAGE_KEYS.id, city.id);
     localStorage.setItem(STORAGE_KEYS.name, city.name);
     localStorage.setItem(STORAGE_KEYS.slug, city.slug);
@@ -44,6 +47,7 @@ export function LocationPicker() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [majorCities, setMajorCities] = useState<City[]>([]);
+  const [recentCities, setRecentCities] = useState<StoredCity[]>([]);
   const [results, setResults] = useState<City[]>([]);
   const [loading, setLoading] = useState(false);
   const [detecting, setDetecting] = useState(false);
@@ -53,11 +57,12 @@ export function LocationPicker() {
 
   const applyCity = useCallback((city: Pick<City, "id" | "name" | "slug">, source: "manual" | "geo" | "ip") => {
     persistCity(city);
+    try { setRecentCities(JSON.parse(localStorage.getItem("selected_city_recent") || "[]")); } catch { setRecentCities([]); }
     setUserCity(city.name);
     setSuggestedCity(null);
     setOpen(false);
     setQuery("");
-    if (source === "manual") toast.success(`Город изменён на ${city.name}`);
+    toast.success(source === "manual" ? `Город изменён на ${city.name}` : `Город подтверждён: ${city.name}`);
   }, [setUserCity]);
 
   const detectAutomatically = useCallback(async (silent = false) => {
@@ -105,6 +110,7 @@ export function LocationPicker() {
 
   useEffect(() => {
     let cancelled = false;
+    try { setRecentCities(JSON.parse(localStorage.getItem("selected_city_recent") || "[]")); } catch { setRecentCities([]); }
     const saved = readStoredCity();
     if (saved) {
       setUserCity(saved.name);
@@ -180,6 +186,12 @@ export function LocationPicker() {
               Определить автоматически
             </Button>
             <div className="max-h-[42dvh] space-y-1 overflow-y-auto overscroll-contain pb-2">
+              {query.trim().length < 2 && recentCities.length > 0 && (
+                <>
+                  <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Недавно выбранные</div>
+                  {recentCities.map((city) => <button key={city.slug} type="button" onClick={() => applyCity({ ...city, region: null, latitude: null, longitude: null, isMajor: false }, "manual")} className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-accent">{city.name}</button>)}
+                </>
+              )}
               <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
               {currentList.map((city) => (
                 <button key={city.id} type="button" onClick={() => applyCity(city, "manual")}
