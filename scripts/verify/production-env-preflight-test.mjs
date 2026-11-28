@@ -31,8 +31,8 @@ const production = {
 };
 const runtime = {
   APP_DATABASE_PASSWORD: "a".repeat(64), BACKUP_DATABASE_PASSWORD: "d".repeat(64),
-  SUPABASE_SECRET_KEY_BASE: "s".repeat(64), PG_META_CRYPTO_KEY: "p".repeat(64),
-  REALTIME_DB_ENC_KEY: "r".repeat(32), REALTIME_DB_ENC_KEY_GCM: "g".repeat(64),
+  SUPABASE_SECRET_KEY_BASE: "b".repeat(64), PG_META_CRYPTO_KEY: "c".repeat(32),
+  REALTIME_DB_ENC_KEY: "d".repeat(16), REALTIME_DB_ENC_KEY_GCM: "e".repeat(32),
 };
 const temp = mkdtempSync(join(tmpdir(), "conditera-production-env-test-"));
 const productionPath = join(temp, ".env.production");
