@@ -22,6 +22,6 @@ test.describe("city selector", () => {
     await expect(page.getByRole("button", { name: /Выбранный город: Казань/i })).toBeVisible();
     await expect.poll(async () => page.evaluate(() => localStorage.getItem("selected_city_slug"))).toBe("kazan");
     const cookies = await context.cookies();
-    expect(cookies.find((cookie) => cookie.name === "selected_city_name")?.value).toBe("Казань");
+    expect(decodeURIComponent(cookies.find((cookie) => cookie.name === "selected_city_name")?.value || "")).toBe("Казань");
   });
 });
