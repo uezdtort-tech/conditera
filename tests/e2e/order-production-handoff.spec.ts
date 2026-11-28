@@ -277,12 +277,31 @@ test.describe("Полный заказ: оплата → производств�
       // CONFIRMED → IN_PRODUCTION.
       const startProduction = workspace.getByTestId("order-action-production-start");
       await expect(startProduction).toBeEnabled({ timeout: 15_000 });
+      const productionStartResponse = confectionerPage.waitForResponse((response) =>
+        response.url().endsWith(`/api/orders/${createdOrderId}/production/start`) &&
+        response.request().method() === "POST",
+      );
       await startProduction.click();
+      const productionStart = await productionStartResponse;
+      const productionStartPayload = await productionStart.json().catch(() => ({}));
+      expect(
+        productionStart.status(),
+        `Production start failed: ${JSON.stringify(productionStartPayload)}`,
+      ).toBe(200);
+
+      // После ответа сервера ждём обновления lifecycle-запроса и появления
+      // созданных этапов. Click сам по себе не означает, что асинхронная
+      // мутация и повторная загрузка checklist уже завершились.
+      const checklistPlaceholder = workspace.getByText(
+        "Чеклист ещё не сформирован — он появится после начала производства",
+        { exact: true },
+      );
+      await expect(checklistPlaceholder).toBeHidden({ timeout: 15_000 });
 
       // Каждый производственный этап отмечается в интерфейсе, а не обходится API-вызовом.
       const uncheckedStages = workspace.locator('button[aria-label^="Отметить выполненным:"]');
+      await expect.poll(() => uncheckedStages.count(), { timeout: 15_000 }).toBeGreaterThan(0);
       const stageCount = await uncheckedStages.count();
-      expect(stageCount).toBeGreaterThan(0);
       for (let index = 0; index < stageCount; index += 1) {
         await uncheckedStages.first().click();
         await expect(uncheckedStages).toHaveCount(stageCount - index - 1, { timeout: 10_000 });
