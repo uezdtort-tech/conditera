@@ -57,12 +57,13 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const hasBearer =
       request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") ?? false;
     const hasAppSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
-    const protectedPaths = ["/dashboard", "/api/profile", "/api/orders"];
-    const isProtectedPath = protectedPaths.some(
-      (path) => request.nextUrl.pathname.startsWith(path)
-    );
+    // API-маршруты никогда не должны превращать ошибку авторизации
+    // в HTML-редирект на /login: клиент ожидает JSON 401 от route handler.
+    // Это особенно важно для app-JWT cd_session, когда GoTrue отключён.
+    const isProtectedPage = request.nextUrl.pathname === "/dashboard" ||
+      request.nextUrl.pathname.startsWith("/dashboard/");
 
-    if (!user && !hasBearer && !hasAppSession && isProtectedPath) {
+    if (!user && !hasBearer && !hasAppSession && isProtectedPage) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
   } catch (e) {
