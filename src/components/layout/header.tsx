@@ -302,7 +302,7 @@ export function Header() {
             </button>
 
             {/* Location picker — desktop */}
-            <div className="hidden lg:block">
+            <div className="block shrink-0">
               <LocationPicker />
             </div>
 
