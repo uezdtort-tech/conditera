@@ -57,7 +57,15 @@ test.describe("Полный заказ: оплата → производств�
     await page.getByLabel("Город *").fill("Москва");
     await page.getByRole("button", { name: "Продолжить" }).click();
     await expect(page.getByRole("heading", { name: "Подтверждение заказа" })).toBeVisible();
+    const checkoutResponsePromise = page.waitForResponse((response) =>
+      response.url().endsWith("/api/checkout") && response.request().method() === "POST",
+    );
     await page.getByRole("button", { name: "Оплатить" }).click();
+    const checkoutResponse = await checkoutResponsePromise;
+    expect(checkoutResponse.status(), "Checkout API must create the order").toBe(200);
+    const checkoutPayload = await checkoutResponse.json();
+    const createdOrderId = checkoutPayload.orderId as string;
+    expect(createdOrderId, "Checkout response must return the created order id").toBeTruthy();
     await expect(page.getByRole("heading", { name: "Заказ оформлен!" })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/Платёж создан в демо-режиме/)).toBeVisible();
 
@@ -136,7 +144,7 @@ test.describe("Полный заказ: оплата → производств�
 
       const orderCard = confectionerPage
         .getByTestId("confectioner-order-card")
-        .filter({ hasText: customerName });
+        .filter({ has: confectionerPage.locator(`[data-order-id="${createdOrderId}"]`) });
       await expect(orderCard).toBeVisible({ timeout: 20_000 });
       await expect(orderCard).toContainText("E2E демо-торт (тестовый товар)");
       const orderId = await orderCard.getAttribute("data-order-id");
