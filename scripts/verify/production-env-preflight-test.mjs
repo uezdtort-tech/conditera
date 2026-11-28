@@ -19,7 +19,7 @@ const production = {
   N8N_ADMIN_EMAIL: "admin@conditera.ru", N8N_ADMIN_PASSWORD: "N8n-Owner-Password-2026-" + "x".repeat(40), N8N_ENCRYPTION_KEY: "e".repeat(32),
   N8N_WEBHOOK_SECRET: "h".repeat(64), N8N_WEBHOOK_URL: "https://conditera.ru/n8n/",
   VAPID_PUBLIC_KEY: "v".repeat(87), VAPID_PRIVATE_KEY: "k".repeat(43),
-  EXTERNAL_YANDEX_ENABLED: "true", EXTERNAL_GOOGLE_ENABLED: "true", EXTERNAL_VK_ENABLED: "true",
+  EXTERNAL_YANDEX_ENABLED: "false", EXTERNAL_GOOGLE_ENABLED: "false", EXTERNAL_VK_ENABLED: "false",
   YANDEX_CLIENT_ID: "yandex-client-id", YANDEX_CLIENT_SECRET: "Y".repeat(64),
   YANDEX_OAUTH_REDIRECT: "https://conditera.ru/api/auth/oauth/yandex/callback",
   GOOGLE_CLIENT_ID: "google-client-id", GOOGLE_CLIENT_SECRET: "G".repeat(64),
@@ -46,8 +46,9 @@ function getErrors(productionOverrides = {}, runtimeValues = runtime) {
 }
 try {
   assert.deepEqual(getErrors(), [], "A complete valid production configuration must pass");
-  assert.ok(getErrors({ EXTERNAL_VK_ENABLED: "false" }).some((error) => error.includes("EXTERNAL_VK_ENABLED")));
-  assert.ok(getErrors({ EXTERNAL_GOOGLE_ENABLED: "false" }).some((error) => error.includes("EXTERNAL_GOOGLE_ENABLED")));
+  assert.ok(getErrors({ EXTERNAL_VK_ENABLED: "true" }).some((error) => error.includes("EXTERNAL_VK_ENABLED")));
+  assert.ok(getErrors({ EXTERNAL_GOOGLE_ENABLED: "true" }).some((error) => error.includes("EXTERNAL_GOOGLE_ENABLED")));
+  assert.ok(getErrors({ EXTERNAL_YANDEX_ENABLED: "true" }).some((error) => error.includes("EXTERNAL_YANDEX_ENABLED")));
   assert.ok(getErrors({ GOOGLE_CLIENT_SECRET: "" }).some((error) => error.includes("GOOGLE_CLIENT_SECRET")));
   assert.ok(getErrors({ TELEGRAM_CHANNEL_ID: "" }).some((error) => error.includes("TELEGRAM_CHANNEL_ID")));
   assert.ok(getErrors({ YOOKASSA_SECRET_KEY: "test_" + "y".repeat(64) }).some((error) => error.includes("live_")));
