@@ -11,7 +11,7 @@ test.describe("city selector", () => {
     const majorPayload = await majorResponse.json();
     expect(majorPayload.data).toHaveLength(5);
     expect(majorPayload.data).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: "Москва", slug: "moscow", isMajor: true }),
+      expect.objectContaining({ name: "Москва", slug: "moskva", isMajor: true }),
     ]));
     expect(majorPayload.meta).toMatchObject({
       page: 1, limit: 5, total: expect.any(Number), totalPages: expect.any(Number),
