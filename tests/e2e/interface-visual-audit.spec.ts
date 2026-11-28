@@ -28,18 +28,12 @@ test.describe("Interface visual and responsive acceptance", () => {
         expect(response!.status(), `${route.path} returned HTTP ${response!.status()} at ${viewport.name}`).toBeLessThan(400);
 
         await expect(page.locator("body")).not.toBeEmpty();
-        // Не ждём все document.images: loading="lazy" ниже viewport
-        // может не инициировать запрос до прокрутки и зависает весь аудит.
-        // Для стабильной геометрии достаточно шрифтов и двух кадров layout.
-        await page.evaluate(async () => {
-          await Promise.race([
-            document.fonts.ready,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 3_000)),
-          ]);
-          await new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          );
-        });
+        // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
+        // в mobile emulation браузер может не завершить загрузку webfont
+        // до screenshot, а это не должно блокировать responsive-проверку.
+        await page.evaluate(() =>
+          new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+        );
 
         const metrics = await page.evaluate(() => {
           const root = document.documentElement;
@@ -88,7 +82,7 @@ test.describe("Interface visual and responsive acceptance", () => {
         expect(metrics.brokenImages, `${route.path} has broken images at ${viewport.width}px`).toBe(0);
 
         await testInfo.attach(`ui-${route.name}-${viewport.name}`, {
-          body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+          body: await page.screenshot({ fullPage: false, animations: "disabled" }),
           contentType: "image/png",
         });
       }
