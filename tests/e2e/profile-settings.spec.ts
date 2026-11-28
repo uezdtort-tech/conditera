@@ -94,7 +94,7 @@ async function verifyRoleProfile(
       return { status: response.status, payload };
     });
     expect(profileResult.status, `GET profile failed: ${JSON.stringify(profileResult.payload)}`).toBe(200);
-    expect(profileResult.payload).toMatchObject({
+    expect(profileResult.payload as { profile?: { name?: string; phone?: string; bio?: string } }).toMatchObject({
       profile: { name: updatedName, phone: updatedPhone, bio: updatedBio },
     });
     return updatedName;
