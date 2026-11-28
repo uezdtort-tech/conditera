@@ -192,6 +192,22 @@ test.describe("Полный заказ: оплата → производств�
         `Confectioner login rejected: ${JSON.stringify(confectionerLoginPayload)}`,
       ).toBe(200);
       await confectionerPage.waitForURL(/\/dashboard/, { timeout: 20_000 });
+      // Проверяем серверную роль отдельно от URL: переход на /dashboard сам по себе
+      // не доказывает, что браузер восстановил кабинет кондитера.
+      const authenticatedSession = await confectionerPage.evaluate(async () => {
+        const response = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
+        const payload = await response.json().catch(() => ({}));
+        return { status: response.status, roles: payload?.user?.roles ?? [], userId: payload?.user?.id ?? null };
+      });
+      expect(
+        authenticatedSession.status,
+        `Confectioner session unavailable: ${JSON.stringify(authenticatedSession)}`,
+      ).toBe(200);
+      expect(
+        authenticatedSession.roles,
+        `Seeded order account lacks CONFECTIONER role: ${JSON.stringify(authenticatedSession)}`,
+      ).toContain("CONFECTIONER");
+      await confectionerPage.goto(`${BASE_URL}/dashboard`);
       // Диагностика именно второго браузерного контекста: стандартный
       // Playwright error-context снимает fixture page (покупателя), поэтому
       // без этого вложения причина отсутствующей вкладки кондитера невидима.
