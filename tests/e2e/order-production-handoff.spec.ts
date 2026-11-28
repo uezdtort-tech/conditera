@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test";
 
 const BASE_URL = (process.env.E2E_BASE_URL || process.env.E2E_APP_URL || "http://localhost:3000").replace(/\/$/, "");
 const DEMO_PASSWORD = "Demo123!";
-const ORDER_CONFECTIONER_EMAIL = process.env.E2E_ORDER_CONFECTIONER_EMAIL || "confectioner@demo.ru";
+const ORDER_CONFECTIONER_EMAIL = process.env.E2E_ORDER_CONFECTIONER_EMAIL;
+if (!ORDER_CONFECTIONER_EMAIL) {
+  throw new Error("E2E_ORDER_CONFECTIONER_EMAIL is required; shared demo confectioner accounts are forbidden in parallel E2E.");
+}
 const READY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
   "base64",
