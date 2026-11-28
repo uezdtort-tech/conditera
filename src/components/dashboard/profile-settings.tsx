@@ -152,7 +152,6 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
   // Загружаем канонический профиль с сервера: dashboard-store содержит
   // неполный набор полей и может гидратироваться позже, чем эта вкладка.
   React.useEffect(() => {
-    if (!user?.id) return;
     const controller = new AbortController();
     const loadProfile = async (): Promise<void> => {
       try {
