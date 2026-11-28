@@ -20,7 +20,7 @@ export async function DELETE(
   }
 
   const { sessionId } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
     return NextResponse.json({ error: "Некорректный идентификатор сессии" }, { status: 400 });
   }
   if (sessionId === payload.sid) {
