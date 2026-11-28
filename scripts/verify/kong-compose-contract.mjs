@@ -22,7 +22,7 @@ assert.match(
 const pluginsLine = compose.match(/^      KONG_PLUGINS: (.+)$/m)?.[1] ?? "";
 const configuredPlugins = new Set(pluginsLine.split(",").map((name) => name.trim()));
 const requiredPlugins = [...new Set(
-  [...kongTemplate.matchAll(/^\\s*- name: ([a-z0-9-]+)\\s*$/gm)]
+  [...kongTemplate.matchAll(/^\s*- name: ([a-z0-9-]+)\s*$/gm)]
     .map((match) => match[1])
     .filter((name) => ["cors", "key-auth", "acl", "rate-limiting"].includes(name))
 )];
