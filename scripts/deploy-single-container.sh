@@ -54,7 +54,7 @@ require_files() {
       exit 1
     fi
   done
-  for file in docker-compose.yml docker-compose.supabase.yml docker-compose.supabase-single-container.yml Dockerfile.supabase-runtime-poc Caddyfile scripts/backup-precutover.sh; do
+  for file in docker-compose.yml docker-compose.supabase.yml docker-compose.supabase-single-container.yml Dockerfile.supabase-runtime-poc Caddyfile scripts/backup-precutover.sh scripts/verify/production-env-preflight.mjs; do
     [[ -f "$file" ]] || { echo "ОШИБКА: отсутствует обязательный файл $file" >&2; exit 1; }
   done
   command -v git >/dev/null 2>&1 || { echo "ОШИБКА: требуется Git для проверки защиты env-файлов." >&2; exit 1; }
@@ -100,7 +100,7 @@ required_app = [
     "YOOKASSA_SHOP_ID", "YOOKASSA_SECRET_KEY",
     "YANDEX_CLIENT_ID", "YANDEX_CLIENT_SECRET", "YANDEX_OAUTH_REDIRECT",
     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_OAUTH_REDIRECT",
-    "VK_CLIENT_ID", "VK_OAUTH_REDIRECT",
+    "VK_CLIENT_ID", "VK_CLIENT_SECRET", "VK_OAUTH_REDIRECT",
     "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_WEBHOOK_SECRET",
     "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY",
     "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_SUPABASE_URL",
@@ -443,6 +443,8 @@ if [[ "$MODE" == "--health" ]]; then
   exit $?
 fi
 validate_env
+command -v node >/dev/null 2>&1 || { echo "ОШИБКА: требуется Node.js для полной проверки production-конфигурации." >&2; exit 1; }
+node scripts/verify/production-env-preflight.mjs --production-env "$ENV_FILE" --runtime-env "$RUNTIME_ENV_FILE"
 validate_compose
 
 if [[ "$MODE" == "--config" ]]; then
