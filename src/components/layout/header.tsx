@@ -454,12 +454,12 @@ export function Header() {
 
                     {/* Категории — collapsible */}
                     <div className="pt-2">
-                      <button onClick={() => setExpandedSection(expandedSection === "cats" ? null : "cats")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "cats"} aria-controls="mobile-nav-categories" onClick={() => setExpandedSection(expandedSection === "cats" ? null : "cats")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>Категории</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "cats" ? "rotate-180" : ""}`} />
                       </button>
                       {expandedSection === "cats" && (
-                        <div className="grid grid-cols-2 gap-1 px-1 pb-2">
+                        <div id="mobile-nav-categories" className="grid grid-cols-2 gap-1 px-1 pb-2">
                           {confectioneryCats.slice(0, 12).map((cat) => (
                             <button key={cat.slug} onClick={() => { navigateToView("catalog", { category: cat.slug }); setMobileMenuOpen(false); }} className="flex items-center gap-1.5 px-2 py-1.5 text-xs hover:bg-accent rounded-md text-left">
                               <span>{cat.icon}</span><span className="truncate">{cat.name}</span>
@@ -472,12 +472,12 @@ export function Header() {
 
                     {/* B2B и услуги — collapsible */}
                     <div className="pt-1">
-                      <button onClick={() => setExpandedSection(expandedSection === "b2b" ? null : "b2b")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "b2b"} aria-controls="mobile-nav-b2b" onClick={() => setExpandedSection(expandedSection === "b2b" ? null : "b2b")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>B2B и услуги</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "b2b" ? "rotate-180" : ""}`} />
                       </button>
                       {expandedSection === "b2b" && (
-                        <div className="space-y-0.5 px-1 pb-2">
+                        <div id="mobile-nav-b2b" className="space-y-0.5 px-1 pb-2">
                           {NAV_B2B.map((link) => (
                             <button key={link.view} onClick={() => { navigateToView(link.view); setMobileMenuOpen(false); }} className="w-full flex items-center gap-2 px-2 py-2 text-sm hover:bg-accent rounded-md">
                               <link.icon className="h-4 w-4 text-muted-foreground" /><span>{link.label}</span>
@@ -489,12 +489,12 @@ export function Header() {
 
                     {/* Для бизнеса — collapsible */}
                     <div className="pt-1">
-                      <button onClick={() => setExpandedSection(expandedSection === "biz" ? null : "biz")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "biz"} aria-controls="mobile-nav-business" onClick={() => setExpandedSection(expandedSection === "biz" ? null : "biz")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>Для бизнеса</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "biz" ? "rotate-180" : ""}`} />
                       </button>
                       {expandedSection === "biz" && (
-                        <div className="space-y-0.5 px-1 pb-2">
+                        <div id="mobile-nav-business" className="space-y-0.5 px-1 pb-2">
                           {NAV_BUSINESS.map((link) => (
                             <button key={link.view} onClick={() => { navigateToView(link.view); setMobileMenuOpen(false); }} className="w-full flex items-center gap-2 px-2 py-2 text-sm hover:bg-accent rounded-md">
                               <link.icon className="h-4 w-4 text-muted-foreground" /><div><div>{link.label}</div><div className="text-[10px] text-muted-foreground">{link.desc}</div></div>
@@ -506,12 +506,12 @@ export function Header() {
 
                     {/* Информация — collapsible */}
                     <div className="pt-1">
-                      <button onClick={() => setExpandedSection(expandedSection === "info" ? null : "info")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "info"} aria-controls="mobile-nav-information" onClick={() => setExpandedSection(expandedSection === "info" ? null : "info")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>Информация</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "info" ? "rotate-180" : ""}`} />
                       </button>
                       {expandedSection === "info" && (
-                        <div className="space-y-0.5 px-1 pb-2">
+                        <div id="mobile-nav-information" className="space-y-0.5 px-1 pb-2">
                           {NAV_INFO.map((link) => (
                             <button key={link.view} onClick={() => { navigateToView(link.view); setMobileMenuOpen(false); }} className="w-full flex items-center gap-2 px-2 py-2 text-sm hover:bg-accent rounded-md">
                               <link.icon className="h-4 w-4 text-muted-foreground" /><span>{link.label}</span>
