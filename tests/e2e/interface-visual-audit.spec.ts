@@ -30,6 +30,9 @@ test.describe("Interface visual and responsive acceptance", () => {
         expect(response!.status(), `${route.path} returned HTTP ${response!.status()} at ${viewport.name}`).toBeLessThan(400);
 
         await expect(page.locator("body")).not.toBeEmpty();
+        // DOMContentLoaded ещё не означает, что клиентский маршрут Next.js
+        // гидратировался. Измеряем страницу только после появления содержимого main.
+        await expect(page.locator("main")).not.toBeEmpty({ timeout: 15_000 });
         // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
         // в mobile emulation браузер может не завершить загрузку webfont
         // до screenshot, а это не должно блокировать responsive-проверку.
@@ -76,6 +79,22 @@ test.describe("Interface visual and responsive acceptance", () => {
             unnamedButtons,
             unnamedInputs,
             brokenImages: Array.from(document.images).filter((image) => image.loading !== "lazy" && image.complete && image.currentSrc && image.naturalWidth === 0).length,
+            overflowingElements: Array.from(document.querySelectorAll("body *"))
+              .map((element) => {
+                const rect = element.getBoundingClientRect();
+                return {
+                  tag: element.tagName.toLowerCase(),
+                  id: element.id || null,
+                  className: typeof element.className === "string" ? element.className.slice(0, 160) : null,
+                  left: Math.round(rect.left),
+                  right: Math.round(rect.right),
+                  width: Math.round(rect.width),
+                  text: (element.textContent || "").trim().slice(0, 60),
+                };
+              })
+              .filter((element) => element.width > 0 && (element.left < -1 || element.right > window.innerWidth + 1))
+              .sort((a, b) => b.right - a.right)
+              .slice(0, 8),
           };
         });
 
