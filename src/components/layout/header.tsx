@@ -129,7 +129,7 @@ function TopPromoBar({ onNavigate }: { onNavigate: (view: ViewKey) => void }) {
           {promos[index].text}
         </button>
         <span className="text-muted-foreground hidden sm:inline">→</span>
-        <button onClick={handleClose} className="absolute right-2 hover:bg-accent rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="Закрыть">
+        <button onClick={handleClose} className="absolute right-1 h-8 w-8 inline-flex items-center justify-center hover:bg-accent rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Закрыть рекламную полоску">
           <X className="h-3 w-3" />
         </button>
       </div>
@@ -707,9 +707,10 @@ export function Header() {
             <div className="flex items-center gap-2 mb-4">
               <form onSubmit={handleSearch} className="flex-1 relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input type="text" placeholder="Поиск тортов, капкейков, кондитеров..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10 h-12" autoFocus />
+                <label htmlFor="mobile-site-search" className="sr-only">Поиск тортов, капкейков и кондитеров</label>
+                <Input id="mobile-site-search" type="text" placeholder="Поиск тортов, капкейков, кондитеров..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10 h-12" autoFocus />
               </form>
-              <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(false)} className="h-12 w-12"><X className="h-5 w-5" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(false)} className="h-12 w-12" aria-label="Закрыть поиск"><X className="h-5 w-5" /></Button>
             </div>
             <div className="text-xs text-muted-foreground mb-2">Популярные запросы:</div>
             <div className="flex flex-wrap gap-2">
