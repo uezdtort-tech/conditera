@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
   }
 
   // Убираем символы, способные изменить синтаксис PostgREST-фильтра .or().
-  const safeQuery = q.replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+  const safeQuery = q.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
   if (!safeQuery) {
     return NextResponse.json({
       data: [],
