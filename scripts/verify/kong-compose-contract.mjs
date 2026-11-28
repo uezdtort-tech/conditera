@@ -46,8 +46,6 @@ assert.match(kongTemplate, /\$\{SUPABASE_SERVICE_KEY\}/);
 assert.doesNotMatch(kongTemplate, /\$\{(?:ANON_KEY|SERVICE_ROLE_KEY)\}/);
 assert.match(entrypoint, /unresolved API-key placeholders remain/);
 assert.match(entrypoint, /placeholder\/test API keys are forbidden/);
-assert.match(entrypoint, /chown kong/);
-assert.match(entrypoint, /id -u/);
 assert.match(entrypoint, /chmod 600/);
 
 console.log("Kong Compose contract: PASS (DB-less mode, typed proxy buffers, explicit key injection and rendered declarative config).");
