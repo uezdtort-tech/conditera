@@ -27,7 +27,8 @@ function stableUuid(label) {
 
 const users = [
   { id: stableUuid("profile-customer"), email: `profile-customer-${runId}@e2e.conditera.test`, name: "E2E Покупатель", role: "CUSTOMER" },
-  { id: stableUuid("profile-confectioner"), email: `profile-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер", role: "CONFECTIONER" },
+  { id: stableUuid("profile-confectioner"), email: `profile-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер профиля", role: "CONFECTIONER", fixture: "profile" },
+  { id: stableUuid("order-confectioner"), email: `order-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер заказа", role: "CONFECTIONER", fixture: "order" },
 ];
 
 const client = new Client({ connectionString: databaseUrl });
@@ -56,10 +57,31 @@ try {
          ON CONFLICT (user_id, role) DO UPDATE SET is_active = true, deactivated_at = NULL`,
         [user.id, user.role],
       );
-      if (user.role !== "CUSTOMER") {
+      if (user.role === "CONFECTIONER") {
+        const confectionerId = `conf_e2e_${runId}_${user.fixture}`;
+        const slug = `e2e-${user.fixture}-${runId}`;
         await client.query(
-          "UPDATE public.user_roles SET is_active = false WHERE user_id = $1 AND role = 'CUSTOMER'",
-          [user.id],
+          `INSERT INTO public.confectioners
+             (id, "userId", "businessName", slug, description, avatar, cover, city, location,
+              rating, "reviewsCount", "ordersCount", verified, "verificationStatus",
+              "trustLevel", tariff, "legalInfo", "taxMode", specialization, "portfolioImages",
+              "followersCount", "responseTime", "joinedAt", "selfPickup", "deliveryOptions",
+              "paymentSettings", "ecoBadges", balance, "totalEarnings", "monthlyEarnings",
+              "createdAt", "updatedAt")
+           VALUES
+             ($1, $2, $3, $4, 'Изолированный кондитер для браузерного E2E.',
+              'https://i.pravatar.cc/150?img=12', NULL, 'Москва', '{}'::jsonb,
+              5, 0, 0, true, 'approved', 'VERIFIED', 'BASIC', '{}'::jsonb, 'NPD',
+              ARRAY['Торты']::TEXT[], ARRAY[]::TEXT[], 0, 'быстро', now(), true,
+              ARRAY['own']::TEXT[], '{}'::jsonb, ARRAY[]::TEXT[], 0, 0, 0, now(), now())
+           ON CONFLICT (id) DO UPDATE SET
+             "userId" = EXCLUDED."userId",
+             "businessName" = EXCLUDED."businessName",
+             slug = EXCLUDED.slug,
+             verified = true,
+             "verificationStatus" = 'approved',
+             "updatedAt" = now()`,
+          [confectionerId, user.id, user.name, slug],
         );
       }
       await client.query("COMMIT");
@@ -71,6 +93,7 @@ try {
   console.log(`E2E profile accounts ready: ${users.map((u) => u.email).join(", ")}`);
   console.log(`PROFILE_E2E_CUSTOMER_EMAIL=${users[0].email}`);
   console.log(`PROFILE_E2E_CONFECTIONER_EMAIL=${users[1].email}`);
+  console.log(`E2E_ORDER_CONFECTIONER_EMAIL=${users[2].email}`);
 } finally {
   await client.end();
 }
