@@ -20,7 +20,7 @@ import type { AiSearchFilters } from "@/lib/ai-search-types";
 import { CATEGORIES } from "@/lib/mock-data";
 import { useLiveProducts } from "@/lib/supabase/use-marketplace";
 import { isDemoVitrineMode, selectVitrineProducts } from "@/lib/vitrine-products";
-import { productMatchesPaymentFilter, PAYMENT_METHOD_INFO, confectionerServesCity } from "@/lib/finance";
+import { productMatchesPaymentFilter, PAYMENT_METHOD_INFO } from "@/lib/finance";
 import type { PaymentFilterOption } from "@/lib/types";
 import {
   parseQueryIntent,
@@ -62,8 +62,7 @@ export function CatalogPage() {
   const navigate = useAppStore((s) => s.navigate);
   const storeProducts = useAppStore((s) => s.products);
   const confectioners = useAppStore((s) => s.confectioners);
-  const userCity = useAppStore((s) => s.userCity);
-  const nav = useAppStore((s) => s.nav);
+    const nav = useAppStore((s) => s.nav);
 
   // ZV31-017: витрина рендерит только live-данные /api/products.
   // Mock-товары из store больше не показываются (demo-escape-hatch —
@@ -228,12 +227,9 @@ export function CatalogPage() {
       .map((d) => byId.get(d.id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
-    if (userCity) {
-      result = result.filter((product) => {
-        const confectioner = confectioners.find((item) => item.id === product.confectionerId);
-        return Boolean(confectioner && confectionerServesCity(confectioner, userCity));
-      });
-    }
+    // Город уже применён сервером в GET /api/products по выбранной cookie.
+    // Повторная клиентская фильтрация по отдельному списку кондитеров могла
+    // скрыть валидные товары при разной готовности двух независимых запросов.
     if (activeCategory !== "all") {
       result = result.filter((p) => p.category === activeCategory);
     }
