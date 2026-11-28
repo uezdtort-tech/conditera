@@ -17,6 +17,8 @@ const VIEWPORTS = [
 
 test.describe("Interface visual and responsive acceptance", () => {
   test("public pages render at mobile, tablet and desktop widths without horizontal overflow", async ({ page }, testInfo) => {
+    // Один тест последовательно открывает 20 комбинаций страницы/viewport.
+    test.setTimeout(90_000);
     const audit: Array<Record<string, unknown>> = [];
 
     for (const viewport of VIEWPORTS) {
