@@ -60,7 +60,7 @@ async function verifyRoleProfile(
     );
     await page.getByRole("button", { name: "Сохранить", exact: true }).click();
     const response = await saveResponse;
-    const savePayload = await response.clone().json().catch(() => ({}));
+    const savePayload = await response.json().catch(() => ({}));
     expect(response.status(), `PATCH profile failed for ${email}: ${JSON.stringify(savePayload)}`).toBe(200);
 
     await page.reload();
