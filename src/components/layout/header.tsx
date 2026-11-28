@@ -454,7 +454,7 @@ export function Header() {
 
                     {/* Категории — collapsible */}
                     <div className="pt-2">
-                      <button type="button" aria-expanded={expandedSection === "cats"} aria-controls="mobile-nav-categories" onClick={() => setExpandedSection(expandedSection === "cats" ? null : "cats")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "cats"} onClick={() => setExpandedSection(expandedSection === "cats" ? null : "cats")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>Категории</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "cats" ? "rotate-180" : ""}`} />
                       </button>
@@ -472,7 +472,7 @@ export function Header() {
 
                     {/* B2B и услуги — collapsible */}
                     <div className="pt-1">
-                      <button type="button" aria-expanded={expandedSection === "b2b"} aria-controls="mobile-nav-b2b" onClick={() => setExpandedSection(expandedSection === "b2b" ? null : "b2b")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "b2b"} onClick={() => setExpandedSection(expandedSection === "b2b" ? null : "b2b")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>B2B и услуги</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "b2b" ? "rotate-180" : ""}`} />
                       </button>
@@ -489,7 +489,7 @@ export function Header() {
 
                     {/* Для бизнеса — collapsible */}
                     <div className="pt-1">
-                      <button type="button" aria-expanded={expandedSection === "biz"} aria-controls="mobile-nav-business" onClick={() => setExpandedSection(expandedSection === "biz" ? null : "biz")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "biz"} onClick={() => setExpandedSection(expandedSection === "biz" ? null : "biz")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>Для бизнеса</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "biz" ? "rotate-180" : ""}`} />
                       </button>
@@ -506,7 +506,7 @@ export function Header() {
 
                     {/* Информация — collapsible */}
                     <div className="pt-1">
-                      <button type="button" aria-expanded={expandedSection === "info"} aria-controls="mobile-nav-information" onClick={() => setExpandedSection(expandedSection === "info" ? null : "info")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
+                      <button type="button" aria-expanded={expandedSection === "info"} onClick={() => setExpandedSection(expandedSection === "info" ? null : "info")} className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold hover:text-foreground">
                         <span>Информация</span>
                         <ChevronDown className={`h-3 w-3 transition-transform ${expandedSection === "info" ? "rotate-180" : ""}`} />
                       </button>
