@@ -104,7 +104,12 @@ test.describe("Полный заказ: оплата → производств�
       orderDetailsResponse.status,
       `Created order must be readable by its buyer: ${JSON.stringify(orderDetailsResponse.body)}`,
     ).toBe(200);
-    const orderDetailsPayload = orderDetailsResponse.body;
+    const orderDetailsPayload = orderDetailsResponse.body as {
+      order?: {
+        payment?: Array<{ id?: string; yookassa_payment_id?: string; status?: string; amount?: number }>;
+        payment_status?: string;
+      };
+    };
     const orderPayment = (orderDetailsPayload.order?.payment ?? []).find(
       (payment: { yookassa_payment_id?: string; amount?: number; status?: string }) =>
         typeof payment.yookassa_payment_id === "string" &&
