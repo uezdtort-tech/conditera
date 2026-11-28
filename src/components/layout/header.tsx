@@ -302,17 +302,17 @@ export function Header() {
             </button>
 
             {/* Location picker — desktop */}
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <LocationPicker />
             </div>
 
             {/* Global search — рядом с локацией */}
-            <div className="hidden md:block flex-1 max-w-md">
+            <div className="hidden lg:block flex-1 max-w-md">
               <GlobalSearch />
             </div>
 
             {/* Mobile search trigger */}
-            <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(true)} className="md:hidden h-9 w-9" aria-label="Поиск">
+            <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(true)} className="lg:hidden h-9 w-9" aria-label="Поиск">
               <Search className="h-4 w-4" />
             </Button>
 
@@ -322,7 +322,7 @@ export function Header() {
             {/* Actions */}
             <div className="flex items-center gap-1 sm:gap-2 ml-auto">
               {/* Конструктор */}
-              <Button variant="default" size="sm" onClick={() => navigateToView("cake-builder")} className="hidden md:flex bg-gradient-to-r from-primary to-accent hover:opacity-90">
+              <Button variant="default" size="sm" onClick={() => navigateToView("cake-builder")} className="hidden lg:flex bg-gradient-to-r from-primary to-accent hover:opacity-90">
                 <Cake className="h-4 w-4 mr-1.5" />Конструктор
               </Button>
 
