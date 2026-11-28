@@ -99,7 +99,7 @@ export function Footer() {
           <div className="col-span-2 lg:col-span-2">
             <button
               onClick={() => navigateToView("home")}
-              className="flex items-center gap-2 mb-4"
+              className="flex items-center gap-2 mb-4 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <img src={brand.logoUrl ?? "/logo.png"} alt={siteConfig.name} className="h-12 w-12 rounded-full object-cover shadow-md" />
               <div className="text-left leading-tight">
@@ -172,7 +172,7 @@ export function Footer() {
                   <li key={link.label}>
                     <button
                       onClick={() => link.view && navigateToView(link.view)}
-                      className="text-sm text-muted-foreground hover:text-primary transition-colors text-left"
+                      className="text-sm text-muted-foreground hover:text-primary transition-colors text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {link.label}
                     </button>
@@ -189,7 +189,7 @@ export function Footer() {
                   <li key={link.id}>
                     <button
                       onClick={() => openCmsLink(link)}
-                      className="text-sm text-muted-foreground hover:text-primary transition-colors text-left"
+                      className="text-sm text-muted-foreground hover:text-primary transition-colors text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {link.label}
                     </button>
@@ -218,11 +218,11 @@ export function Footer() {
             {siteConfig.inn && ` ИНН ${siteConfig.inn}.`}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <button onClick={() => navigateToView("legal", { legal: "privacy" })} className="text-muted-foreground hover:text-primary transition">Политика конфиденциальности</button>
-            <button onClick={() => navigateToView("legal", { legal: "terms" })} className="text-muted-foreground hover:text-primary transition">Пользовательское соглашение</button>
-            <button onClick={() => navigateToView("legal", { legal: "offer" })} className="text-muted-foreground hover:text-primary transition">Договор-оферта</button>
-            <button onClick={() => navigateToView("legal", { legal: "consent" })} className="text-muted-foreground hover:text-primary transition">Согласие на обработку ПД</button>
-            <button onClick={() => navigateToView("legal", { legal: "cookies" })} className="text-muted-foreground hover:text-primary transition">Cookies</button>
+            <button onClick={() => navigateToView("legal", { legal: "privacy" })} className="text-muted-foreground hover:text-primary transition rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Политика конфиденциальности</button>
+            <button onClick={() => navigateToView("legal", { legal: "terms" })} className="text-muted-foreground hover:text-primary transition rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Пользовательское соглашение</button>
+            <button onClick={() => navigateToView("legal", { legal: "offer" })} className="text-muted-foreground hover:text-primary transition rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Договор-оферта</button>
+            <button onClick={() => navigateToView("legal", { legal: "consent" })} className="text-muted-foreground hover:text-primary transition rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Согласие на обработку ПД</button>
+            <button onClick={() => navigateToView("legal", { legal: "cookies" })} className="text-muted-foreground hover:text-primary transition rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cookies</button>
           </div>
         </div>
       </div>
