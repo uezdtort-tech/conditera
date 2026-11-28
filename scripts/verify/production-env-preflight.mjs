@@ -38,6 +38,11 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   const requireTrue = (key) => {
     if ((values.get(key) || "").trim().toLowerCase() !== "true") errors.push(key + ": должен быть true для production");
   };
+  const requireFalse = (key) => {
+    if ((values.get(key) || "").trim().toLowerCase() !== "false") {
+      errors.push(key + ": должен быть false — OAuth работает через собственные PKCE callback routes Conditera, а не через GoTrue external providers");
+    }
+  };
 
   const required = [
     ["DOMAIN", 4], ["NODE_ENV", 1], ["NEXT_PUBLIC_APP_URL", 1], ["NEXT_PUBLIC_SUPABASE_URL", 1],
@@ -63,9 +68,9 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
     errors.push("N8N_ADMIN_PASSWORD: требуется минимум одна заглавная, одна строчная буква и одна цифра для первоначальной настройки владельца n8n");
   }
 
-  requireTrue("EXTERNAL_YANDEX_ENABLED");
-  requireTrue("EXTERNAL_GOOGLE_ENABLED");
-  requireTrue("EXTERNAL_VK_ENABLED");
+  requireFalse("EXTERNAL_YANDEX_ENABLED");
+  requireFalse("EXTERNAL_GOOGLE_ENABLED");
+  requireFalse("EXTERNAL_VK_ENABLED");
   requireTrue("SMTP_TLS_REJECT_UNAUTHORIZED");
   if ((values.get("NODE_ENV") || "").trim() !== "production") errors.push("NODE_ENV: должен быть production");
   if ((values.get("LLM_PROVIDER") || "").trim().toLowerCase() === "none") errors.push("LLM_PROVIDER: AI-функции отключены; production-конфигурация должна указывать работающего провайдера");
