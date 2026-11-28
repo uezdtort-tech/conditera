@@ -14,9 +14,9 @@ CREATE TABLE IF NOT EXISTS public.cities (
   CONSTRAINT cities_latitude_range CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
   CONSTRAINT cities_longitude_range CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180)
 );
-CREATE INDEX IF NOT EXISTS cities_name_search_idx ON public.cities USING gin (name gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS cities_active_major_sort_idx ON public.cities (is_active, is_major DESC, sort_order, name);
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS cities_name_search_idx ON public.cities USING gin (name gin_trgm_ops);
 
 INSERT INTO public.cities (name, slug, region, latitude, longitude, is_major, sort_order)
 VALUES
