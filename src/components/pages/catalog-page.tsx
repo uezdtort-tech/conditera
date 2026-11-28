@@ -678,7 +678,7 @@ export function CatalogPage() {
       {/* P2 §20: мобильные быстрые фильтры — горизонтальная лента под поиском,
           первая — доступная кнопка «Помочь выбрать» */}
       <div
-        className="flex gap-1.5 overflow-x-auto pb-1 mb-4 lg:hidden"
+        className="flex w-full min-w-0 max-w-full gap-1.5 overflow-x-auto overscroll-x-contain pb-1 mb-4 lg:hidden"
         role="toolbar"
         aria-label="Быстрые фильтры"
       >
