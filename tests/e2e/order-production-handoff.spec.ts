@@ -208,6 +208,7 @@ test.describe("Полный заказ: оплата → производств�
         `Seeded order account lacks CONFECTIONER role: ${JSON.stringify(authenticatedSession)}`,
       ).toContain("CONFECTIONER");
       await confectionerPage.goto(`${BASE_URL}/dashboard`);
+      await expect(confectionerPage.getByText("E2E Кондитер заказа", { exact: true })).toBeVisible({ timeout: 20_000 });
       // Диагностика именно второго браузерного контекста: стандартный
       // Playwright error-context снимает fixture page (покупателя), поэтому
       // без этого вложения причина отсутствующей вкладки кондитера невидима.
