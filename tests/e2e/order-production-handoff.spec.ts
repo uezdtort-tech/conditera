@@ -77,14 +77,26 @@ test.describe("Полный заказ: оплата → производств�
     // получит право принять заказ. Без payment.succeeded заказ остаётся unpaid
     // и lifecycle намеренно скрывает/блокирует подтверждение.
     const orderDetailsResponse = await page.evaluate(async (orderId) => {
+      const token = sessionStorage.getItem("cd_access_token");
       const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
-        credentials: "same-origin",
-        headers: { Accept: "application/json" },
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       });
+      const responseText = await response.text();
+      let body: unknown;
+      try {
+        body = JSON.parse(responseText);
+      } catch {
+        body = { raw: responseText.slice(0, 500) };
+      }
       return {
         status: response.status,
         contentType: response.headers.get("content-type") ?? "",
-        body: await response.json().catch(async () => ({ raw: (await response.text()).slice(0, 500) })),
+        body,
       };
     }, createdOrderId);
     expect(orderDetailsResponse.contentType).toContain("application/json");
