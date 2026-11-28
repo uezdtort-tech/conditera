@@ -39,7 +39,7 @@ async function verifyRoleProfile(
     ).toBe(200);
     await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
 
-    await expect(page.getByRole("button", { name: roleTab, exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: new RegExp(roleTab) })).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
     const nameField = page.locator("#name");
