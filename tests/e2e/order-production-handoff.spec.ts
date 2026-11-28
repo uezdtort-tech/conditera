@@ -76,11 +76,23 @@ test.describe("Полный заказ: оплата → производств�
     // webhook-контракт и сверку суммы, что и YooKassa, прежде чем кондитер
     // получит право принять заказ. Без payment.succeeded заказ остаётся unpaid
     // и lifecycle намеренно скрывает/блокирует подтверждение.
-    const orderDetailsResponse = await page.request.get(
-      `${BASE_URL}/api/orders/${encodeURIComponent(createdOrderId)}`,
-    );
-    expect(orderDetailsResponse.status(), "Created order must be readable by its buyer").toBe(200);
-    const orderDetailsPayload = await orderDetailsResponse.json();
+    const orderDetailsResponse = await page.evaluate(async (orderId) => {
+      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      return {
+        status: response.status,
+        contentType: response.headers.get("content-type") ?? "",
+        body: await response.json().catch(async () => ({ raw: (await response.text()).slice(0, 500) })),
+      };
+    }, createdOrderId);
+    expect(orderDetailsResponse.contentType).toContain("application/json");
+    expect(
+      orderDetailsResponse.status,
+      `Created order must be readable by its buyer: ${JSON.stringify(orderDetailsResponse.body)}`,
+    ).toBe(200);
+    const orderDetailsPayload = orderDetailsResponse.body;
     const orderPayment = (orderDetailsPayload.order?.payment ?? []).find(
       (payment: { yookassa_payment_id?: string; amount?: number; status?: string }) =>
         typeof payment.yookassa_payment_id === "string" &&
