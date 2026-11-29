@@ -1,10 +1,10 @@
 /**
- * GET /api/cron/backup — run full database backup (cron-triggered)
+ * GET /api/cron/backup — run full database and object-storage backup (cron-triggered)
  *
  * Auth: X-Cron-Secret header (CRON_SECRET env var)
  * Schedule: daily at 03:00 (recommended)
  *
- * Создаёт проверяемый PostgreSQL custom-format архив, записывает в maintenance_logs,
+ * Создаёт SQL-дамп PostgreSQL 17 и архивы файловых хранилищ с SHA-256, записывает в maintenance_logs,
  * удаляет бэкапы старше 30 дней.
  *
  * Соответствует таблицам:
