@@ -50,7 +50,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         (payload as { name?: string }).name ||
         payload.email?.split("@")[0] ||
         "Пользователь";
-      const sessionId = payload.sid || payload.session_id;
+      const sessionId = payload.session_id;
       if (!sessionId || !(await isUserSessionActive(sessionId, userId))) {
         return clearSessionCookies(NextResponse.json(
           { error: "SESSION_REVOKED" },
