@@ -6,7 +6,7 @@
 //   • Conditera не выпускает собственные access/refresh JWT: ими управляет GoTrue.
 //   • 2FA challenge живёт 5 минут; GoTrue tokens внутри него защищены AES-GCM.
 //
-// // Type safety:
+// Type safety:
 //   • Все публичные функции принимают и возвращают типизированные объекты.
 //   • JwtPayload содержит только известные поля; дополнительные клеймы — через index.
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
