@@ -55,7 +55,7 @@ test.describe("Interface interaction acceptance", () => {
     ).toBeVisible();
 
     const question = page.getByRole("button", {
-      name: "Как заказать торт?",
+      name: "Как сделать заказ на платформе?",
       exact: true,
     });
     await expect(question).toBeVisible();
