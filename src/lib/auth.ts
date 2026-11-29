@@ -81,6 +81,7 @@ export interface JwtPayload extends JWTPayload {
   roles?: string[];
   accountType?: string;
   sid?: string;
+  session_id?: string;
   jti?: string;
 }
 
@@ -271,9 +272,10 @@ export async function getUserFromRequest(request: Request): Promise<Authenticate
   // validate those against GoTrue itself instead of treating a valid GoTrue
   // session as an untrusted legacy token. This keeps GoTrue the authority for
   // native sessions while preserving revocation for the transitional app-JWT.
-  if (payload.sid) {
+  const registeredSessionId = payload.sid || payload.session_id;
+  if (registeredSessionId) {
     try {
-      if (!(await isUserSessionActive(payload.sid, userId))) return null;
+      if (!(await isUserSessionActive(registeredSessionId, userId))) return null;
     } catch (sessionError) {
       console.error("[auth] session validation threw; rejecting request:", sessionError);
       return null;
