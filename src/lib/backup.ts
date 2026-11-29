@@ -318,6 +318,7 @@ async function uploadS3Object(filepath: string, objectKey: string): Promise<stri
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
       "content-type": "application/octet-stream",
+      "content-length": String(statSync(filepath).size),
     },
     body: stream as unknown as BodyInit,
     duplex: "half",
