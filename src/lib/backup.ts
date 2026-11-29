@@ -174,8 +174,6 @@ async function pgDumpBackup(
     await Promise.all([outputPromise, exitPromise]);
 
     const mediaBackupPaths = await createMediaBackups(timestamp);
-    const remoteBackupPaths = await uploadBackupArtifacts([filepath, ...mediaBackupPaths, completeManifestPath], timestamp);
-
     const { getPool } = await import("@/lib/postgrest/pool");
     const pool = getPool();
     const countResult = await pool.query(
@@ -199,7 +197,8 @@ async function pgDumpBackup(
       createdAt: new Date().toISOString(),
       databaseEngine: "PostgreSQL 17",
       artifacts: allArtifacts,
-    }, null, 2) + "\\n", { mode: 0o600 });
+    }, null, 2) + "\n", { mode: 0o600 });
+    const remoteBackupPaths = await uploadBackupArtifacts([filepath, ...mediaBackupPaths, completeManifestPath], timestamp);
     const durationMs = Date.now() - startTime;
 
     console.info(
