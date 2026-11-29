@@ -1,7 +1,7 @@
 /**
- * Backup service — full database backup.
+ * Backup service — full PostgreSQL 17 and object-storage backup.
  *
- * Production: full PostgreSQL plain-SQL dump compressed as .sql.gz.
+ * Production: PostgreSQL plain-SQL dump plus product-media and Supabase Storage tarballs, all checksummed.
  * Development fallback: JSON export of an explicit critical-table allowlist.
  *
  * Production never silently falls back to the partial JSON snapshot.
@@ -34,8 +34,8 @@ interface BackupResult {
 /**
  * Run a full database backup.
  * DEPLOY-01 §10:
- *   1. Production requires DIRECT_DATABASE_URL plus pg_dump and psql.
- *   2. JSON export is development-only unless BACKUP_ALLOW_JSON_FALLBACK=true.
+ *   1. Production requires BACKUP_DATABASE_URL plus pg_dump and psql.
+ *   2. Production also requires both mounted object-storage roots; missing roots fail the backup.
  * A partial JSON export is never represented as a full production backup.
  */
 export async function runFullBackup(): Promise<BackupResult> {
