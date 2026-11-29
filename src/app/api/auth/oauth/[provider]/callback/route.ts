@@ -342,7 +342,6 @@ async function handleOAuthCallback(
 
     let userId: string;
     let createdNewUser = false;
-    let localAuthFallback = false;
     if (identityLink?.user_id) {
       userId = identityLink.user_id;
     } else {
@@ -390,21 +389,10 @@ async function handleOAuthCallback(
       });
 
       if (authCreateError || !authData.user?.id) {
-        // Локальный Conditera runtime может использовать auth.users compatibility
-        // shim без GoTrue. Production обязан иметь рабочий GoTrue Admin API.
-        if (process.env.NODE_ENV !== "development") {
-          throw new Error("Не удалось создать пользователя в Supabase Auth");
-        }
-        localAuthFallback = true;
-        userId = crypto.randomUUID();
-        const { getPool } = await import("@/lib/postgrest/pool");
-        await getPool().query(
-          "INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at) VALUES ($1, $2, '', now(), $3::jsonb, now(), now()) ON CONFLICT (id) DO NOTHING",
-          [userId, profile.email, JSON.stringify(metadata)]
-        );
-      } else {
-        userId = authData.user.id;
+        console.error("[oauth/" + provider + "] GoTrue user creation failed:", authCreateError?.message || "user id missing");
+        throw new Error("Не удалось создать пользователя в Supabase Auth");
       }
+      userId = authData.user.id;
       createdNewUser = true;
       createdUserForRollback = userId;
 
@@ -517,7 +505,7 @@ async function handleOAuthCallback(
     const accountType = profileRow.account_type || "individual";
     // GoTrue remains the sole issuer of access/refresh tokens after OAuth.
     let nativeSession: { access_token: string; refresh_token: string; user: { id: string } } | null = null;
-    if (!localAuthFallback) {
+    {
       const supabaseUrl = resolveSupabaseServerUrl();
       const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       if (!supabaseUrl || !anonKey) throw new Error("Supabase URL/anon key is not configured for OAuth session handoff");
@@ -544,8 +532,6 @@ async function handleOAuthCallback(
         refresh_token: verifiedOtp.session.refresh_token,
         user: { id: verifiedOtp.user.id },
       };
-    } else {
-      throw new Error("GoTrue недоступен: OAuth-вход разрешён только при работающем Supabase Auth");
     }
 
     if (!nativeSession) throw new Error("OAuth GoTrue session was not established");
