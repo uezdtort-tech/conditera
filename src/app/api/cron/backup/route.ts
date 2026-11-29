@@ -14,7 +14,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyCronSecret, cronUnauthorized } from "@/lib/cron-auth";
-import { runFullBackup, cleanupOldBackups } from "@/lib/backup";
+import { runFullBackup, cleanupOldBackups, verifyFullBackupRestore } from "@/lib/backup";
 
 export const runtime = "nodejs";
 
@@ -51,6 +51,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   try {
     const result = await runFullBackup();
+    if (result.success) {
+      await verifyFullBackupRestore(result.backupPath);
+    }
     const oldDeleted = await cleanupOldBackups();
 
     // Обновить лог с результатом
