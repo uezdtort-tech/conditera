@@ -282,6 +282,7 @@ export function useDeleteAddress() {
 
 /** Смена пароля */
 export function useChangePassword() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: ChangePasswordInput) => {
       const res = await csrfFetch("/api/profile/password", {
@@ -296,7 +297,13 @@ export function useChangePassword() {
       return res.json();
     },
     onSuccess: () => {
-      toast.success("Пароль изменён");
+      toast.success("Пароль изменён. Войдите заново.");
+      queryClient.clear();
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("cd_access_token");
+        window.sessionStorage.removeItem("cd_refresh_token");
+        window.location.assign("/login");
+      }
     },
     onError: (error: Error) => {
       toast.error("Ошибка смены пароля", { description: error.message });
