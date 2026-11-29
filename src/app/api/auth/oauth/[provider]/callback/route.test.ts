@@ -60,6 +60,7 @@ vi.mock("@/lib/supabase/url", () => ({
   resolveSupabaseServerUrl: vi.fn(() => "https://supabase.conditera.test"),
 }));
 vi.mock("@/lib/session-cookies", () => ({
+  clearSessionCookies: (response: any) => response,
   setSessionCookies: mocks.state.setSessionCookies,
 }));
 vi.mock("@/lib/auth", () => ({
