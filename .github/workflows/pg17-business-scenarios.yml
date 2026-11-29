@@ -38,7 +38,7 @@ jobs:
         image: supabase/postgres:17.12.0.002
         env:
           POSTGRES_USER: supabase_admin
-          POSTGRES_PASSWORD: ${{ 'ci-pg17-password' }}
+          POSTGRES_PASSWORD: ${{ format('ci-pg17-{0}', github.run_id) }}
           POSTGRES_DB: conditera
           POSTGRES_PORT: 5432
           POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
@@ -51,6 +51,30 @@ jobs:
           --health-timeout 5s
           --health-retries 15
           --health-start-period 45s
+      gotrue:
+        image: supabase/gotrue:v2.164.0
+        env:
+          GOTRUE_API_HOST: 0.0.0.0
+          GOTRUE_API_PORT: 9999
+          API_EXTERNAL_URL: http://127.0.0.1:9999
+          GOTRUE_DB_DRIVER: postgres
+          GOTRUE_DB_DATABASE_URL: ${{ format('postgres://supabase_auth_admin:ci-pg17-{0}@postgres:5432/conditera?search_path=auth', github.run_id) }}
+          GOTRUE_SITE_URL: http://localhost:3000
+          GOTRUE_URI_ALLOW_LIST: http://localhost:3000/**,http://127.0.0.1:3000/**
+          GOTRUE_DISABLE_SIGNUP: "false"
+          GOTRUE_ENABLE_SIGNUP: "true"
+          GOTRUE_ENABLE_EMAIL_SIGNUP: "true"
+          GOTRUE_ENABLE_EMAIL_AUTOCONFIRM: "true"
+          GOTRUE_ENABLE_SMS_SIGNUP: "false"
+          GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+          GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+          GOTRUE_JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
+          GOTRUE_JWT_EXP: 3600
+          GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+          GOTRUE_JWT_ADMIN_GROUPS: admin
+          GOTRUE_SMTP_ADMIN_EMAIL: noreply@conditera.test
+        ports:
+          - 9999:9999
     env:
       NODE_VERSION: "26"
       JWT_SECRET: ${{ 'e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa' }}
@@ -60,6 +84,7 @@ jobs:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:3000
       SUPABASE_INTERNAL_URL: http://127.0.0.1:3000
+      SUPABASE_AUTH_URL: http://127.0.0.1:9999
       NODE_ENV: test
       LOCAL_AUTH_STUB_ENABLED: "true"
       E2E_PAYMENT_STUB_ENABLED: "true"
@@ -85,11 +110,25 @@ jobs:
           fi
           # Keep credentials out of connection URLs so the repository secret scanner
           # does not treat a disposable CI service password as a leaked credential.
-          echo "PGPASSWORD=ci-pg17-password" >> "$GITHUB_ENV"
+          echo "PGPASSWORD=ci-pg17-${{ github.run_id }}" >> "$GITHUB_ENV"
           echo "DATABASE_URL=postgresql://supabase_admin@127.0.0.1:${PG17_HOST_PORT}/conditera" >> "$GITHUB_ENV"
           echo "PGURL=postgresql://supabase_admin@127.0.0.1:${PG17_HOST_PORT}/conditera" >> "$GITHUB_ENV"
           echo "ZV24_ADMIN_URL=postgresql://supabase_admin@127.0.0.1:${PG17_HOST_PORT}/postgres" >> "$GITHUB_ENV"
 
+
+      - name: Дождаться настоящего Supabase GoTrue
+        shell: bash
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9999/health >/dev/null; then
+              echo "GoTrue health endpoint is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker ps -a --filter ancestor=supabase/gotrue:v2.164.0
+          docker logs $(docker ps -aq --filter ancestor=supabase/gotrue:v2.164.0 | head -n 1) || true
+          exit 1
 
       - name: Проверить все JSON-сценарии n8n и production allowlist
         run: node scripts/verify/n8n-production-workflows-verify.mjs
