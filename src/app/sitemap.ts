@@ -83,7 +83,7 @@ async function fetchCmsPageLastModified(): Promise<Record<string, Date>> {
       .is("deleted_at", null);
 
     if (error) {
-      console.warn("[sitemap] CMS page timestamps unavailable; use build-time fallback:", error.message);
+      console.warn("[sitemap] CMS page timestamps unavailable; use sitemap-generation fallback:", error.message);
       return {};
     }
 
