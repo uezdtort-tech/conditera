@@ -74,9 +74,9 @@ export async function POST(request: NextRequest): Promise<Response> {
       refreshToken: data.session.refresh_token,
       expiresAt: data.session.expires_at,
     });
-    return setSessionCookies(response, {
-      accessToken: data.session.access_token,
-      refreshToken: data.session.refresh_token,
+    return await setSessionCookies(response, request, {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
     });
   } catch (error) {
     console.error("[auth/refresh] GoTrue refresh failed:", error instanceof Error ? error.message : String(error));
