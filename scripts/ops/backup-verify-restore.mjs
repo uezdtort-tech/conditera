@@ -11,6 +11,9 @@ import { createGunzip, gunzipSync } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 
 function loadDbUrl() {
+  // Verify against the exact direct PostgreSQL endpoint used by pg_dump.
+  // DATABASE_URL may point at a transaction pooler and must not silently become the source of truth.
+  if (process.env.BACKUP_DATABASE_URL) return process.env.BACKUP_DATABASE_URL;
   if (process.env.PGURL) return process.env.PGURL;
   if (process.env.DIRECT_DATABASE_URL) return process.env.DIRECT_DATABASE_URL;
   if (process.env.DATABASE_URL && /^postgres(?:ql)?:\/\//.test(process.env.DATABASE_URL)) return process.env.DATABASE_URL;
