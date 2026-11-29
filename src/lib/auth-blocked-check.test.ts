@@ -73,7 +73,7 @@ async function makeRequest(
   const token = await createAccessToken({ ...TOKEN_PAYLOAD, userId, session_id: "22222222-2222-4222-8222-222222222222" });
   return new NextRequest(`http://localhost:3000/api/test`, {
     method,
-    headers: { cookie: `cd_session=${token}` },
+    headers: { cookie: `sb-conditera-auth-token=${encodeURIComponent(JSON.stringify({ access_token: token, refresh_token: "test-refresh-token" }))}` },
   });
 }
 
@@ -232,7 +232,7 @@ describe("getUserFromRequest — аутентификационные грани
   it("подделанный/невалидный токен → null без похода в БД", async () => {
     const req = new NextRequest("http://localhost:3000/api/test", {
       method: "POST",
-      headers: { cookie: "cd_session=eyJhbGciOiJIUzI1NiJ9.forged.sig" },
+      headers: { cookie: `sb-conditera-auth-token=${encodeURIComponent(JSON.stringify({ access_token: "eyJhbGciOiJIUzI1NiJ9.forged.sig", refresh_token: "test-refresh-token" }))}` },
     });
     const user = await getUserFromRequest(req);
     expect(user).toBeNull();
