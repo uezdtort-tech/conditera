@@ -1,21 +1,9 @@
 /**
- * session-cookies.ts — единый контракт browser-сессии.
+ * Транспорт cookies для нативной Supabase GoTrue-сессии.
  *
- * Консолидация auth-контрактов (раунд «один поток»):
- *   • Раньше: браузер ходил либо с cookie-сессией Supabase (sb-*-auth-token,
- *     которую понимали только ~13 Supabase-роутов), либо с Bearer JWT,
- *     который клиент должен был прикреплять вручную (163 роута через
- *     getUserFromRequest). После нормального входа часть API получала 401.
- *   • Теперь: /api/auth/login (и 2FA verify, register) выпускают app-JWT
- *     И в тело, И в httpOnly cookie. getUserFromRequest() понимает оба
- *     канала (cookie cd_session → Authorization: Bearer → cookie Supabase).
- *     Один контракт: сессия в cookie — канонична для браузера,
- *     Bearer — для программных клиентов (e2e, интеграции).
- *
- * Cookies:
- *   cd_session — access JWT (HS256), 7d, httpOnly, SameSite=Lax
- *   cd_refresh — refresh JWT, 30d, httpOnly, SameSite=Lax (используется
- *                /api/auth/refresh для продления без повторного логина)
+ * cd_session содержит только access_token, выпущенный GoTrue.
+ * cd_refresh содержит только refresh_token, выпущенный GoTrue.
+ * Conditera не подписывает и не ротирует JWT в этом модуле.
  */
 import type { NextResponse } from "next/server";
 
@@ -38,12 +26,12 @@ export function setSessionCookies(
 ): NextResponse {
   response.cookies.set(SESSION_COOKIE, tokens.accessToken, {
     ...baseOptions,
-    maxAge: 60 * 60 * 24 * 7, // 7d — синхронно с JWT_EXPIRES_IN
+    maxAge: 60 * 60 * 24 * 7, // access token cookie lifetime; GoTrue controls JWT exp
   });
   if (tokens.refreshToken) {
     response.cookies.set(REFRESH_COOKIE, tokens.refreshToken, {
       ...baseOptions,
-      maxAge: 60 * 60 * 24 * 30, // 30d
+      maxAge: 60 * 60 * 24 * 30, // refresh token cookie lifetime
     });
   }
   return response;
