@@ -15,6 +15,7 @@ on:
       - "scripts/n8n-entrypoint.mjs"
       - "n8n-workflows/**"
       - "src/app/api/**"
+      - "src/app/auth/**"
       - "src/lib/**"
       - "tests/e2e/**"
       - "package.json"
