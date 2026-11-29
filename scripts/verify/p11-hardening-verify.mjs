@@ -365,6 +365,29 @@ async function main() {
   );
   assert("в БД ровно один заказ с этим ключом", idemCount.rows[0].n === 1, String(idemCount.rows[0].n));
 
+  // Один Idempotency-Key не может быть переиспользован для другого payload.
+  // Иначе клиент с ошибкой/злоумышленник получил бы replay чужого заказа.
+  const changedCheckoutBody = { ...checkoutBody, deliveryCity: "Казань" };
+  const changedPayloadReplay = await api("POST", "/api/checkout", {
+    token: customer,
+    body: changedCheckoutBody,
+    headers: { "Idempotency-Key": idemKey },
+  });
+  assert(
+    "тот же Idempotency-Key с изменённым payload → 409 IDEMPOTENCY_KEY_REUSED",
+    changedPayloadReplay.status === 409 && changedPayloadReplay.json?.code === "IDEMPOTENCY_KEY_REUSED",
+    `got ${changedPayloadReplay.status} ${JSON.stringify(changedPayloadReplay.json).slice(0, 300)}`
+  );
+  const idemCountAfterMismatch = await client.query(
+    `SELECT count(*)::int AS n FROM public.orders WHERE user_id = $1::uuid AND metadata->>'idempotency_key' = $2`,
+    [CUSTOMER_USER_ID, idemKey]
+  );
+  assert(
+    "несовпадающий payload не создаёт второй заказ",
+    idemCountAfterMismatch.rows[0].n === 1,
+    String(idemCountAfterMismatch.rows[0].n)
+  );
+
   const verifyOrderId = c1.json?.orderId;
 
   // === 3. ORDER SNAPSHOT INTEGRITY (§7) ===
