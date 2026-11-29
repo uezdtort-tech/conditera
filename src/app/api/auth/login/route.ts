@@ -2,15 +2,13 @@
  * POST /api/auth/login — вход по email и паролю.
  *
  * Логика:
- *   1. Anti-fraud: не более 20 попыток логина в час с IP (защита от brute-force)
- *   2. Валидация: email и password обязательны
- *   3. Найти пользователя в profiles по email (lowercase)
- *   4. Проверка is_blocked — вернуть причину блокировки
- *   5. verifyPassword (bcrypt) — проверить пароль
- *   6. 2FA GATE: если tfa_enabled и tfa_secret — НЕ выдаём access/refresh токены,
- *      возвращаем tfaRequired: true + tfaTempToken для второго шага (POST /api/auth/2fa/login-verify)
- *   7. Без 2FA — выдать access + refresh JWT токены
- *   8. Sanitize response (без passwordHash, tfaSecret, lastLoginIp)
+ *   1. Anti-fraud и строгая валидация входных данных.
+ *   2. Загрузка профиля и проверка блокировки/удаления.
+ *   3. Legacy bcrypt допускается только для миграции пароля в GoTrue.
+ *   4. Проверка пароля выполняется Supabase Auth; при недоступности — отказ.
+ *   5. При включённой 2FA выдаётся только короткоживущий challenge.
+ *   6. Без 2FA создаётся GoTrue-сессия; app-JWT пока сохраняется как
+ *      переходный транспорт для существующих API и реестра устройств.
  *
  * Anti-fraud: 20 попыток в час с IP (через @/lib/anti-fraud)
  *
@@ -28,8 +26,6 @@ import {
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, setSessionRefreshJti, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
-import { findDevFallbackUser } from "@/lib/dev-auth";
-import { isAdminConfigured } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
@@ -127,50 +123,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .eq("email", emailLower)
       .maybeSingle();
 
-    // 3.a DEV-FALLBACK: Supabase не настроен (isAdminConfigured() === false)
-    // — например, локальная dev-среда/preview без запущенного стека.
-    // Аутентифицируем по demo-списку и выпускаем НАСТОЯЩИЙ JWT (тот же
-    // механизм, тот же секрет, те же роли). В production с настроенным
-    // Supabase эта ветка недостижима (см. src/lib/dev-auth.ts).
-    if ((error || !user) && !isAdminConfigured()) {
-      const devUser = findDevFallbackUser(emailLower, password);
-      if (devUser) {
-        console.warn(
-          `[login] DEV-FALLBACK: вход ${devUser.email} без Supabase (dev-сессия).`
-        );
-        const devPayload = {
-          userId: devUser.id,
-          email: devUser.email,
-          roles: devUser.roles,
-          accountType: devUser.accountType,
-        };
-        const devAccessToken = await createAccessToken(devPayload);
-        const devRefreshToken = await createRefreshToken({ userId: devUser.id });
-        const devSafeUser = {
-          id: devUser.id,
-          email: devUser.email,
-          name: devUser.name,
-          phone: devUser.phone,
-          roles: devUser.roles,
-          accountType: devUser.accountType,
-          city: devUser.city,
-          bonusBalance: devUser.bonusBalance,
-          loyaltyLevel: devUser.loyaltyLevel,
-          isVerified: devUser.isVerified,
-        };
-        const devResponse = NextResponse.json({
-          user: devSafeUser,
-          accessToken: devAccessToken,
-          refreshToken: devRefreshToken,
-          sessionMode: "dev-fallback",
-        });
-        // Cookie-сессия — каноничный канал для браузера (см. session-cookies.ts)
-        return setSessionCookies(devResponse, {
-          accessToken: devAccessToken,
-          refreshToken: devRefreshToken,
-        });
-      }
-    }
 
     if (error || !user) {
       return NextResponse.json(
