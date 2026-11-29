@@ -40,9 +40,7 @@ test.describe("Interface interaction acceptance", () => {
     const search = page.getByRole("textbox", { name: "Поиск города" });
     await expect(dialog).toBeVisible();
     await search.fill("Казань");
-    await page.getByRole("button", { name: "Закрыть" }).click().catch(async () => {
-      await search.press("Escape");
-    });
+    await search.press("Escape");
     await expect(dialog).toBeHidden();
 
     await cityButton.click();
