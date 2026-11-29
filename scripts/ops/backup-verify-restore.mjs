@@ -43,6 +43,12 @@ restoreAdminUrl.pathname = "/postgres";
 const RESTORE_ADMIN_URL = restoreAdminUrl.toString();
 
 const RESTORE_DB = process.env.BACKUP_RESTORE_DB_NAME || ("conditera_restore_verify_" + Date.now());
+// This verifier drops and recreates its disposable database. Refuse every name
+// outside the dedicated namespace so a bad environment value cannot target
+// postgres, the live application database, or an unrelated restore database.
+if (!/^conditera_restore_verify_[a-zA-Z0-9_]+$/.test(RESTORE_DB)) {
+  throw new Error("BACKUP_RESTORE_DB_NAME must use the dedicated conditera_restore_verify_ prefix");
+}
 const restoreUrl = new URL(RESTORE_DATABASE_URL);
 restoreUrl.pathname = "/" + RESTORE_DB;
 const RESTORE_URL = restoreUrl.toString();
