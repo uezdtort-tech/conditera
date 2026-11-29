@@ -6,14 +6,16 @@
 # имитирует успешное обслуживание (§19: нет бегущей проверки = нет успеха).
 #
 # Ежедневное обслуживание через HTTP (cron-эндпоинты приложения):
-#   1. POST-факт бэкапа:        GET {APP_URL}/api/cron/backup        (X-Cron-Secret)
-#   2. Ретеншн диагностики:     GET {APP_URL}/api/cron/diagnostics-cleanup
-#   3. Restore-verify staging:  SSH → scripts/ops/backup-verify-restore.mjs
+#   1. GET /api/cron/backup: PostgreSQL 17 dump + media archives + off-host S3
+#      upload + disposable PostgreSQL 17 restore verification before HTTP 200.
+#   2. GET /api/cron/diagnostics-cleanup: retention для диагностических данных.
+#
+# Restore-verify выполняется внутри backup endpoint в изолированном PG17
+# сервисе; отдельный SSH job не используется.
 #
 # Требуемые секреты (настраивает ВЛАДЕЛЕЦ один раз):
-#   MAINTENANCE_APP_URL      — публичный URL (staging или production)
-#   MAINTENANCE_CRON_SECRET  — значение CRON_SECRET соответствующей среды
-#   STAGING_HOST/STAGING_SSH_KEY — (опционально) для restore-verify на хосте
+#   MAINTENANCE_APP_URL      — публичный URL production
+#   MAINTENANCE_CRON_SECRET  — значение CRON_SECRET production
 #
 # daily-report (§12): скрипт scripts/ops/daily-report.mjs читает ЛОКАЛЬНЫЕ
 # файлы бэкапов — запускается на хосте приложения по crontab
