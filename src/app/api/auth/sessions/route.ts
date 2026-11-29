@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest, verifyAccessToken } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/session-cookies";
+import { getSessionTokensFromRequest } from "@/lib/session-cookies";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { revokeAllUserSessions } from "@/lib/session-registry";
 
@@ -10,10 +10,12 @@ async function currentSession(request: NextRequest) {
   const user = await getUserFromRequest(request);
   // Согласуем приоритет источника токена с getUserFromRequest().
   const bearerToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  const token = bearerToken || request.cookies.get(SESSION_COOKIE)?.value;
+  const storedTokens = getSessionTokensFromRequest(request);
+  const token = bearerToken || storedTokens?.access_token;
   const payload = token ? await verifyAccessToken(token) : null;
-  if (!user || !payload?.sid || payload.userId !== user.id) return null;
-  return { user, sessionId: payload.sid };
+  const userId = (payload as { sub?: string } | null)?.sub;
+  if (!user || !payload?.session_id || userId !== user.id) return null;
+  return { user, sessionId: payload.session_id };
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
