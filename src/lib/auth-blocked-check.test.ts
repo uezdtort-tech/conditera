@@ -26,6 +26,8 @@ import { NextRequest } from "next/server";
 const profilesMaybeSingleMock = vi.fn();
 const userRolesSelectMock = vi.fn();
 
+vi.mock("@/lib/session-registry", () => ({ isUserSessionActive: vi.fn(async () => true) }));
+
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
     from: (table: string) => {
@@ -68,7 +70,7 @@ async function makeRequest(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD",
   userId: string = USER_ID
 ): Promise<NextRequest> {
-  const token = await createAccessToken({ ...TOKEN_PAYLOAD, userId });
+  const token = await createAccessToken({ ...TOKEN_PAYLOAD, userId, session_id: "22222222-2222-4222-8222-222222222222" });
   return new NextRequest(`http://localhost:3000/api/test`, {
     method,
     headers: { cookie: `cd_session=${token}` },
