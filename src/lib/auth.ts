@@ -153,6 +153,7 @@ export async function createRefreshToken(payload: JwtPayload): Promise<string> {
   if (process.env.NODE_ENV === "production") {
     throw new Error("[auth] App refresh JWT issuance is disabled in production; refresh through Supabase GoTrue.");
   }
+  if (!JWT_REFRESH_SECRET) throw new Error("[auth] Legacy refresh signing secret is not configured.");
   return new SignJWT(payload as unknown as JWTPayload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -170,6 +171,7 @@ export async function verifyAccessToken(token: string): Promise<JwtPayload | nul
 }
 
 export async function verifyRefreshToken(token: string): Promise<JwtPayload | null> {
+  if (process.env.NODE_ENV === "production" || !JWT_REFRESH_SECRET) return null;
   try {
     const { payload } = await jwtVerify(token, JWT_REFRESH_SECRET);
     return payload as unknown as JwtPayload;
