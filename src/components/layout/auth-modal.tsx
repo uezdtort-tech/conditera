@@ -198,9 +198,8 @@ export function AuthModal() {
     e.preventDefault();
     const loginValue = loginMethod === "email" ? email : phone;
     try {
-      // Единый поток входа: POST /api/auth/login — сервер проверяет пароль,
-      // выпускает JWT и ставит httpOnly cookie-сессию (cd_session), которую
-      // понимают ВСЕ API через getUserFromRequest() (единый auth-контракт).
+      // Единый поток входа: POST /api/auth/login проверяет пароль через GoTrue
+      // и сохраняет нативную Supabase SSR-cookie; API принимают GoTrue Bearer/cookie.
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -391,8 +390,8 @@ export function AuthModal() {
 
     setRegistering(true);
     try {
-      // Единый поток регистрации: POST /api/auth/register (реальный API —
-      // уникальность email/телефона, чёрный список и роли проверяет сервер).
+      // Единый поток регистрации: POST /api/auth/register создаёт пользователя
+      // через GoTrue; уникальность email/телефона, чёрный список и роли проверяет сервер.
       // CSRF — double-submit cookie (см. getCsrfToken в api-client).
       const csrf = await getCsrfToken();
       const res = await fetch("/api/auth/register", {
@@ -429,8 +428,8 @@ export function AuthModal() {
         return;
       }
 
-      // Автовход: register не ставит cookie-сессию — логинимся теми же
-      // креденшелами через POST /api/auth/login (он выпускает cd_session/cd_refresh).
+      // Регистрация не авторизует пользователя до подтверждения email.
+      // После подтверждения вход выполняется через POST /api/auth/login и GoTrue.
       const loginRes = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
