@@ -2,7 +2,7 @@
  * server.ts — Supabase клиент для сервера (Server Components, Route Handlers).
  *
  * Использует @supabase/ssr с cookies API Next.js 16.
- * Автоматически читает/записывает access и refresh tokens в httpOnly cookies.
+ * Автоматически читает/записывает access и refresh tokens в стандартную Supabase SSR-cookie.
  *
  * Usage:
  *   import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -69,7 +69,7 @@ export async function createSupabaseServerClient() {
     url,
     anonKey,
     {
-      cookieOptions: { name: SUPABASE_COOKIE_NAME },
+      cookieOptions: { name: SUPABASE_COOKIE_NAME, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" },
       cookies: {
         getAll() {
           return cookieStore.getAll();
