@@ -14,7 +14,7 @@ export interface GoTrueSessionTokens {
 
 const isProd = process.env.NODE_ENV === "production";
 const cookieOptions = {
-  httpOnly: true,
+  // Supabase browser SDK must read this cookie to support RLS, Storage and Realtime.
   sameSite: "lax" as const,
   secure: isProd,
   path: "/",
