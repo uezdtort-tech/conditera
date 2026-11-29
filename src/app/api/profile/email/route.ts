@@ -51,6 +51,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const { data: updated, error: updateError } = await supabase.auth.updateUser({
       email: normalizedEmail,
     });
+    // Не оставляем временную повторную GoTrue-сессию, созданную для re-auth.
+    const { error: probeSignOutError } = await supabase.auth.signOut({ scope: "local" });
+    if (probeSignOutError) {
+      console.error("[profile/email] temporary GoTrue re-auth session cleanup failed:", probeSignOutError.message);
+    }
     if (updateError || updated.user?.id !== user.id) {
       const detail = updateError?.message || "GoTrue user mismatch";
       console.error("[profile/email] GoTrue email change request failed:", detail);
