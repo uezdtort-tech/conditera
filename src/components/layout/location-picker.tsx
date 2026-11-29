@@ -142,7 +142,14 @@ export function LocationPicker() {
     return () => { if (debounce.current) clearTimeout(debounce.current); };
   }, [query]);
 
-  const currentList = query.trim().length >= 2 ? results : majorCities;
+  const normalizedQuery = query.trim().toLocaleLowerCase("ru-RU");
+  const localMatches = normalizedQuery.length >= 2
+    ? majorCities.filter((city) => `${city.name} ${city.region ?? ""}`.toLocaleLowerCase("ru-RU").includes(normalizedQuery))
+    : [];
+  // Популярные города остаются доступны даже при временной ошибке API поиска.
+  const currentList = normalizedQuery.length >= 2
+    ? (results.length > 0 ? results : localMatches)
+    : majorCities;
   const title = useMemo(() => query.trim().length >= 2 ? "Результаты поиска" : "Популярные города", [query]);
 
   return (
