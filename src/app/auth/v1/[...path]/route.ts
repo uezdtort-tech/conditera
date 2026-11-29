@@ -26,6 +26,7 @@ async function handle(request: NextRequest, context: Ctx): Promise<NextResponse>
 
   const configuredAuthUrl = process.env.SUPABASE_AUTH_URL?.trim();
   const internalUrl = process.env.SUPABASE_INTERNAL_URL?.trim();
+  const directGoTrue = Boolean(configuredAuthUrl);
   const authUrl = (configuredAuthUrl || (
     internalUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:3000)?\/?$/.test(internalUrl)
       ? internalUrl
@@ -46,7 +47,10 @@ async function handle(request: NextRequest, context: Ctx): Promise<NextResponse>
   try {
     const { path } = await context.params;
     const suffix = (path ?? []).map((part) => encodeURIComponent(part)).join("/");
-    const upstreamUrl = new URL(`/${suffix}`, authUrl);
+    // SUPABASE_AUTH_URL is a direct GoTrue origin (no /auth/v1 prefix);
+    // the fallback internal URL is Kong and must retain the public API prefix.
+    const upstreamPath = directGoTrue ? `/${suffix}` : `/auth/v1/${suffix}`;
+    const upstreamUrl = new URL(upstreamPath, authUrl);
     upstreamUrl.search = request.nextUrl.search;
 
     const headers = new Headers(request.headers);
