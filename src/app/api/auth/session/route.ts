@@ -6,6 +6,7 @@ import {
   clearSessionCookies,
 } from "@/lib/session-cookies";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isUserSessionActive } from "@/lib/session-registry";
 
 /**
  * GET /api/auth/session — проверка текущей сессии (единый контракт).
@@ -49,10 +50,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         (payload as { name?: string }).name ||
         payload.email?.split("@")[0] ||
         "Пользователь";
+      const sessionId = payload.sid || payload.session_id;
+      if (!sessionId || !(await isUserSessionActive(sessionId, userId))) {
+        return clearSessionCookies(NextResponse.json(
+          { error: "SESSION_REVOKED" },
+          { status: 401 }
+        ));
+      }
       try {
         const { data: profile, error: profileError } = await supabaseAdmin
           .from("profiles")
-          .select("name, is_blocked, deleted_at")
+          .select("name, is_blocked, deleted_at, account_type")
           .eq("id", userId)
           .maybeSingle() as {
             data: { name: string | null; is_blocked: boolean | null; deleted_at?: string | null } | null;
@@ -91,17 +99,27 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           { status: 503 }
         ));
       }
+      const { data: roleRows, error: rolesError } = await supabaseAdmin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("is_active", true);
+      if (rolesError) {
+        return clearSessionCookies(NextResponse.json(
+          { error: "SESSION_VALIDATION_UNAVAILABLE" }, { status: 503 }
+        ));
+      }
       return NextResponse.json({
         user: {
           id: userId,
           email: payload.email || "",
           name: displayName,
-          roles: payload.roles || [],
+          roles: (roleRows || []).map((row: { role: string }) => row.role),
           accountType: payload.accountType || "",
         },
         accessToken: appToken,
-        sessionMode: "app",
-        expires: null,
+        sessionMode: "gotrue",
+        expires: payload.exp ? payload.exp * 1000 : null,
       });
     }
   }
