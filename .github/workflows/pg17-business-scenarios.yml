@@ -56,7 +56,7 @@ jobs:
         env:
           GOTRUE_API_HOST: 0.0.0.0
           GOTRUE_API_PORT: 9999
-          API_EXTERNAL_URL: http://127.0.0.1:9999
+          API_EXTERNAL_URL: http://localhost:3000
           GOTRUE_DB_DRIVER: postgres
           GOTRUE_DB_DATABASE_URL: ${{ format('postgres://supabase_auth_admin:ci-pg17-{0}@postgres:5432/conditera?search_path=auth', github.run_id) }}
           GOTRUE_SITE_URL: http://localhost:3000
