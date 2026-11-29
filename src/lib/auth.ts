@@ -14,6 +14,7 @@ import bcrypt from "bcryptjs";
 import { webcrypto } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUserSessionActive } from "@/lib/session-registry";
+import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
 
 // === КРИТИЧНО: секреты fail-closed ===
 //
@@ -162,32 +163,26 @@ function extractTokenFromRequest(request: Request): string | null {
     pairs.set(name, value);
   }
 
-  // Supabase SSR-сессия: находить как базовую cookie, так и cookie только из chunks.
-  for (const [name] of pairs) {
-    const match = name.match(/^(sb-[A-Za-z0-9_-]+-auth-token)(?:\.\d+)?$/);
-    if (!match) continue;
-    const cookieName = match[1];
-    let raw = pairs.get(cookieName) || "";
-    const chunks: string[] = [];
-    for (let chunkIdx = 0; pairs.has(`${cookieName}.${chunkIdx}`); chunkIdx += 1) {
-      chunks.push(pairs.get(`${cookieName}.${chunkIdx}`) || "");
-    }
-    if (chunks.length) raw = chunks.join("");
-    if (!raw) continue;
-
-    try {
-      let jsonText = raw;
-      if (jsonText.startsWith("base64-")) {
-        jsonText = Buffer.from(jsonText.slice(7), "base64").toString("utf8");
-      }
-      const session = JSON.parse(jsonText) as { access_token?: string };
-      if (session?.access_token) return session.access_token;
-    } catch {
-      // Не JSON/не session-cookie — пробуем следующую cookie.
-    }
+  // Принимаем только cookie текущего Conditera Supabase project, включая chunks.
+  const cookieName = SUPABASE_COOKIE_NAME;
+  let raw = pairs.get(cookieName) || "";
+  const chunks: string[] = [];
+  for (let chunkIdx = 0; pairs.has(`${cookieName}.${chunkIdx}`); chunkIdx += 1) {
+    chunks.push(pairs.get(`${cookieName}.${chunkIdx}`) || "");
   }
+  if (chunks.length) raw = chunks.join("");
+  if (!raw) return null;
 
-  return null;
+  try {
+    let jsonText = raw;
+    if (jsonText.startsWith("base64-")) {
+      jsonText = Buffer.from(jsonText.slice(7), "base64").toString("utf8");
+    }
+    const session = JSON.parse(jsonText) as { access_token?: string };
+    return session?.access_token || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
