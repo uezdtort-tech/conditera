@@ -205,7 +205,7 @@ describe("POST /api/auth/register — GoTrue обязателен", () => {
     }
   );
 
-  it("GoTrue healthy → 201; профиль не дублирует пароль в password_hash", async () => {
+  it("GoTrue healthy → 201 needsConfirmation без app-токенов и cd_session", async () => {
     createUserMock.mockResolvedValue({
       data: { user: { id: "00000000-0000-4000-8000-00000000000a" } },
       error: null,
@@ -216,6 +216,13 @@ describe("POST /api/auth/register — GoTrue обязателен", () => {
     expect(res.status).toBe(201);
     const json = await res.json();
     expect(json.user.id).toBe("00000000-0000-4000-8000-00000000000a");
+    expect(json.needsConfirmation).toBe(true);
+    expect(json.accessToken).toBeUndefined();
+    expect(json.refreshToken).toBeUndefined();
+    expect(res.headers.get("set-cookie") || "").not.toContain("cd_session");
+    expect(createUserSessionMock).not.toHaveBeenCalled();
+    expect(createAccessTokenMock).not.toHaveBeenCalled();
+    expect(createRefreshTokenMock).not.toHaveBeenCalled();
     expect(poolQueryMock).not.toHaveBeenCalled();
     expect(profileUpsertMock).toHaveBeenCalledTimes(1);
     const profilePayload = profileUpsertMock.mock.calls[0][0] as Record<string, unknown>;
