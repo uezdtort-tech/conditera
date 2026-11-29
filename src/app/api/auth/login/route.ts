@@ -16,7 +16,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getSupabaseServer, createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
 import {
   verifyPassword,
   createTfaLoginToken,
@@ -224,31 +224,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // 7. Без 2FA — выдать токены
 
-    // 7.a Создаём браузерную GoTrue-сессию после проверки пароля.
-    // Для аккаунтов с 2FA маршрут выше вернул challenge и не дошёл сюда.
-    // Email confirmation не обходится автоматическим admin-confirm.
-    let nativeSession: { access_token: string; refresh_token: string; user: { id: string } } | null = null;
-    try {
-      const ssr = await getSupabaseServer();
-      const { data: signedIn, error: signInError } = await ssr.auth.signInWithPassword({
-        email: emailLower,
-        password,
-      });
-      if (signInError || !signedIn.session || signedIn.user?.id !== user.id) {
-        console.error("[login] GoTrue session creation failed:", signInError?.message || "session missing");
-        return NextResponse.json(
-          { error: "Не удалось создать защищённую сессию. Проверьте подтверждение email и повторите вход." },
-          { status: 401 }
-        );
-      }
-      nativeSession = { access_token: signedIn.session.access_token, refresh_token: signedIn.session.refresh_token, user: { id: signedIn.user.id } };
-    } catch (sessionError) {
-      console.error("[login] GoTrue session creation unavailable:", sessionError);
-      return NextResponse.json(
-        { error: "Сервис авторизации временно недоступен. Повторите попытку позже." },
-        { status: 503, headers: { "Retry-After": "30" } }
-      );
-    }
+    // Повторно используем сессию, полученную при проверке пароля.
+    // Это исключает создание второй GoTrue-сессии для одного входа.
+    const nativeSession = verifiedGoTrueSession;
 
     if (!nativeSession) throw new Error("GoTrue session was not established");
     const sessionClaimsPart = nativeSession.access_token.split(".")[1];
