@@ -1,4 +1,4 @@
-// Тест гоняется в node-окружении (не jsdom): jose v6 требует Uint8Array из
+//*Тест гоняется в node-окружении (не jsdom): jose v6 требует Uint8Array из
 // того же realm, что и globalThis — в jsdom TextEncoder даёт объект другого
 // realm и .sign() падает. В рантайме Next.js API-роутов (nodejs runtime)
 // этой проблемы нет; здесь тот же node-контекст.
