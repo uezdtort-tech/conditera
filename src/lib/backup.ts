@@ -75,6 +75,42 @@ export async function runFullBackup(): Promise<BackupResult> {
   return await jsonExportBackup(timestamp, startTime);
 }
 
+/**
+ * Restore the just-created SQL dump into the dedicated PostgreSQL 17 cluster.
+ * This is part of the production backup success contract, not a manual follow-up.
+ */
+export async function verifyFullBackupRestore(backupPath: string): Promise<void> {
+  if (process.env.NODE_ENV !== "production") return;
+  if (!process.env.BACKUP_RESTORE_DATABASE_URL) {
+    throw new Error("BACKUP_RESTORE_DATABASE_URL is required for production restore verification");
+  }
+  const verifierPath = join(process.cwd(), "scripts", "ops", "backup-verify-restore.mjs");
+  if (!existsSync(verifierPath)) {
+    throw new Error("Full restore verifier is missing from the production image: " + verifierPath);
+  }
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(process.execPath, [verifierPath], {
+      env: {
+        ...process.env,
+        BACKUP_VERIFY_PATH: backupPath,
+        BACKUP_REQUIRE_FULL_RESTORE: "true",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => {
+      const output = Buffer.concat([...stdout, ...stderr]).toString("utf8").slice(-12000);
+      console.info("[backup] isolated restore verification output:\\n" + output);
+      if (code === 0) resolve();
+      else reject(new Error("Isolated PostgreSQL 17 restore verification failed (exit " + code + "): " + output));
+    });
+  });
+}
+
 function failedBackup(startTime: number, errorMessage: string): BackupResult {
   return {
     success: false,
