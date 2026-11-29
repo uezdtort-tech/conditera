@@ -22,19 +22,15 @@ import { describe, it, expect, vi } from "vitest";
 // выполнились бы ПОСЛЕ импорта auth.ts (классическая ловушка vitest).
 vi.hoisted(() => {
   process.env.JWT_SECRET ||= "unit_test_jwt_secret_value_32_chars_min_aaaaaaaa";
-  process.env.JWT_REFRESH_SECRET ||= "unit_test_jwt_refresh_secret_value_32_chars_aaaaaaaa";
 });
 
 import { SignJWT } from "jose";
 import {
   verifyAccessToken,
-  verifyRefreshToken,
-  createAccessToken,
-  type JwtPayload,
 } from "@/lib/auth";
 
 const accessSecret = new TextEncoder().encode(process.env.JWT_SECRET);
-const refreshSecret = new TextEncoder().encode(process.env.JWT_REFRESH_SECRET);
+const legacyRefreshSecret = new TextEncoder().encode("legacy-refresh-secret-only-for-rejection-test");
 
 function signExpired(secret: Uint8Array, payload: Record<string, unknown>): Promise<string> {
   return new SignJWT(payload)
@@ -44,17 +40,12 @@ function signExpired(secret: Uint8Array, payload: Record<string, unknown>): Prom
     .sign(secret);
 }
 
-const basePayload: JwtPayload = { userId: "u-1", email: "expired@test.local", roles: ["CUSTOMER"] };
+const basePayload = { userId: "u-1", email: "expired@test.local", roles: ["CUSTOMER"] };
 
 describe("auth: истёкший/поддельный токен → null (fail-closed)", () => {
   it("access-токен с истёкшим exp → null", async () => {
     const token = await signExpired(accessSecret, basePayload);
     await expect(verifyAccessToken(token)).resolves.toBeNull();
-  });
-
-  it("refresh-токен с истёкшим exp → null", async () => {
-    const token = await signExpired(refreshSecret, basePayload);
-    await expect(verifyRefreshToken(token)).resolves.toBeNull();
   });
 
   it("access-токен, подписанный чужим секретом → null", async () => {
@@ -86,23 +77,31 @@ describe("auth: истёкший/поддельный токен → null (fail-
   });
 
   it("legacy app-JWT без GoTrue session_id не принимается", async () => {
-    const token = await createAccessToken(basePayload);
+    const token = await new SignJWT({
+      sub: "u-1",
+      userId: "u-1",
+      sid: "legacy-session",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject("u-1")
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(accessSecret);
     await expect(verifyAccessToken(token)).resolves.toBeNull();
   });
 
-  it("валидный refresh-токен верифицируется отдельным секретом (не производным)", async () => {
+  it("legacy refresh JWT signed with the old secret is not accepted as an access JWT", async () => {
     const token = await new SignJWT(basePayload)
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
       .setExpirationTime("30d")
-      .sign(refreshSecret);
-    const payload = await verifyRefreshToken(token);
-    expect(payload).not.toBeNull();
-    expect(payload?.userId).toBe("u-1");
+      .sign(legacyRefreshSecret);
+    await expect(verifyAccessToken(token)).resolves.toBeNull();
   });
 
   it("мусорная строка → null (без throw)", async () => {
     await expect(verifyAccessToken("not-a-jwt")).resolves.toBeNull();
-    await expect(verifyRefreshToken("")).resolves.toBeNull();
   });
 });
