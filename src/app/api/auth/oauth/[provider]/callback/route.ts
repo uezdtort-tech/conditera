@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createTfaLoginToken } from "@/lib/auth";
 
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
@@ -424,18 +425,6 @@ async function handleOAuthCallback(
       return finishRedirect("Вход в аккаунт ограничен. Обратитесь в поддержку.", provider, returnTo, secureCookies);
     }
 
-    // OAuth callback does not yet collect the second factor. Never let a social
-    // login bypass an account's configured 2FA; fail closed until the OAuth
-    // challenge handoff uses the same TOTP/backup-code verification flow.
-    if (profileRow.two_factor_enabled) {
-      return finishRedirect(
-        "Для аккаунта включена двухфакторная защита. Вход через соцсеть временно недоступен: используйте вход по паролю и код 2FA.",
-        provider,
-        returnTo,
-        secureCookies
-      );
-    }
-
     const { data: rolesData, error: rolesError } = await supabaseAdmin
       .from("user_roles")
       .select("role")
@@ -550,6 +539,32 @@ async function handleOAuthCallback(
     const claimsPart = nativeSession.access_token.split(".")[1];
     const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
     if (!claims.session_id || claims.sub !== userId) throw new Error("OAuth GoTrue session claims are invalid");
+
+    if (profileRow.two_factor_enabled) {
+      // Не устанавливаем браузерную GoTrue-cookie до успешного второго фактора.
+      // Challenge содержит токены GoTrue только в AES-GCM-шифротексте и живёт 5 минут.
+      const tfaTempToken = await createTfaLoginToken({
+        userId,
+        email,
+        roles,
+        accountType,
+        goTrueSession: {
+          access_token: nativeSession.access_token,
+          refresh_token: nativeSession.refresh_token,
+        },
+      });
+      const challengeReturnTo = `/login?twoFactor=1&returnTo=${encodeURIComponent(returnTo)}`;
+      const challengeResponse = finishRedirect(undefined, provider, challengeReturnTo, secureCookies);
+      challengeResponse.cookies.set("conditera_tfa_challenge", tfaTempToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: secureCookies,
+        maxAge: 5 * 60,
+        path: "/api/auth/2fa/oauth-challenge",
+      });
+      createdUserForRollback = null;
+      return challengeResponse;
+    }
 
     const finalResponse = finishRedirect(undefined, provider, returnTo);
     await setSessionCookies(finalResponse, request, {
