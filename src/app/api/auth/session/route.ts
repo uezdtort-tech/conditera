@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 import { clearSessionCookies } from "@/lib/session-cookies";
-import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUserSessionActive } from "@/lib/session-registry";
 
 
