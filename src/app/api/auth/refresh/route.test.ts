@@ -37,6 +37,21 @@ vi.mock("@/lib/session-registry", () => ({
   isUserSessionActive: vi.fn(async () => true),
 }));
 
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (_url: string, _key: string, options: { cookies: { setAll: (cookies: Array<{ name: string; value: string; options?: Record<string, unknown> }>) => void } }) => ({
+    auth: {
+      setSession: async (tokens: { access_token: string; refresh_token: string }) => {
+        options.cookies.setAll([{
+          name: "sb-conditera-auth-token",
+          value: JSON.stringify(tokens),
+          options: { path: "/", httpOnly: true },
+        }]);
+        return { data: { session: tokens }, error: null };
+      },
+    },
+  }),
+}));
+
 vi.mock("@supabase/supabase-js", () => ({
   createClient: vi.fn(() => ({
     auth: {
@@ -103,19 +118,18 @@ describe("POST /api/auth/refresh — GoTrue refresh + device registry", () => {
     expect(body.error).toBe("ACCOUNT_BLOCKED");
 
     const setCookies = res.headers.getSetCookie();
-    expect(setCookies.some((c) => c.startsWith("cd_session=;") && c.includes("Max-Age=0"))).toBe(true);
-    expect(setCookies.some((c) => c.startsWith("cd_refresh=;") && c.includes("Max-Age=0"))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith("sb-conditera-auth-token=;") && c.includes("Max-Age=0"))).toBe(true);
   });
 
   it("активный профиль → возвращает токены, выпущенные GoTrue", async () => {
     const res = await refreshReq();
     expect(res.status).toBe(200);
-    const body = await res.json() as { accessToken: string; refreshToken: string; expiresAt: number };
+    const body = await res.json() as { accessToken: string; refreshToken?: string; expiresAt: number };
     expect(body.accessToken).toBe(ACCESS_TOKEN);
-    expect(body.refreshToken).toBe("rotated-native-refresh-token");
+    expect(body.refreshToken).toBeUndefined();
     expect(body.expiresAt).toBe(1_900_000_000);
     const setCookies = res.headers.getSetCookie();
-    expect(setCookies.some((cookie) => cookie.startsWith(`cd_session=${ACCESS_TOKEN};`))).toBe(true);
-    expect(setCookies.some((cookie) => cookie.startsWith("cd_refresh=rotated-native-refresh-token;"))).toBe(true);
+    expect(setCookies.some((cookie) => cookie.startsWith("sb-conditera-auth-token="))).toBe(true);
+    expect(setCookies.some((cookie) => cookie.includes("rotated-native-refresh-token"))).toBe(true);
   });
 });
