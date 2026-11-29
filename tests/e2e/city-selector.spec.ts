@@ -1,6 +1,22 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("city selector", () => {
+  test("search matches both Cyrillic and Latin city queries", async ({ request }) => {
+    const cyrillic = await request.get("/api/cities/search?q=%D0%BA%D0%B0%D0%B7&limit=5");
+    expect(cyrillic.ok()).toBeTruthy();
+    const cyrillicPayload = await cyrillic.json();
+    expect(cyrillicPayload.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Казань", slug: "kazan" }),
+    ]));
+
+    const latin = await request.get("/api/cities/search?q=kazan&limit=5");
+    expect(latin.ok()).toBeTruthy();
+    const latinPayload = await latin.json();
+    expect(latinPayload.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Казань", slug: "kazan" }),
+    ]));
+  });
+
   test("returns paginated city APIs and restores manual selection after reload", async ({ page, context }) => {
     await context.grantPermissions([], { origin: "http://127.0.0.1:3000" }).catch(() => undefined);
     await page.goto("/");
