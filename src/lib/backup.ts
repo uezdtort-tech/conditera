@@ -99,8 +99,8 @@ export async function verifyFullBackupRestore(backupPath: string): Promise<void>
     });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
     child.once("error", reject);
     child.once("close", (code) => {
       const output = Buffer.concat([...stdout, ...stderr]).toString("utf8").slice(-12000);
@@ -284,6 +284,9 @@ async function uploadS3Object(filepath: string, objectKey: string): Promise<stri
   const accessKey = process.env.BACKUP_S3_ACCESS_KEY_ID!;
   const secretKey = process.env.BACKUP_S3_SECRET_ACCESS_KEY!;
   const endpoint = new URL(endpointValue);
+  if (process.env.NODE_ENV === "production" && endpoint.protocol !== "https:") {
+    throw new Error("BACKUP_S3_ENDPOINT must use HTTPS in production");
+  }
   const keyPath = objectKey.split("/").map(awsEncode).join("/");
   const basePath = endpoint.pathname.replace(/\/$/, "");
   const canonicalUri = basePath + "/" + awsEncode(bucket) + "/" + keyPath;
