@@ -64,16 +64,73 @@ const CSRF_EXEMPT_EXACT_GET = new Set(["/api/search"]);
  * «не аутентифицирован» для гварда загрузок.
  */
 async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+  const token = bearer || request.cookies.get(SESSION_COOKIE)?.value;
   if (!token) return null;
+
   const secret = process.env.JWT_SECRET?.trim();
-  if (!secret) return null;
+  const supabaseUrl = process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!secret || !supabaseUrl || !serviceKey) return null;
+
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
       algorithms: ["HS256"],
     });
-    const roles = (payload as { roles?: unknown }).roles;
-    return Array.isArray(roles) ? roles.map(String) : null;
+    const userId = typeof payload.sub === "string" ? payload.sub : "";
+    const sessionId = typeof payload.session_id === "string" ? payload.session_id : "";
+    if (!userId || !sessionId) return null;
+
+    // The Edge proxy cannot import the Node-only admin client. Use the
+    // service-role REST boundary to enforce the same GoTrue session registry
+    // and current profile/role state before allowing protected uploads.
+    const headers = {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      Accept: "application/json",
+    };
+    const activeQuery = new URLSearchParams({
+      select: "id",
+      id: `eq.${sessionId}`,
+      user_id: `eq.${userId}`,
+      revoked_at: "is.null",
+      expires_at: `gt.${new Date().toISOString()}`,
+      limit: "1",
+    });
+    const activeResponse = await fetch(`${supabaseUrl}/rest/v1/user_sessions?${activeQuery}`, {
+      headers,
+      cache: "no-store",
+    });
+    if (!activeResponse.ok) return null;
+    const activeRows = await activeResponse.json() as Array<{ id: string }>;
+    if (!Array.isArray(activeRows) || activeRows.length !== 1) return null;
+
+    const profileQuery = new URLSearchParams({
+      select: "id,is_blocked,deleted_at",
+      id: `eq.${userId}`,
+      limit: "1",
+    });
+    const profileResponse = await fetch(`${supabaseUrl}/rest/v1/profiles?${profileQuery}`, {
+      headers,
+      cache: "no-store",
+    });
+    if (!profileResponse.ok) return null;
+    const profiles = await profileResponse.json() as Array<{ id: string; is_blocked: boolean | null; deleted_at: string | null }>;
+    if (!Array.isArray(profiles) || profiles.length !== 1 || profiles[0].is_blocked || profiles[0].deleted_at) return null;
+
+    const rolesQuery = new URLSearchParams({
+      select: "role",
+      user_id: `eq.${userId}`,
+      is_active: "eq.true",
+    });
+    const rolesResponse = await fetch(`${supabaseUrl}/rest/v1/user_roles?${rolesQuery}`, {
+      headers,
+      cache: "no-store",
+    });
+    if (!rolesResponse.ok) return null;
+    const roleRows = await rolesResponse.json() as Array<{ role: string }>;
+    if (!Array.isArray(roleRows)) return null;
+    return roleRows.map((row) => row.role).filter((role): role is string => typeof role === "string");
   } catch {
     return null;
   }
