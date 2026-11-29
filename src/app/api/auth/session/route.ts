@@ -27,6 +27,14 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
  *   - 403 { error: "ACCOUNT_BLOCKED" } + cookie очищены, если заблокирован
  */
 
+function clearAllAuthCookies(response: NextResponse, request: NextRequest): NextResponse {
+  clearSessionCookies(response);
+  for (const { name } of request.cookies.getAll()) {
+    if (name.startsWith("sb-")) response.cookies.delete(name);
+  }
+  return response;
+}
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   // === 1. App-сессия (cd_session) ===
   const appToken = request.cookies.get(SESSION_COOKIE)?.value;
@@ -141,16 +149,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         profile: profileRes.error?.message || (!profileRes.data ? "profile missing" : null),
         roles: rolesRes.error?.message || null,
       });
-      return clearSessionCookies(NextResponse.json(
+      return clearAllAuthCookies(NextResponse.json(
         { error: "SESSION_VALIDATION_UNAVAILABLE" },
         { status: 503 }
-      ));
+      ), request);
     }
     if (profileRes.data.deleted_at) {
-      return clearSessionCookies(NextResponse.json(
+      return clearAllAuthCookies(NextResponse.json(
         { error: "ACCOUNT_DELETED" },
         { status: 403 }
-      ));
+      ), request);
     }
 
     // ZV33-8d FIX A: заблокированный через GoTrue-сессию — тот же контракт 403
@@ -159,7 +167,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         { error: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" },
         { status: 403 }
       );
-      return clearSessionCookies(blockedResponse);
+      return clearAllAuthCookies(blockedResponse, request);
     }
 
     return NextResponse.json({
