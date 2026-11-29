@@ -204,6 +204,11 @@
   --sidebar-ring: oklch(0.65 0.15 30);
 }
 
+/* Clip transformed marquee tracks at the document boundary on narrow screens. */
+html {
+  overflow-x: clip;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
