@@ -30,11 +30,15 @@ export async function createUserSession(
   userId: string,
   request: Request | undefined,
   authMethod: SessionAuthMethod,
-  goTrueSessionId?: string,
+  goTrueSessionId: string,
 ): Promise<string> {
-  // Native GoTrue session_id is the stable UUID used by Supabase JWTs.
-  // Reusing it makes the device registry authoritative for the actual Auth session.
-  const sessionId = goTrueSessionId || crypto.randomUUID();
+  // The registry ID must be the actual GoTrue session_id from the access JWT.
+  // Generating a local UUID here would create an orphaned device record that
+  // cannot be tied to, validated against, or revoked with the Auth session.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goTrueSessionId)) {
+    throw new Error("Не удалось подтвердить идентификатор нативной GoTrue-сессии");
+  }
+  const sessionId = goTrueSessionId;
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const { ip, userAgent, deviceLabel } = requestMetadata(request);
   const { data: previousSessions, error: historyError } = await supabaseAdmin
@@ -131,7 +135,7 @@ export async function createUserSession(
     expires_at: expiresAt,
   });
   if (error) {
-    console.error("[session-registry] create failed; refusing to issue JWT:", error.message);
+    console.error("[session-registry] create failed; refusing to persist GoTrue session:", error.message);
     throw new Error("Не удалось создать защищённую сессию");
   }
 
