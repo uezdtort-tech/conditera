@@ -23,12 +23,10 @@ import { isUserSessionActive } from "@/lib/session-registry";
  *   - 403 { error: "ACCOUNT_BLOCKED" } + cookie очищены, если заблокирован
  */
 
-function clearAllAuthCookies(response: NextResponse, request: NextRequest): NextResponse {
-  clearSessionCookies(response);
-  for (const { name } of request.cookies.getAll()) {
-    if (name.startsWith("sb-")) response.cookies.delete(name);
-  }
-  return response;
+function clearAllAuthCookies(response: NextResponse, _request: NextRequest): NextResponse {
+  // clearSessionCookies removes the base Supabase cookie, all supported chunks,
+  // and legacy app cookies with a consistent Max-Age=0 contract.
+  return clearSessionCookies(response);
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
