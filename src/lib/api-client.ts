@@ -126,7 +126,7 @@ export function showTfaRequiredToast(message: string) {
  *     /api/auth/login, /api/auth/session и /api/auth/refresh).
  *   • x-csrf-token — double-submit cookie для мутаций.
  *
- * Refresh token хранится только в стандартной HttpOnly cookie
+ * Refresh token хранится в стандартной Supabase SSR-cookie
  * `sb-conditera-auth-token`; браузерные запросы также отправляют её через credentials: include.
  *
  * Использование:
