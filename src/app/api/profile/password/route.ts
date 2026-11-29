@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest, verifyAccessToken } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
-import { getSessionTokensFromRequest } from "@/lib/session-cookies";
+import { getSessionTokensFromRequest, clearSessionCookies } from "@/lib/session-cookies";
 import { revokeAllUserSessions } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
@@ -96,10 +96,31 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // Отзываем все прочие сессии после смены пароля, сохраняя текущую.
-    await revokeAllUserSessions(user.id, currentSessionId, "password_changed");
+    // Смена пароля — граница безопасности: отзываем все GoTrue-сессии,
+    // включая текущую, затем закрываем весь реестр устройств Conditera.
+    const { error: signOutError } = await supabase.auth.signOut({ scope: "global" });
+    try {
+      await revokeAllUserSessions(user.id, undefined, "password_changed");
+    } catch (revokeError) {
+      console.error("[profile/password] device session revocation failed:", revokeError);
+      return clearSessionCookies(NextResponse.json(
+        { error: "Пароль изменён, но не удалось завершить все сессии. Войдите заново после проверки безопасности." },
+        { status: 503 },
+      ));
+    }
+    if (signOutError) {
+      console.error("[profile/password] GoTrue global signOut failed:", signOutError.message);
+      return clearSessionCookies(NextResponse.json(
+        { error: "Пароль изменён, но GoTrue не подтвердил отзыв всех сессий. Повторите вход позже." },
+        { status: 503 },
+      ));
+    }
 
-    return NextResponse.json({ success: true, authProvider: "supabase-gotrue" });
+    return clearSessionCookies(NextResponse.json({
+      success: true,
+      authProvider: "supabase-gotrue",
+      reauthRequired: true,
+    }));
   } catch (error) {
     console.error("[profile/password] exception:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Внутренняя ошибка" }, { status: 500 });
