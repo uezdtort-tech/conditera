@@ -5,6 +5,8 @@
  * an allowlisted subset of rows and do not recreate the original schema.
  */
 import { readFileSync, existsSync, createReadStream } from "node:fs";
+import { createHash } from "node:crypto";
+import { basename, dirname, join } from "node:path";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { createGunzip, gunzipSync } from "node:zlib";
@@ -58,6 +60,67 @@ let failures = 0;
 function check(name, ok, detail = "") {
   console.log((ok ? "✓ " : "✗ ") + name + (detail ? " — " + detail : ""));
   if (!ok) failures++;
+}
+
+async function sha256File(filepath) {
+  const hash = createHash("sha256");
+  await new Promise((resolve, reject) => {
+    const input = createReadStream(filepath);
+    input.on("data", (chunk) => hash.update(chunk));
+    input.once("error", reject);
+    input.once("end", resolve);
+  });
+  return hash.digest("hex");
+}
+
+async function verifyFullArtifactManifest(sqlBackupPath) {
+  const filename = basename(sqlBackupPath);
+  const match = filename.match(/^(backup-.+)\\.sql\\.gz$/);
+  if (!match) throw new Error("Cannot derive full-backup manifest name from SQL artifact");
+  const manifestPath = join(dirname(sqlBackupPath), match[1] + "-complete-manifest.json");
+  if (!existsSync(manifestPath)) throw new Error("Full backup manifest is missing: " + manifestPath);
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  if (manifest.format !== "conditera-full-backup-v1" || manifest.databaseEngine !== "PostgreSQL 17") {
+    throw new Error("Unsupported or invalid full backup manifest");
+  }
+  if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length < 4) {
+    throw new Error("Full backup manifest does not contain SQL and both object-storage snapshots");
+  }
+  const listed = new Set();
+  for (const artifact of manifest.artifacts) {
+    if (!artifact || typeof artifact.filename !== "string" ||
+        basename(artifact.filename) !== artifact.filename ||
+        !/^[a-zA-Z0-9._-]+$/.test(artifact.filename) ||
+        !/^[a-f0-9]{64}$/.test(artifact.sha256) ||
+        !Number.isSafeInteger(artifact.sizeBytes) || artifact.sizeBytes < 0) {
+      throw new Error("Invalid artifact entry in full backup manifest");
+    }
+    if (listed.has(artifact.filename)) throw new Error("Duplicate artifact in full backup manifest: " + artifact.filename);
+    listed.add(artifact.filename);
+    const artifactPath = join(dirname(sqlBackupPath), artifact.filename);
+    if (!existsSync(artifactPath)) throw new Error("Backup artifact is missing: " + artifact.filename);
+    const actualSize = (await import("node:fs")).statSync(artifactPath).size;
+    const actualHash = await sha256File(artifactPath);
+    check("artifact size " + artifact.filename, actualSize === artifact.sizeBytes,
+      "expected=" + artifact.sizeBytes + " actual=" + actualSize);
+    check("artifact SHA-256 " + artifact.filename, actualHash === artifact.sha256);
+    if (artifact.filename.endsWith(".tar.gz")) {
+      await new Promise((resolve, reject) => {
+        const child = spawn("tar", ["-tzf", artifactPath], { stdio: "ignore" });
+        child.once("error", reject);
+        child.once("close", (code) => code === 0 ? resolve() : reject(new Error("Media archive integrity check failed: " + artifact.filename)));
+      });
+      check("media archive readable " + artifact.filename, true);
+    }
+  }
+  if (!listed.has(filename)) throw new Error("Full backup manifest does not include the SQL dump being restored");
+  const requiredKinds = ["-productMedia.tar.gz", "-supabaseStorage.tar.gz"];
+  for (const suffix of requiredKinds) {
+    if (![...listed].some((name) => name.endsWith(suffix))) {
+      throw new Error("Full backup manifest is missing required storage snapshot: " + suffix);
+    }
+  }
+  check("full backup manifest covers SQL + product media + Supabase Storage", true, listed.size + " artifacts");
 }
 
 function quoteIdent(value) {
@@ -300,6 +363,7 @@ async function main() {
   check("backup file available for verification", true, backupPath);
 
   if (backupPath.endsWith(".sql.gz")) {
+    await verifyFullArtifactManifest(backupPath);
     await verifySqlBackup(backupPath);
   } else if (backupPath.endsWith(".json.gz")) {
     verificationLevel = "PARTIAL";
