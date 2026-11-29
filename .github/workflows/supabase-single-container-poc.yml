@@ -43,6 +43,7 @@ jobs:
           POSTGRES_PASSWORD: ${{ 'ci-only-postgres-password' }}
           APP_DATABASE_PASSWORD: ${{ 'ci-only-app-db-password' }}
           BACKUP_DATABASE_PASSWORD: ${{ 'ci-only-backup-db-password' }}
+          BACKUP_RESTORE_PASSWORD: ${{ 'ci-only-backup-restore-db-password' }}
           JWT_SECRET: ${{ 'ci-only-jwt-secret-at-least-32-characters' }}
           ENCRYPTOR_KEY: ${{ 'ci-only-encryptor-key-32-chars' }}
           SECRET_KEY_BASE: ${{ 'ci-only-secret-key-base-64-characters-long' }}
