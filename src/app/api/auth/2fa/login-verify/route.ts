@@ -316,7 +316,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }),
     });
     // Cookie-сессия — единый контракт с /api/auth/login
-    return setSessionCookies(verifyResponse, { accessToken: nativeAccessToken, refreshToken: nativeRefreshToken });
+    return await setSessionCookies(verifyResponse, request, { access_token: nativeAccessToken, refresh_token: nativeRefreshToken });
   } catch (error: any) {
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
