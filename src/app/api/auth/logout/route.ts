@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { clearSessionCookies, SESSION_COOKIE, REFRESH_COOKIE } from "@/lib/session-cookies";
+import { clearSessionCookies, getSessionTokensFromRequest } from "@/lib/session-cookies";
 import { verifyAccessToken } from "@/lib/auth";
 import { revokeUserSession } from "@/lib/session-registry";
 
 /** Завершает реальную GoTrue-сессию и отзывает её запись в реестре устройств. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  const accessToken = bearer || request.cookies.get(SESSION_COOKIE)?.value?.trim() || "";
-  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value?.trim() || "";
+  const storedTokens = getSessionTokensFromRequest(request);
+  const accessToken = bearer || storedTokens?.access_token || "";
+  const refreshToken = storedTokens?.refresh_token || "";
 
   if (accessToken) {
     const payload = await verifyAccessToken(accessToken);
