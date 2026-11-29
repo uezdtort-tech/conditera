@@ -161,9 +161,23 @@ export async function createRefreshToken(payload: JwtPayload): Promise<string> {
     .sign(JWT_REFRESH_SECRET);
 }
 
+/** Verify only native Supabase GoTrue access JWTs; legacy app-JWTs are not sessions. */
 export async function verifyAccessToken(token: string): Promise<JwtPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, JWT_SECRET, {
+      algorithms: ["HS256"],
+      audience: "authenticated",
+    });
+    // Supabase Auth sessions always carry the stable session_id claim.
+    // Requiring it here prevents old Conditera JWTs (userId/sid) from being
+    // treated as access tokens by logout/session-management boundaries.
+    if (
+      typeof payload.sub !== "string" ||
+      typeof payload.session_id !== "string" ||
+      payload.role !== "authenticated"
+    ) {
+      return null;
+    }
     return payload as unknown as JwtPayload;
   } catch {
     return null;
