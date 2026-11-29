@@ -64,7 +64,7 @@ const CSRF_EXEMPT_EXACT_GET = new Set(["/api/search"]);
  * «не аутентифицирован» для гварда загрузок.
  */
 async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   const token = bearer || request.cookies.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
