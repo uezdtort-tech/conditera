@@ -72,7 +72,6 @@ export async function POST(request: NextRequest): Promise<Response> {
 
     const response = NextResponse.json({
       accessToken: data.session.access_token,
-      refreshToken: data.session.refresh_token,
       expiresAt: data.session.expires_at,
     });
     return await setSessionCookies(response, request, {
