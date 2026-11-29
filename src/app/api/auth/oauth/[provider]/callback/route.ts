@@ -8,18 +8,18 @@
 //   3. Не объединяем существующие аккаунты только по совпадению email.
 //   4. Для нового аккаунта требуем отдельные согласия ПД и условий, создаём GoTrue user,
 //      профиль, роль CUSTOMER и append-only записи согласий.
-//   5. Привязываем provider_subject и выдаём единый Conditera app-JWT в cd_session/cd_refresh.
+//   5. Привязываем provider_subject и устанавливаем нативную GoTrue-сессию.
 //   6. Возвращаем пользователя на исходный внутренний маршрут.
 //
 // Неподдерживаемые/ненастроенные провайдеры завершаются безопасной ошибкой.
 
 import { NextRequest, NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { createAccessToken, createRefreshToken } from "@/lib/auth";
+
 import { setSessionCookies } from "@/lib/session-cookies";
-import { createUserSession, setSessionRefreshJti, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
+import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import { isPlaceholderValue } from "@/lib/placeholder-value";
 
 type Provider = "google" | "yandex" | "vk";
@@ -515,54 +515,50 @@ async function handleOAuthCallback(
     const email = profileRow.email || profile.email;
     const name = profileRow.name || profile.name;
     const accountType = profileRow.account_type || "individual";
-    // Создаём GoTrue-сессию без изменения пароля пользователя.
-    // Это сохраняет совместимость с Supabase JS/RLS/Storage-клиентами,
-    // а app-JWT остаётся каноничной сессией API Conditera.
-    const response = finishRedirect(undefined, provider, returnTo);
+    // GoTrue remains the sole issuer of access/refresh tokens after OAuth.
+    let nativeSession: { access_token: string; refresh_token: string; user: { id: string } } | null = null;
     if (!localAuthFallback) {
       const supabaseUrl = resolveSupabaseServerUrl();
       const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-      if (!supabaseUrl || !anonKey) {
-        throw new Error("Supabase URL/anon key is not configured for OAuth session handoff");
-      }
+      if (!supabaseUrl || !anonKey) throw new Error("Supabase URL/anon key is not configured for OAuth session handoff");
+
       const { data: generatedLink, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
         type: "magiclink",
         email,
       });
       const tokenHash = generatedLink?.properties?.hashed_token;
-      if (linkError || !tokenHash) {
-        throw new Error("Не удалось подготовить Supabase-сессию после OAuth");
-      }
+      if (linkError || !tokenHash) throw new Error("Не удалось подготовить Supabase-сессию после OAuth");
 
-      const supabaseSessionClient = createServerClient(supabaseUrl, anonKey, {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              response.cookies.set(name, value, options);
-            });
-          },
-        },
+      const authClient = createClient(supabaseUrl, anonKey, {
+        auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
       });
-      const { error: verifyOtpError } = await supabaseSessionClient.auth.verifyOtp({
+      const { data: verifiedOtp, error: verifyOtpError } = await authClient.auth.verifyOtp({
         type: "magiclink",
         token_hash: tokenHash,
       });
-      if (verifyOtpError) {
+      if (verifyOtpError || !verifiedOtp.session || verifiedOtp.user?.id !== userId) {
         throw new Error("Не удалось выпустить Supabase-сессию после OAuth");
       }
-    } else if (process.env.NODE_ENV !== "development") {
-      throw new Error("GoTrue недоступен вне локальной разработки");
+      nativeSession = {
+        access_token: verifiedOtp.session.access_token,
+        refresh_token: verifiedOtp.session.refresh_token,
+        user: { id: verifiedOtp.user.id },
+      };
+    } else {
+      throw new Error("GoTrue недоступен: OAuth-вход разрешён только при работающем Supabase Auth");
     }
 
-    const sessionId = await createUserSession(userId, request, "oauth");
-    const refreshJti = crypto.randomUUID();
-    await setSessionRefreshJti(sessionId, userId, refreshJti);
-    const accessToken = await createAccessToken({ userId, email, name, roles, accountType, sid: sessionId });
-    const refreshToken = await createRefreshToken({ userId, email, name, roles, accountType, sid: sessionId, jti: refreshJti });
-    const finalResponse = setSessionCookies(response, { accessToken, refreshToken });
+    if (!nativeSession) throw new Error("OAuth GoTrue session was not established");
+    const claimsPart = nativeSession.access_token.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
+    if (!claims.session_id || claims.sub !== userId) throw new Error("OAuth GoTrue session claims are invalid");
+
+    const sessionId = await createUserSession(userId, request, "oauth", claims.session_id);
+    const finalResponse = finishRedirect(undefined, provider, returnTo);
+    setSessionCookies(finalResponse, {
+      accessToken: nativeSession.access_token,
+      refreshToken: nativeSession.refresh_token,
+    });
     createdUserForRollback = null;
     return finalResponse;
   } catch (error: unknown) {
