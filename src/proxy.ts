@@ -58,7 +58,7 @@ const CSRF_EXEMPT_PATHS = [
 const CSRF_EXEMPT_EXACT_GET = new Set(["/api/search"]);
 
 /**
- * ZV33-8d FIX B (D2): роли из app-JWT cookie cd_session (HS256, jose —
+ * Роли из нативной GoTrue-cookie (HS256, jose —
  * edge-safe; СЕРВЕРНЫЕ модули с node-only зависимостями типа bcryptjs не
  * импортируем). Возвращает null, если токена нет/невалиден — это
  * «не аутентифицирован» для гварда загрузок.
@@ -165,7 +165,7 @@ async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
  * Реализован В MIDDLEWARE, потому что оба upload-роута — защищённые файлы
  * (red-line, src/lib/redline-paths.test.ts) и менять их нельзя. Матч — ТОЧНЫЕ
  * пути (роуты без вложенных сегментов); matcher в config покрывает /api/*.
- *   • нет/битый cd_session → 401 {"error":"UNAUTHORIZED"};
+ *   • нет/битый GoTrue cookie → 401 {"error":"UNAUTHORIZED"};
  *   • роли без права → 403 {"error":"FORBIDDEN"}
  *     (политика по путям — см. upload-role-guard.ts: services/upload — только
  *     менеджер-роли; /api/upload — + CUSTOMER: фото отзывов/тикетов).
