@@ -2,18 +2,12 @@
 // instanceof Uint8Array — в jsdom-реалме TextEncoder даёт объект чужого реалма.
 // @vitest-environment node
 /**
- * Регрессия «истёкший токен» (RELEASE-GATE-v4.5, P0-C production auth):
+ * Регрессия нативной GoTrue JWT-проверки:
+ *   • истёкший access JWT → null;
+ *   • чужая подпись и legacy app-JWT без session_id → null;
+ *   • корректный GoTrue JWT (HS256, aud/role authenticated, sub, session_id) принимается.
  *
- *   • access-токен с истёкшим exp → verifyAccessToken → null (защищённый
- *     маршрут обязан отвечать 401 — восстановление сессии через refresh
- *     покрыто E2E integration-auth-flow, шаг «refresh-токен → новый access»);
- *   • refresh-токен с истёкшим exp → verifyRefreshToken → null;
- *   • токен, подписанный ЧУЖИМ секретом → null (подмена секрета не проходит);
- *   • валидный токен по-прежнему верифицируется (sanity — ассерты не ослаблены).
- *
- * Секреты задаются ДО импорта auth.ts (module-level getSecretEnv — fail-closed).
- * Токены с истёкшим exp подписываются напрямую через jose теми же секретами:
- * createAccessToken/setExpirationTime не позволяет задать exp в прошлом.
+ * Секрет задаётся до импорта auth.ts: модуль проверяет его на уровне загрузки.
  */
 import { describe, it, expect, vi } from "vitest";
 
@@ -25,9 +19,7 @@ vi.hoisted(() => {
 });
 
 import { SignJWT } from "jose";
-import {
-  verifyAccessToken,
-} from "@/lib/auth";
+import { verifyAccessToken } from "@/lib/auth";
 
 const accessSecret = new TextEncoder().encode(process.env.JWT_SECRET);
 const legacyRefreshSecret = new TextEncoder().encode("legacy-refresh-secret-only-for-rejection-test");
