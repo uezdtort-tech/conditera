@@ -71,6 +71,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           tablesCount: result.tablesCount,
           recordsExported: result.recordsExported,
           durationMs: result.durationMs,
+          mediaBackupPaths: result.mediaBackupPaths || [],
         },
         error_message: result.errorMessage || null,
       })
@@ -102,6 +103,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       tablesCount: result.tablesCount,
       recordsExported: result.recordsExported,
       durationMs: result.durationMs,
+      mediaBackupPaths: result.mediaBackupPaths || [],
       oldBackupsDeleted: oldDeleted,
       logId: log.id,
     });
