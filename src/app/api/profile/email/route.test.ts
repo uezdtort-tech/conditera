@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getUserFromRequest: vi.fn(),
   signInWithPassword: vi.fn(),
   updateUser: vi.fn(),
+  signOut: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       signInWithPassword: mocks.signInWithPassword,
       updateUser: mocks.updateUser,
+      signOut: mocks.signOut,
     },
   }),
 }));
@@ -43,6 +45,7 @@ beforeEach(() => {
     error: null,
   });
   mocks.updateUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
+  mocks.signOut.mockResolvedValue({ error: null });
 });
 
 describe("POST /api/profile/email — GoTrue confirmation lifecycle", () => {
