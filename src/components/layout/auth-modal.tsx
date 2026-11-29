@@ -428,8 +428,8 @@ export function AuthModal() {
         return;
       }
 
-      // Регистрация не авторизует пользователя до подтверждения email.
-      // После подтверждения вход выполняется через POST /api/auth/login и GoTrue.
+      // Регистрация не создаёт сессию. UI пробует GoTrue-вход сразу;
+      // если email ещё не подтверждён, пользователь входит после перехода по письму.
       const loginRes = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
