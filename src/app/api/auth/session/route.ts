@@ -50,7 +50,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.json({});
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookieOptions: { name: SUPABASE_COOKIE_NAME },
+    cookieOptions: { name: SUPABASE_COOKIE_NAME, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" },
     cookies: {
       getAll() {
         return request.cookies.getAll();
