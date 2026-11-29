@@ -170,13 +170,10 @@ export async function verifyRefreshToken(token: string): Promise<JwtPayload | nu
 }
 
 /**
- * Извлечь access-токен из запроса — единый контракт (cookie + Bearer):
- *   1. Authorization: Bearer <jwt> — программные клиенты (e2e, интеграции)
- *   2. cookie cd_session — браузерная сессия, выпущенная /api/auth/login
- *      (консолидация: раньше cookie-пользователь получал 401 на 163 роутах)
- *   3. cookie sb-*-auth-token — сессия Supabase GoTrue (self-hosted секрет
- *      совпадает с JWT_SECRET; поддержка chunked (.0/.1/...) и форматов
- *      "base64-<b64json>" / <json>)
+ * Извлечь только нативный GoTrue access token:
+ *   1. Authorization: Bearer <token> — программные клиенты
+ *   2. cookie sb-*-auth-token — стандартная Supabase SSR-сессия
+ *      (поддержка chunked (.0/.1/...) и форматов base64/json)
  */
 function extractTokenFromRequest(request: Request): string | null {
   const authHeader = request.headers.get("Authorization");
