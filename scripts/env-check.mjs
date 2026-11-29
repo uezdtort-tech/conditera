@@ -137,6 +137,11 @@ export function validateEnvironment(values, selectedMode = "development", select
       ["POSTGRES_PASSWORD", "PostgreSQL superuser password"],
       ["APP_DATABASE_PASSWORD", "separate application database role password"],
       ["BACKUP_DATABASE_PASSWORD", "separate backup database role password"],
+      ["BACKUP_RESTORE_PASSWORD", "isolated PostgreSQL 17 restore cluster password"],
+      ["BACKUP_S3_ENDPOINT", "off-host S3-compatible endpoint"],
+      ["BACKUP_S3_BUCKET", "off-host backup bucket"],
+      ["BACKUP_S3_ACCESS_KEY_ID", "off-host backup access key"],
+      ["BACKUP_S3_SECRET_ACCESS_KEY", "off-host backup secret key"],
       ["SUPABASE_SECRET_KEY_BASE", "Supabase runtime secret key base"],
       ["PG_META_CRYPTO_KEY", "postgres-meta encryption key"],
       ["REALTIME_DB_ENC_KEY", "Realtime encryption key"],
@@ -150,6 +155,14 @@ export function validateEnvironment(values, selectedMode = "development", select
       ["SECRET_KEY_BASE", "legacy Supabase compose secret"],
     ]) required(name, description);
 
+    if (isFilled(value("BACKUP_S3_ENDPOINT"))) {
+      try {
+        const endpoint = new URL(value("BACKUP_S3_ENDPOINT"));
+        if (endpoint.protocol !== "https:") error("BACKUP_S3_ENDPOINT должен использовать HTTPS");
+      } catch {
+        error("BACKUP_S3_ENDPOINT должен быть абсолютным HTTPS URL");
+      }
+    }
     if (value("SUPABASE_LOCAL_SHIMS_ENABLED") === "true") {
       error("SUPABASE_LOCAL_SHIMS_ENABLED запрещён в production — используйте Supabase runtime через Kong");
     }
@@ -166,6 +179,7 @@ export function validateEnvironment(values, selectedMode = "development", select
       ["POSTGRES_PASSWORD", 32, "min"],
       ["APP_DATABASE_PASSWORD", 32, "min"],
       ["BACKUP_DATABASE_PASSWORD", 32, "min"],
+      ["BACKUP_RESTORE_PASSWORD", 32, "min"],
       ["SUPABASE_SECRET_KEY_BASE", 32, "min"],
       ["MEILI_MASTER_KEY", 32, "min"],
       ["N8N_ADMIN_PASSWORD", 24, "min"],
