@@ -69,7 +69,7 @@ jobs:
             -H "X-Cron-Secret: $CRON_SECRET" \
             "${APP_URL%/}/api/cron/backup" -o /tmp/backup-response.json
           cat /tmp/backup-response.json
-          jq -e '.success == true and (.backupPath | type == "string" and length > 0) and (.backupSizeBytes > 0)' /tmp/backup-response.json >/dev/null
+          jq -e '.success == true and (.backupPath | type == "string" and length > 0) and (.backupSizeBytes > 0) and (.remoteBackupPaths | type == "array" and length >= 5)' /tmp/backup-response.json >/dev/null
           echo "✅ full backup created"
 
       - name: Trigger diagnostics cleanup (retention)
