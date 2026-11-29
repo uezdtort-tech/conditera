@@ -30,8 +30,11 @@ export async function createUserSession(
   userId: string,
   request: Request | undefined,
   authMethod: SessionAuthMethod,
+  goTrueSessionId?: string,
 ): Promise<string> {
-  const sessionId = crypto.randomUUID();
+  // Native GoTrue session_id is the stable UUID used by Supabase JWTs.
+  // Reusing it makes the device registry authoritative for the actual Auth session.
+  const sessionId = goTrueSessionId || crypto.randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const { ip, userAgent, deviceLabel } = requestMetadata(request);
   const { data: previousSessions, error: historyError } = await supabaseAdmin
