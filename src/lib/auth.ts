@@ -266,15 +266,24 @@ export async function getUserFromRequest(request: Request): Promise<Authenticate
   const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
   if (!payload || !userId) return null;
 
-  // Production app-JWT must be bound to an active server-side session.
-  // Legacy sid-less tokens are tolerated only in non-production environments.
-  if (!payload.sid) {
-    if (process.env.NODE_ENV === "production") return null;
-  } else {
+  // App-JWTs are accepted only when bound to the server-side device/session
+  // registry. Native Supabase GoTrue access tokens have no application sid:
+  // validate those against GoTrue itself instead of treating a valid GoTrue
+  // session as an untrusted legacy token. This keeps GoTrue the authority for
+  // native sessions while preserving revocation for the transitional app-JWT.
+  if (payload.sid) {
     try {
       if (!(await isUserSessionActive(payload.sid, userId))) return null;
     } catch (sessionError) {
       console.error("[auth] session validation threw; rejecting request:", sessionError);
+      return null;
+    }
+  } else {
+    try {
+      const { data, error } = await supabaseAdmin.auth.getUser(token);
+      if (error || data.user?.id !== userId) return null;
+    } catch (sessionError) {
+      console.error("[auth] GoTrue token validation threw; rejecting request:", sessionError);
       return null;
     }
   }
