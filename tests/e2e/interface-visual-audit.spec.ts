@@ -35,8 +35,7 @@ test.describe("Interface visual and responsive acceptance", () => {
         await expect(page.locator("main")).not.toBeEmpty({ timeout: 15_000 });
         if (route.path === "/faq") {
           await expect(page.getByRole("heading", { name: "Часто задаваемые вопросы", exact: true })).toBeVisible({ timeout: 15_000 });
-          await expect(page.getByRole("heading", { name: "Как заказать торт?", exact: true })).toBeVisible({ timeout: 15_000 });
-          await expect(page.locator("main ol li")).toHaveCount(3);
+          await expect(page.getByRole("button", { name: "Как сделать заказ на платформе?", exact: true })).toBeVisible({ timeout: 15_000 });
           await expect(page.locator("main")).not.toContainText(/\\n|## FAQ/);
         }
         // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
