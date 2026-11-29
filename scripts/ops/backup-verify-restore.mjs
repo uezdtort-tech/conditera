@@ -75,7 +75,7 @@ async function sha256File(filepath) {
 
 async function verifyFullArtifactManifest(sqlBackupPath) {
   const filename = basename(sqlBackupPath);
-  const match = filename.match(/^(backup-.+)\\.sql\\.gz$/);
+  const match = filename.match(/^(backup-.+)\.sql\.gz$/);
   if (!match) throw new Error("Cannot derive full-backup manifest name from SQL artifact");
   const manifestPath = join(dirname(sqlBackupPath), match[1] + "-complete-manifest.json");
   if (!existsSync(manifestPath)) throw new Error("Full backup manifest is missing: " + manifestPath);
