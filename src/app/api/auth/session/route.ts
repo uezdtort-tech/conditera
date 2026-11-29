@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 
 import { clearSessionCookies } from "@/lib/session-cookies";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isUserSessionActive } from "@/lib/session-registry";
 
 
 /**
@@ -69,6 +70,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     if (error || !user) {
       return NextResponse.json({ user: null }, { status: 200 });
+    }
+
+    const { data: authSession } = await supabase.auth.getSession();
+    const accessToken = authSession.session?.access_token;
+    if (!accessToken) {
+      return clearAllAuthCookies(NextResponse.json({ user: null }, { status: 200 }), request);
+    }
+    const claimsPart = accessToken.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
+    if (!claims.session_id || claims.sub !== user.id ||
+        !(await isUserSessionActive(claims.session_id, user.id))) {
+      return clearAllAuthCookies(NextResponse.json({ user: null }, { status: 200 }), request);
     }
 
     // Загрузить profile + roles
