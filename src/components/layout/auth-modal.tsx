@@ -157,6 +157,7 @@ export function AuthModal() {
   const [phone, setPhone] = useState("");
   // Регистрация
   const oauthLaunchRef = useRef(false);
+  const oauthTfaLoadRef = useRef(false);
   const [oauthStarting, setOauthStarting] = useState(false);
   const [oauthConsentPd, setOauthConsentPd] = useState(false);
   const [oauthConsentTerms, setOauthConsentTerms] = useState(false);
@@ -181,6 +182,37 @@ export function AuthModal() {
   const [ogrn, setOgrn] = useState("");
   const [legalAddress, setLegalAddress] = useState("");
   const [ceoName, setCeoName] = useState("");
+
+  // OAuth callback передаёт 2FA challenge только через HttpOnly-cookie.
+  // Одноразово забираем короткоживущий challenge в форме входа.
+  useEffect(() => {
+    if (typeof window === "undefined" || oauthTfaLoadRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("twoFactor") !== "1") return;
+    oauthTfaLoadRef.current = true;
+
+    fetch("/api/auth/2fa/oauth-challenge", {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const data = (await response.json()) as { tfaTempToken?: string; error?: string };
+        if (!response.ok || !data.tfaTempToken) {
+          throw new Error(data.error || "Не удалось получить подтверждение второго фактора.");
+        }
+        setTfaTempToken(data.tfaTempToken);
+        setTfaCode("");
+        toast.info("Требуется подтверждение 2FA", {
+          description: "Введите код из приложения-аутентификатора или одноразовый backup-код.",
+        });
+      })
+      .catch((error) => {
+        toast.error("Не удалось продолжить OAuth-вход", {
+          description: error instanceof Error ? error.message : "Повторите вход через соцсеть.",
+        });
+      });
+  }, []);
 
   // Согласия не должны сохраняться между разными открытиями окна авторизации.
   useEffect(() => {
