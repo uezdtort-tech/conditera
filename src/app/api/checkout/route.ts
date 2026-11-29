@@ -26,6 +26,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { invokeInternalEdgeFunction } from "@/lib/supabase/edge-functions";
@@ -73,6 +74,24 @@ const ALLOWED_ATTR_KEYS = new Set(["filling", "coating", "decoration", "inscript
 const MAX_INSCRIPTION_LENGTH = 100;
 /** Окно идемпотентности checkout (P1-A6). */
 const IDEMPOTENCY_TTL_MINUTES = 15;
+
+/** Канонический SHA-256 отпечаток тела: ключ нельзя повторно использовать для другого заказа. */
+function canonicalizeCheckoutValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeCheckoutValue);
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(record).sort().map((key) => [key, canonicalizeCheckoutValue(record[key])])
+    );
+  }
+  return value;
+}
+
+function checkoutRequestFingerprint(value: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(canonicalizeCheckoutValue(value)) ?? "null")
+    .digest("hex");
+}
 
 const CheckoutSchema = z
   .object({
@@ -179,19 +198,31 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
     }
 
-    // 1. Идемпотентность (P1-A6): повторный POST с тем же Idempotency-Key
-    //    возвращает СУЩЕСТВУЮЩИЙ заказ вместо создания нового.
+    // 1. Сначала валидируем тело: fingerprint должен соответствовать именно
+    //    принятому сервером payload, а не произвольному JSON от клиента.
+    const raw = await request.json().catch(() => null);
+    const parsed = CheckoutSchema.safeParse(raw);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const path = issue?.path?.join(".") || "body";
+      return NextResponse.json(
+        { error: `Некорректные данные (${path}): ${issue?.message || "validation failed"}` },
+        { status: 400 }
+      );
+    }
+    const requestFingerprint = checkoutRequestFingerprint(parsed.data);
+
+    // 2. Идемпотентность: один ключ закреплён за одним нормализованным телом.
+    //    Тот же ключ с другим payload — 409, а не replay чужого заказа.
     const idempotencyKey = extractIdempotencyKey(request);
     if (idempotencyKey) {
       const since = new Date(Date.now() - IDEMPOTENCY_TTL_MINUTES * 60 * 1000).toISOString();
-      // JSON-path filters are not portable through the local PostgREST shim.
-      // Use the same PostgreSQL expression as the unique index (0060), directly
-      // against the canonical PG17 pool; DB errors remain fail-closed.
       const existingResult = await getPool().query(
         `SELECT id, number, total::double precision AS total,
                  subtotal::double precision AS subtotal,
                  delivery_cost::double precision AS delivery_cost,
-                 discount::double precision AS discount, created_at
+                 discount::double precision AS discount, created_at,
+                 metadata->>'request_fingerprint' AS request_fingerprint
            FROM public.orders
           WHERE user_id = $1::uuid
             AND metadata->>'idempotency_key' = $2
@@ -208,25 +239,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         delivery_cost: number | null;
         discount: number | null;
         created_at: string;
+        request_fingerprint: string | null;
       } | undefined) ?? null;
 
       if (existing) {
+        if (existing.request_fingerprint !== requestFingerprint) {
+          return NextResponse.json(
+            { error: "Idempotency-Key уже использован для другого содержимого заказа", code: "IDEMPOTENCY_KEY_REUSED" },
+            { status: 409 }
+          );
+        }
         const replay = await buildReplayResponse(existing);
         return NextResponse.json(replay);
       }
     }
 
-    // 2. Валидация тела
-    const raw = await request.json().catch(() => null);
-    const parsed = CheckoutSchema.safeParse(raw);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      const path = issue?.path?.join(".") || "body";
-      return NextResponse.json(
-        { error: `Некорректные данные (${path}): ${issue?.message || "validation failed"}` },
-        { status: 400 }
-      );
-    }
     const {
       cartItems,
       deliveryAddress,
@@ -747,6 +774,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         metadata: {
           cart_items: cartItems.map((c) => c.id ?? c.product_id ?? "custom").slice(0, 50),
           idempotency_key: idempotencyKey ?? null,
+          request_fingerprint: requestFingerprint,
           contact: { name, phone },
           // PR-2C: аудит привязки цен (версии цены + серверная доставка)
           pricing: pricingMeta,
@@ -782,6 +810,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           (o) => o.metadata && (o.metadata as Record<string, unknown>).idempotency_key === idempotencyKey
         );
         if (existing) {
+          const storedFingerprint = (existing.metadata as Record<string, unknown>).request_fingerprint;
+          if (storedFingerprint !== requestFingerprint) {
+            return NextResponse.json(
+              { error: "Idempotency-Key уже использован для другого содержимого заказа", code: "IDEMPOTENCY_KEY_REUSED" },
+              { status: 409 }
+            );
+          }
           console.info("[checkout] idempotency race resolved via unique index (0060)");
           return NextResponse.json(await buildReplayResponse(existing));
         }
