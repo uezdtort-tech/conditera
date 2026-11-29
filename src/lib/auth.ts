@@ -80,6 +80,8 @@ export interface JwtPayload extends JWTPayload {
   name?: string;
   roles?: string[];
   accountType?: string;
+  /** Legacy claim retained only for source compatibility; never accepted by getUserFromRequest. */
+  sid?: string;
   session_id?: string;
   jti?: string;
 }
