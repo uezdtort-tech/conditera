@@ -3,6 +3,7 @@
 # ============================================================
 # Запускается на каждый push в main и на каждый PR.
 # Pipeline: lint → typecheck → test → build → docker-build → security.
+# Auth release gate: native Supabase GoTrue access/refresh tokens + standard SSR cookie; no production app-JWT issuer.
 # Все шаги — строгие (БЕЗ continue-on-error, кроме coverage). Любая ошибка ломает CI.
 #
 # v4.5 (решение владельца 2026-10-17, RELEASE-GATE-v4.5):
