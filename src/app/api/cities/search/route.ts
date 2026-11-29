@@ -38,6 +38,24 @@ function createPaginationMeta(total: number, page: number, limit: number): Pagin
   };
 }
 
+// Slug — ASCII-ключ города. Ищем по нему, чтобы поиск кириллицей не зависел
+// от локали/collation PostgreSQL (ILIKE для кириллицы в локали C не приводит
+// регистр). Поддерживается также ввод латиницей.
+function toCitySlugQuery(value: string): string {
+  const transliteration: Record<string, string> = {
+    а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh",
+    з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o",
+    п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts",
+    ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "y", ь: "", э: "e",
+    ю: "yu", я: "ya",
+  };
+  return value
+    .toLocaleLowerCase("ru-RU")
+    .replace(/[а-яё]/g, (char) => transliteration[char] ?? char)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export async function GET(request: NextRequest) {
   const parsed = citiesSearchParamsSchema.safeParse({
     q: request.nextUrl.searchParams.get("q") ?? "",
@@ -60,9 +78,8 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // Убираем символы, способные изменить синтаксис PostgREST-фильтра .or().
-  const safeQuery = q.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-  if (!safeQuery) {
+  const safeSlugQuery = toCitySlugQuery(q);
+  if (!safeSlugQuery) {
     return NextResponse.json({
       data: [],
       meta: { query: q, ...createPaginationMeta(0, page, limit) },
@@ -75,7 +92,7 @@ export async function GET(request: NextRequest) {
     .from("cities")
     .select("id,name,slug,region,latitude,longitude,is_major", { count: "exact" })
     .eq("is_active", true)
-    .ilike("name", `%${safeQuery}%`)
+    .ilike("slug", `%${safeSlugQuery}%`)
     .order("is_major", { ascending: false })
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true })
