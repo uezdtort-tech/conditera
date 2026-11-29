@@ -201,22 +201,18 @@ function extractTokenFromRequest(request: Request): string | null {
     pairs.set(name, value);
   }
 
-  // Supabase SSR-сессия: собрать chunks (name, name.0..name.N) и достать access_token
-  for (const [name, value] of pairs) {
-    const m = name.match(/^sb-[A-Za-z0-9_-]+-auth-token$/);
-    if (!m) continue;
-
-    let raw = value;
-    // Chunked формат: базовое имя присутствует как пустая заглушка,
-    // полезная нагрузка в name.0, name.1, ...
+  // Supabase SSR-сессия: находить как базовую cookie, так и cookie только из chunks.
+  for (const [name] of pairs) {
+    const match = name.match(/^(sb-[A-Za-z0-9_-]+-auth-token)(?:\.\d+)?$/);
+    if (!match) continue;
+    const cookieName = match[1];
+    let raw = pairs.get(cookieName) || "";
     const chunks: string[] = [];
-    let chunkIdx = 0;
-    let chunkValue: string | undefined;
-    while ((chunkValue = pairs.get(`${name}.${chunkIdx}`)) !== undefined) {
-      chunks.push(chunkValue);
-      chunkIdx++;
+    for (let chunkIdx = 0; pairs.has(`${cookieName}.${chunkIdx}`); chunkIdx += 1) {
+      chunks.push(pairs.get(`${cookieName}.${chunkIdx}`) || "");
     }
-    if (chunks.length > 0) raw = chunks.join("");
+    if (chunks.length) raw = chunks.join("");
+    if (!raw) continue;
 
     try {
       let jsonText = raw;
@@ -226,7 +222,7 @@ function extractTokenFromRequest(request: Request): string | null {
       const session = JSON.parse(jsonText) as { access_token?: string };
       if (session?.access_token) return session.access_token;
     } catch {
-      // не JSON/не session-cookie — пробуем следующее имя
+      // Не JSON/не session-cookie — пробуем следующую cookie.
     }
   }
 
