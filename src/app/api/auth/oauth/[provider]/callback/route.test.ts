@@ -243,6 +243,32 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     expect(response.cookies.get("oauth_state_vk")?.value).toBe("");
   });
 
+  it("не позволяет OAuth обходить включённую двухфакторную защиту", async () => {
+    mocks.state.reads.profiles[1] = {
+      data: { ...PROFILE, two_factor_enabled: true },
+      error: null,
+    };
+    mocks.state.fetch
+      .mockResolvedValueOnce(responseJson({ access_token: "yandex-access" }))
+      .mockResolvedValueOnce(responseJson({
+        id: "yandex-subject-77",
+        default_email: "new.oauth@example.test",
+        real_name: "Новый пользователь",
+        is_avatar_empty: true,
+      }));
+
+    const response = await GET(callbackRequest("yandex"), {
+      params: Promise.resolve({ provider: "yandex" }),
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toContain("/login?");
+    expect(response.headers.get("location")).toContain("oauthError=");
+    expect(mocks.state.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.state.createUserSession).not.toHaveBeenCalled();
+    expect(mocks.state.setSessionCookies).not.toHaveBeenCalled();
+  });
+
   it("отклоняет несовпадающий state до обращения к провайдеру", async () => {
     const response = await GET(callbackRequest("yandex", { cookieState: "different-state" }), {
       params: Promise.resolve({ provider: "yandex" }),
