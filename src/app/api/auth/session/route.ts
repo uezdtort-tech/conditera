@@ -127,7 +127,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         roles: (rolesRes.data || []).map((r) => r.role),
       },
       profile: profileRes.data,
-      expires: null,
+      accessToken,
+      sessionMode: "gotrue",
+      expires: authSession.session?.expires_at ? authSession.session.expires_at * 1000 : null,
     });
   } catch (e) {
     return NextResponse.json(
