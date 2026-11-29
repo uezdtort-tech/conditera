@@ -262,7 +262,7 @@ test.describe('Integration: public API endpoints', () => {
   test('POST /api/orders without CSRF → 403', async ({ request }) => {
     const response = await request.post('/api/orders', {
       data: { items: [] },
-      headers: { Cookie: 'cd_session=e2e-cookie-session' },
+      headers: { Cookie: 'sb-conditera-auth-token=e2e-cookie-session' },
     })
     expect(response.status()).toBe(403)
   })
