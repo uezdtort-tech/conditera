@@ -1,23 +1,20 @@
 /**
- * PATCH /api/profile/password — смена пароля.
+ * PATCH /api/profile/password — смена пароля в единственном источнике Supabase GoTrue.
  *
- * Тело: { oldPassword: string, newPassword: string }
- * newPassword: мин. 8 символов, макс. 128.
- *
- * Локальный рантайм (без Docker/GoTrue): пароль хранится в
- * profiles.password_hash (bcrypt, см. src/lib/auth.ts hashPassword).
- * Проверяем старый пароль bcrypt.compare, новый — bcrypt.hash(10).
- * GoTrue-путь (supabase.auth.updateUser) удалён — он недоступен без
- * Docker-стека и ломал бы единый auth-контракт.
+ * Тело: { oldPassword, newPassword }. Старый пароль проверяется через GoTrue,
+ * новый записывается через GoTrue Admin API после подтверждения личности.
+ * Legacy profiles.password_hash очищается после успешного обновления.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { getUserFromRequest, hashPassword, verifyPassword } from "@/lib/auth";
+import { getUserFromRequest, verifyAccessToken } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { getSessionTokensFromRequest } from "@/lib/session-cookies";
+import { revokeAllUserSessions } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
 
 export async function PATCH(request: NextRequest): Promise<NextResponse> {
-  // Auth: единый контракт (Bearer + cookie cd_session)
   const user = await getUserFromRequest(request);
   if (!user) {
     return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
@@ -44,7 +41,6 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     if (oldPassword.length > 128) {
       return NextResponse.json({ error: "Старый пароль слишком длинный" }, { status: 400 });
     }
-
     if (newPassword.length < 8) {
       return NextResponse.json({ error: "Новый пароль должен быть не менее 8 символов" }, { status: 400 });
     }
@@ -55,42 +51,57 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Новый пароль должен отличаться от старого" }, { status: 400 });
     }
 
-    // Шаг 1. Проверяем старый пароль против profiles.password_hash (bcrypt).
-    const { data: row, error: fetchError } = await supabaseAdmin
-      .from("profiles")
-      .select("password_hash")
-      .eq("id", user.id)
-      .single();
-
-    if (fetchError || !row) {
-      return NextResponse.json({ error: "Профиль не найден" }, { status: 404 });
-    }
-    if (!row.password_hash) {
-      // Аккаунт создан через внешний провайдер без локального пароля.
-      return NextResponse.json(
-        { error: "Пароль для аккаунта не задан. Используйте вход через провайдера." },
-        { status: 409 }
-      );
-    }
-    const oldOk = await verifyPassword(oldPassword, row.password_hash);
-    if (!oldOk) {
+    // Подтверждаем старый пароль именно в GoTrue; profiles.password_hash не является
+    // источником аутентификации и не используется для проверки смены пароля.
+    const probe = createSupabaseAuthProbeClient();
+    const { data: verified, error: verifyError } = await probe.auth.signInWithPassword({
+      email: user.email,
+      password: oldPassword,
+    });
+    if (verifyError || !verified.user || verified.user.id !== user.id || !verified.session) {
       return NextResponse.json({ error: "Старый пароль неверен" }, { status: 403 });
     }
 
-    // Шаг 2. Хешируем и сохраняем новый пароль.
-    const newHash = await hashPassword(newPassword);
-    const { error: updateError } = await supabaseAdmin
-      .from("profiles")
-      .update({ password_hash: newHash })
-      .eq("id", user.id);
-    if (updateError) {
-      console.error("[profile/password] update error:", updateError.message);
-      return NextResponse.json({ error: "Не удалось сменить пароль", detail: updateError.message }, { status: 500 });
+    const { data: updatedUser, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
+      user.id,
+      { password: newPassword },
+    );
+    if (updateError || updatedUser.user?.id !== user.id) {
+      console.error("[profile/password] GoTrue password update failed:", updateError?.message || "user mismatch");
+      return NextResponse.json(
+        { error: "Не удалось изменить пароль в Supabase Auth. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } },
+      );
     }
 
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error("[profile/password] exception:", error?.message);
+    // Удаляем остаточный legacy hash, чтобы будущие входы проходили только через GoTrue.
+    const { error: cleanupError } = await supabaseAdmin
+      .from("profiles")
+      .update({ password_hash: null })
+      .eq("id", user.id);
+    if (cleanupError) {
+      console.error("[profile/password] legacy password hash cleanup failed:", cleanupError.message);
+      return NextResponse.json(
+        { error: "Пароль изменён, но очистка устаревших данных не завершена. Повторите операцию позже." },
+        { status: 503 },
+      );
+    }
+
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+    const storedTokens = getSessionTokensFromRequest(request);
+    const accessToken = bearer || storedTokens?.access_token || "";
+    const currentPayload = accessToken ? await verifyAccessToken(accessToken) : null;
+    const currentSessionId = currentPayload?.session_id;
+    if (!currentSessionId) {
+      return NextResponse.json({ error: "Не удалось определить текущую GoTrue-сессию" }, { status: 503 });
+    }
+
+    // Отзываем все прочие сессии после смены пароля, сохраняя текущую.
+    await revokeAllUserSessions(user.id, currentSessionId, "password_changed");
+
+    return NextResponse.json({ success: true, authProvider: "supabase-gotrue" });
+  } catch (error) {
+    console.error("[profile/password] exception:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Внутренняя ошибка" }, { status: 500 });
   }
 }
