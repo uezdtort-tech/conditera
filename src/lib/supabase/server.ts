@@ -11,6 +11,7 @@
  */
 
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { resolveSupabaseServerUrl, SUPABASE_COOKIE_NAME } from "./url";
 import { isPlaceholderSupabaseKey } from "./key-validation";
@@ -42,6 +43,22 @@ function getServerSupabaseConfig(): { url: string; anonKey: string } {
     url: url || resolveSupabaseServerUrl(),
     anonKey: invalid ? "build-placeholder-anon-key" : anonKey!,
   };
+}
+
+/**
+ * Клиент для проверки пароля без записи сессии в cookies.
+ * Нужен до 2FA: успешный signInWithPassword не должен авторизовать браузер
+ * до завершения второго фактора.
+ */
+export function createSupabaseAuthProbeClient() {
+  const { url, anonKey } = getServerSupabaseConfig();
+  return createClient(url, anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 export async function createSupabaseServerClient() {
