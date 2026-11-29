@@ -52,6 +52,7 @@ test.describe('Integration: full auth flow (порядок: register → login �
   test.use({ extraHTTPHeaders: { 'x-real-ip': '10.20.0.22' } })
 
   let accessToken: string | null = null
+  let sessionCookie: string | null = null
   let userId: string | null = null
 
   test('1. Register → creates GoTrue user', async ({ request }) => {
@@ -115,6 +116,10 @@ test.describe('Integration: full auth flow (порядок: register → login �
     expect(json.accessToken).toBeDefined()
     accessToken = json.accessToken
     expect(json.refreshToken).toBeUndefined()
+    const setCookie = response.headers()["set-cookie"] || ""
+    const sessionMatch = setCookie.match(/sb-conditera-auth-token=([^;]+)/)
+    expect(sessionMatch, "login должен установить стандартную Supabase SSR-cookie").toBeTruthy()
+    sessionCookie = `sb-conditera-auth-token=${sessionMatch![1]}`
     userId = json.user.id
   })
 
@@ -123,8 +128,10 @@ test.describe('Integration: full auth flow (порядок: register → login �
     // получает его только через стандартную Supabase SSR-cookie.
     expect(accessToken, 'login не выдал GoTrue access token').toBeTruthy();
 
+    expect(sessionCookie, 'login не установил GoTrue SSR-cookie').toBeTruthy()
     const response = await request.post('/api/auth/refresh', {
       data: {},
+      headers: { Cookie: sessionCookie! },
     });
     expect(response.status(), 'GoTrue refresh cookie должна обновлять сессию').toBe(200);
     const json = await response.json();
