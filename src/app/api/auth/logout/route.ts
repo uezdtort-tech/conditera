@@ -6,7 +6,7 @@ import { revokeUserSession } from "@/lib/session-registry";
 
 /** Завершает реальную GoTrue-сессию и отзывает её запись в реестре устройств. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   const accessToken = bearer || request.cookies.get(SESSION_COOKIE)?.value?.trim() || "";
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value?.trim() || "";
 
