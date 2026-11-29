@@ -58,33 +58,17 @@ function getRequiredEnv(name: string): string {
   return value;
 }
 
-// JWT_SECRET нужен только для проверки GoTrue JWT в self-hosted Supabase.
-// JWT_REFRESH_SECRET оставлен необязательным для изолированных legacy-тестов;
-// production refresh выполняется исключительно GoTrue.
+// JWT_SECRET используется только для проверки нативных GoTrue JWT и
+// шифрования краткоживущего 2FA challenge. Refresh-токены обрабатывает GoTrue.
 const jwtSecretValue = getRequiredEnv("JWT_SECRET");
 const JWT_SECRET = new TextEncoder().encode(jwtSecretValue);
-const jwtRefreshSecretValue = process.env.JWT_REFRESH_SECRET?.trim() || "";
-if (jwtRefreshSecretValue && jwtRefreshSecretValue === jwtSecretValue) {
-  throw new Error("[auth] Legacy JWT_REFRESH_SECRET must not equal JWT_SECRET.");
-}
-const JWT_REFRESH_SECRET = jwtRefreshSecretValue
-  ? new TextEncoder().encode(jwtRefreshSecretValue)
-  : null;
 
 export interface JwtPayload extends JWTPayload {
-  userId: string;
-  // email/roles/accountType — optional, потому что 2FA temp token может
-  // содержать только userId (минимальный payload).
-  // Полные access/refresh tokens включают все поля.
   email?: string;
-  // name — display-name профиля (использует /api/auth/session для UI)
   name?: string;
   roles?: string[];
   accountType?: string;
-  /** Legacy claim retained only for source compatibility; never accepted by getUserFromRequest. */
-  sid?: string;
   session_id?: string;
-  jti?: string;
 }
 
 export interface AuthenticatedUser {
@@ -125,42 +109,6 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
-/** @deprecated Production app-JWT issuance is disabled; GoTrue is the sole token issuer. */
-export async function createAccessToken(payload: JwtPayload): Promise<string> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("[auth] App JWT issuance is disabled in production; issue sessions through Supabase GoTrue.");
-  }
-  // Supabase PostgREST/RLS reads the standard JWT claims (sub + role), while
-  // application routes retain the backwards-compatible userId/roles claims.
-  // Both layers therefore authenticate the same identity from one token.
-  const claims = {
-    ...payload,
-    sub: payload.userId,
-    aud: "authenticated",
-    role: "authenticated",
-  };
-  return new SignJWT(claims as unknown as JWTPayload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(payload.userId)
-    .setAudience("authenticated")
-    .setIssuedAt()
-    .setExpirationTime(process.env.JWT_EXPIRES_IN || "7d")
-    .sign(JWT_SECRET);
-}
-
-/** @deprecated Production app refresh-JWT issuance is disabled; GoTrue owns refresh rotation. */
-export async function createRefreshToken(payload: JwtPayload): Promise<string> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("[auth] App refresh JWT issuance is disabled in production; refresh through Supabase GoTrue.");
-  }
-  if (!JWT_REFRESH_SECRET) throw new Error("[auth] Legacy refresh signing secret is not configured.");
-  return new SignJWT(payload as unknown as JWTPayload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(process.env.JWT_REFRESH_EXPIRES_IN || "30d")
-    .sign(JWT_REFRESH_SECRET);
-}
-
 /** Verify only native Supabase GoTrue access JWTs; legacy app-JWTs are not sessions. */
 export async function verifyAccessToken(token: string): Promise<JwtPayload | null> {
   try {
@@ -178,16 +126,6 @@ export async function verifyAccessToken(token: string): Promise<JwtPayload | nul
     ) {
       return null;
     }
-    return payload as unknown as JwtPayload;
-  } catch {
-    return null;
-  }
-}
-
-export async function verifyRefreshToken(token: string): Promise<JwtPayload | null> {
-  if (process.env.NODE_ENV === "production" || !JWT_REFRESH_SECRET) return null;
-  try {
-    const { payload } = await jwtVerify(token, JWT_REFRESH_SECRET);
     return payload as unknown as JwtPayload;
   } catch {
     return null;
