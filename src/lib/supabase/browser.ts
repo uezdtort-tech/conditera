@@ -1,8 +1,8 @@
 /**
  * browser.ts — Supabase клиент для браузера (client components).
  *
- * Использует @supabase/ssr для автоматического управления cookies
- * (access token + refresh token в httpOnly cookies).
+ * Использует @supabase/ssr для автоматического управления стандартной
+ * Supabase SSR-cookie (доступной SDK для RLS, Storage и Realtime).
  *
  * Usage:
  *   import { supabaseBrowser } from '@/lib/supabase/browser';
