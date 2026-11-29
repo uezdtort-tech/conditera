@@ -24,7 +24,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   try {
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-      cookieOptions: { name: SUPABASE_COOKIE_NAME },
+      cookieOptions: { name: SUPABASE_COOKIE_NAME, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" },
       cookies: {
         getAll() {
           return request.cookies.getAll();
