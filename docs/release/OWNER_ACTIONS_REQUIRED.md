@@ -45,9 +45,11 @@
 - **Зачем:** фактическое выполнение workflows (N8N_ACCEPTANCE.md) — сейчас только stub-receiver.
 - **Обязательно:** для release, если n8n входит в релизный объём; иначе официально исключить.
 
-## A-8. SMTP/SMS credentials (опционально)
+## A-8. SMTP credentials (обязательно для регистрации); SMS — опционально
 
-- Email деградирует честно без SMTP (записи failed: "SMTP not configured"); SMS выключен по умолчанию. Нужны только если email-уведомления входят в MVP-релиз.
+- **SMTP обязателен для production-регистрации:** после создания учётной записи GoTrue отправляет письмо подтверждения, а вход до подтверждения запрещён. Без SMTP пользователь не получит ссылку подтверждения и не завершит регистрацию.
+- Настроить единый набор `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`; те же SMTP-настройки используются GoTrue и транзакционными уведомлениями приложения. `SMTP_URL` поддерживается как альтернативная настройка для отдельных интеграций.
+- SMS выключен по умолчанию и не блокирует MVP.
 
 ## A-9. supabase/functions (Дрейф-риск)
 
@@ -55,4 +57,4 @@
 
 ## Уже сделано агентом (владельцу повторять НЕ нужно)
 
-- Baseline, полный локальный тест-прогон (1571/1571), миграции на чистой PG18, RLS-изоляция, lifecycle 81/81, inventory 8/8, checkout-idem 15/15, diagnostics 16/16, ops 37/37, backup→restore PASSED, браузерная приёмка ключевых путей, 3 дефект-фикса (cms/media role-gate+MIME, integrations-status VK, env-шаблоны YANDEX/VK), 12 релизных документов.
+- Baseline, полный локальный тест-прогон (1571/1571), миграции на чистой PostgreSQL 17, RLS-изоляция, lifecycle 81/81, inventory 8/8, checkout-idem 15/15, diagnostics 16/16, ops 37/37, backup→restore PASSED, браузерная приёмка ключевых путей, 3 дефект-фикса (cms/media role-gate+MIME, integrations-status VK, env-шаблоны YANDEX/VK), 12 релизных документов.
