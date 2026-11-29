@@ -80,8 +80,23 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       console.warn("[cron/backup] log update error (non-fatal):", updateErr.message);
     }
 
+    // HTTP 200 is a success contract for the maintenance scheduler.
+    // A failed pg_dump must never be reported as a successful cron run.
+    if (!result.success) {
+      console.error("[cron/backup] backup operation failed:", result.errorMessage);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Backup operation failed",
+          detail: result.errorMessage || "Backup service returned success=false",
+          logId: log.id,
+        },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
-      success: result.success,
+      success: true,
       backupPath: result.backupPath,
       backupSizeBytes: result.backupSizeBytes,
       tablesCount: result.tablesCount,
