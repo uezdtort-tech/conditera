@@ -11,9 +11,6 @@ const mocks = vi.hoisted(() => {
     generateLink: vi.fn(),
     verifyOtp: vi.fn(),
     createUserSession: vi.fn(),
-    setSessionRefreshJti: vi.fn(),
-    createAccessToken: vi.fn(),
-    createRefreshToken: vi.fn(),
     setSessionCookies: vi.fn(),
   };
 
@@ -55,22 +52,17 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
   },
 }));
-vi.mock("@supabase/ssr", () => ({
-  createServerClient: vi.fn(() => ({ auth: { verifyOtp: mocks.state.verifyOtp } })),
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: vi.fn(() => ({ auth: { verifyOtp: mocks.state.verifyOtp } })),
 }));
 vi.mock("@/lib/supabase/url", () => ({
   resolveSupabaseServerUrl: vi.fn(() => "https://supabase.conditera.test"),
-}));
-vi.mock("@/lib/auth", () => ({
-  createAccessToken: mocks.state.createAccessToken,
-  createRefreshToken: mocks.state.createRefreshToken,
 }));
 vi.mock("@/lib/session-cookies", () => ({
   setSessionCookies: mocks.state.setSessionCookies,
 }));
 vi.mock("@/lib/session-registry", () => ({
   createUserSession: mocks.state.createUserSession,
-  setSessionRefreshJti: mocks.state.setSessionRefreshJti,
 }));
 
 import { GET } from "@/app/api/auth/oauth/[provider]/callback/route";
@@ -108,11 +100,22 @@ function queueNewCustomer() {
   };
   mocks.state.createUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
   mocks.state.generateLink.mockResolvedValue({ data: { properties: { hashed_token: "hashed-magic-link" } }, error: null });
-  mocks.state.verifyOtp.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
+  const nativeAccessToken = [
+    "eyJhbGciOiJIUzI1NiJ9",
+    Buffer.from(JSON.stringify({
+      sub: USER_ID,
+      session_id: "22222222-2222-4222-8222-222222222222",
+    })).toString("base64url"),
+    "test-signature",
+  ].join(".");
+  mocks.state.verifyOtp.mockResolvedValue({
+    data: {
+      user: { id: USER_ID },
+      session: { access_token: nativeAccessToken, refresh_token: "native-oauth-refresh" },
+    },
+    error: null,
+  });
   mocks.state.createUserSession.mockResolvedValue("session-oauth-1");
-  mocks.state.setSessionRefreshJti.mockResolvedValue(undefined);
-  mocks.state.createAccessToken.mockResolvedValue("app-access-token");
-  mocks.state.createRefreshToken.mockResolvedValue("app-refresh-token");
   mocks.state.setSessionCookies.mockImplementation((response: any) => response);
 }
 
@@ -152,9 +155,6 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     mocks.state.generateLink.mockReset();
     mocks.state.verifyOtp.mockReset();
     mocks.state.createUserSession.mockReset();
-    mocks.state.setSessionRefreshJti.mockReset();
-    mocks.state.createAccessToken.mockReset();
-    mocks.state.createRefreshToken.mockReset();
     mocks.state.setSessionCookies.mockReset();
     vi.stubGlobal("fetch", mocks.state.fetch);
     queueNewCustomer();
@@ -165,7 +165,7 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     vi.unstubAllGlobals();
   });
 
-  it("завершает новый вход через Yandex ID: PKCE, отдельные согласия, профиль и app-JWT", async () => {
+  it("завершает новый вход через Yandex ID: PKCE, отдельные согласия, профиль и GoTrue-сессию", async () => {
     mocks.state.fetch
       .mockResolvedValueOnce(responseJson({ access_token: "yandex-access" }))
       .mockResolvedValueOnce(responseJson({
@@ -193,9 +193,12 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     }));
     expect(mocks.state.fromCalls).toContain("user_consent_events");
     expect(mocks.state.fromCalls).toContain("oauth_identity_links");
-    expect(mocks.state.createUserSession).toHaveBeenCalledWith(USER_ID, expect.any(NextRequest), "oauth");
-    expect(mocks.state.setSessionRefreshJti).toHaveBeenCalledWith("session-oauth-1", USER_ID, expect.any(String));
-    expect(mocks.state.createAccessToken).toHaveBeenCalledWith(expect.objectContaining({ userId: USER_ID, sid: "session-oauth-1" }));
+    expect(mocks.state.createUserSession).toHaveBeenCalledWith(
+      USER_ID,
+      expect.any(NextRequest),
+      "oauth",
+      "22222222-2222-4222-8222-222222222222",
+    );
     expect(mocks.state.setSessionCookies).toHaveBeenCalled();
     expect(response.cookies.get("oauth_state_yandex")?.value).toBe("");
   });
@@ -230,7 +233,12 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     expect(String(tokenRequest.body)).toBe("code=provider-code");
     const profileRequest = mocks.state.fetch.mock.calls[1][1] as RequestInit;
     expect(String(profileRequest.body)).toContain("access_token=vk-access");
-    expect(mocks.state.createUserSession).toHaveBeenCalledWith(USER_ID, expect.any(NextRequest), "oauth");
+    expect(mocks.state.createUserSession).toHaveBeenCalledWith(
+      USER_ID,
+      expect.any(NextRequest),
+      "oauth",
+      "22222222-2222-4222-8222-222222222222",
+    );
     expect(mocks.state.setSessionCookies).toHaveBeenCalled();
     expect(response.cookies.get("oauth_state_vk")?.value).toBe("");
   });
