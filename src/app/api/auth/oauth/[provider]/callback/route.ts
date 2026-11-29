@@ -553,7 +553,7 @@ async function handleOAuthCallback(
     const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
     if (!claims.session_id || claims.sub !== userId) throw new Error("OAuth GoTrue session claims are invalid");
 
-    const sessionId = await createUserSession(userId, request, "oauth", claims.session_id);
+    await createUserSession(userId, request, "oauth", claims.session_id);
     const finalResponse = finishRedirect(undefined, provider, returnTo);
     setSessionCookies(finalResponse, {
       accessToken: nativeSession.access_token,
