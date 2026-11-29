@@ -204,11 +204,7 @@ function extractTokenFromRequest(request: Request): string | null {
     pairs.set(name, value);
   }
 
-  // 2. App-сессия
-  const appToken = pairs.get("cd_session");
-  if (appToken) return appToken;
-
-  // 3. Supabase-сессия: собрать chunks (name, name.0..name.N) и достать access_token
+  // Supabase SSR-сессия: собрать chunks (name, name.0..name.N) и достать access_token
   for (const [name, value] of pairs) {
     const m = name.match(/^sb-[A-Za-z0-9_-]+-auth-token$/);
     if (!m) continue;
@@ -244,12 +240,11 @@ function extractTokenFromRequest(request: Request): string | null {
  * Получить пользователя из запроса — ЕДИНЫЙ auth-контракт.
  *
  * Порядок источников токена:
- *   1. Authorization: Bearer <token>
- *   2. cookie cd_session (app-сессия из /api/auth/login)
- *   3. cookie sb-*-auth-token (Supabase GoTrue, совместимый секрет)
+ *   1. Authorization: Bearer <GoTrue access_token>
+ *   2. cookie sb-*-auth-token (стандартная Supabase SSR-сессия)
  *
  * Возвращает null если:
- *   • ни один источник не дал валидный токен
+ *   • ни один источник не дал валидный GoTrue access token
  *   • токен невалиден (verifyAccessToken вернул null)
  *   • профиль отсутствует/заблокирован или не удалось проверить БД
  *
