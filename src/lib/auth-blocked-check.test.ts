@@ -15,7 +15,7 @@
  *   • роли читаются из user_roles на каждый запрос (JWT-claims не источник);
  *   • ошибка чтения ролей → null.
  *
- * JWT — настоящие (jose round-trip через экспортированный createAccessToken),
+ * Access JWT — настоящие GoTrue-shaped HS256 токены, подписанные jose;
  * мок — только граница supabaseAdmin. Без сети и БД.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
