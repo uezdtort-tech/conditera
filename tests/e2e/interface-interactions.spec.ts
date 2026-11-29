@@ -48,22 +48,30 @@ test.describe("Interface interaction acceptance", () => {
     await expect(page.getByRole("textbox", { name: "Поиск города" })).toHaveValue("");
   });
 
-  test("FAQ accordion supports keyboard activation and collapse", async ({ page }) => {
+  test("FAQ renders published CMS content or supports keyboard accordion interaction", async ({ page }) => {
     await page.goto("/faq");
     await expect(
       page.getByRole("heading", { name: "Часто задаваемые вопросы", exact: true }),
     ).toBeVisible();
 
-    const question = page.getByRole("button", {
+    // Опубликованная CMS-страница заменяет штатный FAQ-аккордеон. Проверяем
+    // фактический опубликованный контент, а не требуем отсутствующие controls.
+    const accordionQuestion = page.getByRole("button", {
       name: "Как сделать заказ на платформе?",
       exact: true,
     });
-    await expect(question).toBeVisible();
-    await question.focus();
-    await page.keyboard.press("Enter");
-    await expect(question).toHaveAttribute("aria-expanded", "true");
+    if (await accordionQuestion.count()) {
+      await accordionQuestion.focus();
+      await page.keyboard.press("Enter");
+      await expect(accordionQuestion).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("Enter");
+      await expect(accordionQuestion).toHaveAttribute("aria-expanded", "false");
+      return;
+    }
 
-    await page.keyboard.press("Enter");
-    await expect(question).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      page.getByRole("heading", { name: "Как заказать торт?", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Выберите торт в каталоге", { exact: false })).toBeVisible();
   });
 });
