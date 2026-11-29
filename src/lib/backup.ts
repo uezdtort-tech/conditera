@@ -11,7 +11,7 @@
  * Each backup is recorded in MaintenanceLog table.
  */
 import { spawn } from "child_process";
-import { createHash } from "crypto";
+import { createHash, createHmac } from "crypto";
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { createGzip } from "zlib";
@@ -29,6 +29,7 @@ interface BackupResult {
   durationMs: number;
   errorMessage?: string;
   mediaBackupPaths?: string[];
+  remoteBackupPaths?: string[];
 }
 
 /**
@@ -173,6 +174,7 @@ async function pgDumpBackup(
     await Promise.all([outputPromise, exitPromise]);
 
     const mediaBackupPaths = await createMediaBackups(timestamp);
+    const remoteBackupPaths = await uploadBackupArtifacts([filepath, ...mediaBackupPaths], timestamp);
 
     const { getPool } = await import("@/lib/postgrest/pool");
     const pool = getPool();
@@ -201,6 +203,7 @@ async function pgDumpBackup(
       recordsExported: 0,
       durationMs,
       mediaBackupPaths,
+      remoteBackupPaths,
     };
   } catch (error) {
     child.kill();
@@ -210,6 +213,93 @@ async function pgDumpBackup(
     }
     throw error;
   }
+}
+
+/**
+ * Upload backup artifacts to an S3-compatible object store using AWS Signature V4.
+ * Production requires independent storage; no credentials or provider are hard-coded.
+ */
+function hmac(key: Buffer | string, value: string): Buffer {
+  return createHmac("sha256", key).update(value, "utf8").digest();
+}
+
+function awsEncode(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (char) =>
+    "%" + char.charCodeAt(0).toString(16).toUpperCase()
+  );
+}
+
+async function uploadS3Object(filepath: string, objectKey: string): Promise<string> {
+  const endpointValue = process.env.BACKUP_S3_ENDPOINT!;
+  const bucket = process.env.BACKUP_S3_BUCKET!;
+  const region = process.env.BACKUP_S3_REGION || "eu-central-1";
+  const accessKey = process.env.BACKUP_S3_ACCESS_KEY_ID!;
+  const secretKey = process.env.BACKUP_S3_SECRET_ACCESS_KEY!;
+  const endpoint = new URL(endpointValue);
+  const keyPath = objectKey.split("/").map(awsEncode).join("/");
+  const basePath = endpoint.pathname.replace(/\/$/, "");
+  const canonicalUri = basePath + "/" + awsEncode(bucket) + "/" + keyPath;
+  const url = new URL(endpoint.origin + canonicalUri);
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = await sha256File(filepath);
+  const host = url.host;
+  const canonicalHeaders = "host:" + host + "\n" +
+    "x-amz-content-sha256:" + payloadHash + "\n" +
+    "x-amz-date:" + amzDate + "\n";
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = ["PUT", url.pathname, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const scope = dateStamp + "/" + region + "/s3/aws4_request";
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, createHash("sha256").update(canonicalRequest).digest("hex")].join("\n");
+  const dateKey = hmac("AWS4" + secretKey, dateStamp);
+  const regionKey = hmac(dateKey, region);
+  const serviceKey = hmac(regionKey, "s3");
+  const signingKey = hmac(serviceKey, "aws4_request");
+  const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+  const authorization = "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + scope +
+    ", SignedHeaders=" + signedHeaders + ", Signature=" + signature;
+  const stream = createReadStream(filepath);
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: {
+      Authorization: authorization,
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+      "content-type": "application/octet-stream",
+    },
+    body: stream as unknown as BodyInit,
+    duplex: "half",
+  } as RequestInit & { duplex: "half" });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    throw new Error("S3 backup upload failed (" + response.status + "): " + detail);
+  }
+  return "s3://" + bucket + "/" + objectKey;
+}
+
+async function uploadBackupArtifacts(paths: string[], timestamp: string): Promise<string[]> {
+  const configured = [
+    process.env.BACKUP_S3_ENDPOINT,
+    process.env.BACKUP_S3_BUCKET,
+    process.env.BACKUP_S3_ACCESS_KEY_ID,
+    process.env.BACKUP_S3_SECRET_ACCESS_KEY,
+  ].every((value) => Boolean(value && value.trim()));
+  if (!configured) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Production backup requires BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY for off-host copies");
+    }
+    return [];
+  }
+  const prefix = (process.env.BACKUP_S3_PREFIX || "conditera/").replace(/^\/+|\/+$/g, "");
+  const remote: string[] = [];
+  for (const filepath of paths) {
+    const filename = filepath.slice(filepath.lastIndexOf("/") + 1);
+    const key = [prefix, timestamp, filename].filter(Boolean).join("/");
+    remote.push(await uploadS3Object(filepath, key));
+  }
+  console.info("[backup] uploaded " + remote.length + " artifacts to independent S3 storage");
+  return remote;
 }
 
 /**
