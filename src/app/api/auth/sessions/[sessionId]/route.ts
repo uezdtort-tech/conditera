@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest, verifyAccessToken } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/session-cookies";
+import { getSessionTokensFromRequest } from "@/lib/session-cookies";
 import { revokeUserSession } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
@@ -13,9 +13,11 @@ export async function DELETE(
   if (!user) return NextResponse.json({ error: "Требуется авторизация" }, { status: 401 });
 
   const bearerToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  const token = bearerToken || request.cookies.get(SESSION_COOKIE)?.value;
+  const storedTokens = getSessionTokensFromRequest(request);
+  const token = bearerToken || storedTokens?.access_token;
   const payload = token ? await verifyAccessToken(token) : null;
-  if (!payload?.sid || payload.userId !== user.id) {
+  const userId = (payload as { sub?: string } | null)?.sub;
+  if (!payload?.session_id || userId !== user.id) {
     return NextResponse.json({ error: "Активная сессия не подтверждена" }, { status: 401 });
   }
 
@@ -23,7 +25,7 @@ export async function DELETE(
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
     return NextResponse.json({ error: "Некорректный идентификатор сессии" }, { status: 400 });
   }
-  if (sessionId === payload.sid) {
+  if (sessionId === payload.session_id) {
     return NextResponse.json({ error: "Текущий сеанс завершается через выход из аккаунта" }, { status: 409 });
   }
 
