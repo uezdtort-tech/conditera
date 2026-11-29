@@ -166,6 +166,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             { status: 503, headers: { "Retry-After": "30" } }
           );
         }
+        const { error: clearLegacyHashError } = await supabaseAdmin
+          .from("profiles")
+          .update({ password_hash: null })
+          .eq("id", user.id);
+        if (clearLegacyHashError) {
+          console.error("[login] legacy password hash cleanup failed:", clearLegacyHashError.message);
+          return NextResponse.json(
+            { error: "Не удалось завершить безопасный перенос пароля в Supabase Auth." },
+            { status: 503, headers: { "Retry-After": "30" } }
+          );
+        }
       } catch (syncError) {
         console.error("[login] legacy password migration threw:", syncError);
         return NextResponse.json(
