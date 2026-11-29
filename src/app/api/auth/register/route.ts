@@ -13,16 +13,14 @@
  *      прямые INSERT в auth.users и обход Auth запрещены.
  *   8. Создание записи профиля и назначение ролей.
  *   9. Создание referral записи (реферальный код из имени + id)
- *  10. Генерация access + refresh JWT токенов (через @/lib/auth)
- *  11. Sanitize response (без passwordHash, tfaSecret, lastLoginIp)
- *  12. Яндекс Метрика: trackEventServer('user_registered')
- *  13. Telegram уведомление о новом пользователе (non-blocking)
- *  14. Email: welcome письмо (non-blocking)
+ *  10. Фиксация referral и согласий.
+ *  11. Возврат needsConfirmation без app-JWT/cd_session:
+ *      парольная регистрация не должна обходить подтверждение GoTrue.
+ *  12. Яндекс Метрика, Telegram и welcome email (non-blocking)
  *
  * Anti-fraud: 3 регистрации в час с IP (через @/lib/anti-fraud)
  *
- * Пароли: bcryptjs cost 10 (src/lib/auth.ts hashPassword). Комментарии
- * «Argon2id» исторически ошибочны — см. ENGINEERING_RISKS.md R4.
+ * Пароли хранятся и проверяются исключительно Supabase Auth (GoTrue).
  *
  * Соответствует таблицам:
  *  - profiles (создание записи пользователя)
@@ -32,10 +30,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { createAccessToken, createRefreshToken } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
-import { setSessionCookies } from "@/lib/session-cookies";
-import { createUserSession, setSessionRefreshJti, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
 
@@ -483,22 +478,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 12. Генерация токенов
-    const tokenPayload = {
-      userId,
-      email: emailLower,
-      name: name || emailLower.split("@")[0] || "Пользователь",
-      roles: [finalRole],
-      accountType,
-    };
-
-    const sessionId = await createUserSession(userId, request, "registration");
-    const refreshJti = crypto.randomUUID();
-    await setSessionRefreshJti(sessionId, userId, refreshJti);
-    const accessToken = await createAccessToken({ ...tokenPayload, sid: sessionId });
-    const refreshToken = await createRefreshToken({ userId, sid: sessionId, jti: refreshJti });
-
-    // 13. Sanitize response (без passwordHash и других sensitive полей)
+    // 12. Пользователь создан в GoTrue, но парольная регистрация ещё
+    // не является аутентифицированной сессией. Не выдаём app-JWT и не
+    // создаём cd_session: вход возможен только через подтверждение email
+    // и последующий Supabase Auth signInWithPassword.
     const safeUser: SanitizedUser = {
       id: userId,
       email: emailLower,
@@ -545,18 +528,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // 201 Created — REST-контракт создания ресурса (E2E integration-auth-flow
     // ожидает именно 201; 200 ошибочно сигнализировал «обычный ответ»).
-    const response = NextResponse.json(
-      { user: safeUser, accessToken, refreshToken },
+    return NextResponse.json(
+      {
+        user: safeUser,
+        needsConfirmation: true,
+        message: "Регистрация завершена. Подтвердите email по ссылке из письма, затем войдите.",
+      },
       { status: 201 }
     );
-    return setSessionCookies(response, { accessToken, refreshToken });
   } catch (error: any) {
-    if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
-      return NextResponse.json({ error: "Регистрация требует завершения прежней сессии на этом устройстве." }, { status: 403 });
-    }
-    if (error?.message === SESSION_POLICY_UNAVAILABLE) {
-      return NextResponse.json({ error: "Не удалось безопасно создать сессию. Повторите попытку позже." }, { status: 503 });
-    }
     console.error("Register error:", error?.message);
     return NextResponse.json(
       { error: "Внутренняя ошибка сервера", detail: error?.message },
