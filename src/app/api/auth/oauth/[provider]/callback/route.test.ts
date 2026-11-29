@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
     generateLink: vi.fn(),
     verifyOtp: vi.fn(),
     createUserSession: vi.fn(),
+    createTfaLoginToken: vi.fn(),
     setSessionCookies: vi.fn(),
   };
 
@@ -60,6 +61,9 @@ vi.mock("@/lib/supabase/url", () => ({
 }));
 vi.mock("@/lib/session-cookies", () => ({
   setSessionCookies: mocks.state.setSessionCookies,
+}));
+vi.mock("@/lib/auth", () => ({
+  createTfaLoginToken: mocks.state.createTfaLoginToken,
 }));
 vi.mock("@/lib/session-registry", () => ({
   createUserSession: mocks.state.createUserSession,
@@ -116,6 +120,7 @@ function queueNewCustomer() {
     error: null,
   });
   mocks.state.createUserSession.mockResolvedValue("session-oauth-1");
+  mocks.state.createTfaLoginToken.mockResolvedValue("signed-oauth-tfa-challenge");
   mocks.state.setSessionCookies.mockImplementation((response: any) => response);
 }
 
@@ -155,6 +160,7 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     mocks.state.generateLink.mockReset();
     mocks.state.verifyOtp.mockReset();
     mocks.state.createUserSession.mockReset();
+    mocks.state.createTfaLoginToken.mockReset();
     mocks.state.setSessionCookies.mockReset();
     vi.stubGlobal("fetch", mocks.state.fetch);
     queueNewCustomer();
@@ -243,17 +249,21 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     expect(response.cookies.get("oauth_state_vk")?.value).toBe("");
   });
 
-  it("не позволяет OAuth обходить включённую двухфакторную защиту", async () => {
-    mocks.state.reads.profiles[1] = {
-      data: { ...PROFILE, two_factor_enabled: true },
-      error: null,
+  it("передаёт OAuth-вход пользователя с 2FA в защищённый TOTP challenge", async () => {
+    mocks.state.reads = {
+      oauth_identity_links: [{ data: { user_id: USER_ID }, error: null }],
+      profiles: [{ data: { ...PROFILE, two_factor_enabled: true }, error: null }],
+      user_roles: [{ data: [{ role: "CUSTOMER" }], error: null }],
+    };
+    mocks.state.writes = {
+      oauth_identity_links: [{ data: null, error: null }],
     };
     mocks.state.fetch
       .mockResolvedValueOnce(responseJson({ access_token: "yandex-access" }))
       .mockResolvedValueOnce(responseJson({
         id: "yandex-subject-77",
-        default_email: "new.oauth@example.test",
-        real_name: "Новый пользователь",
+        default_email: PROFILE.email,
+        real_name: PROFILE.name,
         is_avatar_empty: true,
       }));
 
@@ -262,9 +272,20 @@ describe("OAuth provider callbacks — Yandex ID and VK ID", () => {
     });
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toContain("/login?");
-    expect(response.headers.get("location")).toContain("oauthError=");
-    expect(mocks.state.verifyOtp).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toContain("/login?twoFactor=1&returnTo=");
+    expect(response.cookies.get("conditera_tfa_challenge")?.value).toBe("signed-oauth-tfa-challenge");
+    expect(response.cookies.get("conditera_tfa_challenge")?.httpOnly).toBe(true);
+    expect(mocks.state.createTfaLoginToken).toHaveBeenCalledWith(expect.objectContaining({
+      userId: USER_ID,
+      email: PROFILE.email,
+      roles: ["CUSTOMER"],
+      accountType: "individual",
+      goTrueSession: expect.objectContaining({
+        access_token: expect.any(String),
+        refresh_token: "native-oauth-refresh",
+      }),
+    }));
+    expect(mocks.state.verifyOtp).toHaveBeenCalled();
     expect(mocks.state.createUserSession).not.toHaveBeenCalled();
     expect(mocks.state.setSessionCookies).not.toHaveBeenCalled();
   });
