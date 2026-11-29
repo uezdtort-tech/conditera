@@ -1,18 +1,13 @@
 /**
- * Регрессионные тесты POST /api/auth/register — единый fallback при недоступности GoTrue.
+ * Регрессионные тесты POST /api/auth/register — GoTrue обязателен.
  *
- * Контракт (после решения владельца: регистрация не должна падать после
- * развёртывания без реального Supabase — прежний fail-closed гейт
- * «Не удалось создать пользователя в Auth» снят):
- *   - NODE_ENV=production + ошибка GoTrue admin.createUser → fallback:
- *     auth.users стаб через pg-пул (FK profiles.id → auth.users.id)
- *     + profiles upsert + user_roles → 201 (пароль канонично хранит
- *     profiles.password_hash — логин от GoTrue не зависит);
- *   - NODE_ENV=development + ошибка GoTrue → тот же fallback → 201;
- *   - production + GoTrue здоров (createUser ok) → 201 штатно, pg-пул
- *     не используется: fallback ТОЛЬКО по факту authErr.
- *   - Fail-closed сохранён на уровне БД: сбой profiles/user_roles → 500
- *     с компенсацией (deleteUser / delete profile) — без частичного пользователя.
+ * Контракт:
+ *   - ошибка/недоступность GoTrue admin.createUser → 503, без прямого SQL,
+ *     профиля, роли и частично созданной учётной записи;
+ *   - успешный createUser → 201, профиль и роль создаются штатно;
+ *   - email уже существует в GoTrue → 409 без побочных записей;
+ *   - новый профиль не получает локальный password_hash: проверка пароля
+ *     для новых учётных записей выполняется Supabase Auth.
  *
  * Моки: @/lib/anti-fraud, @/lib/supabase/admin, @/lib/auth, @/lib/postgrest/pool,
  * @/lib/yandex-metrika, @/lib/telegram-bot, @/lib/email — герметично, без сети/БД.
@@ -189,58 +184,28 @@ beforeEach(() => {
   setSessionRefreshJtiMock.mockResolvedValue(undefined);
 });
 
-describe("POST /api/auth/register — единый fallback при недоступности GoTrue", () => {
-  it("production + createUser fail → fallback: auth.users стаб через пул, profiles создан, 201 (гейт по факту authErr, а не NODE_ENV)", async () => {
-    createUserMock.mockResolvedValue({
-      data: { user: null },
-      error: { message: "stub: GoTrue unavailable" },
-    });
+describe("POST /api/auth/register — GoTrue обязателен", () => {
+  it.each(["production", "development"] as const)(
+    "%s + createUser fail → 503, без SQL fallback и частичного профиля",
+    async (nodeEnv) => {
+      createUserMock.mockResolvedValue({
+        data: { user: null },
+        error: { message: "stub: GoTrue unavailable" },
+      });
 
-    const res = await withNodeEnv("production", () => POST(makePost(VALID_BODY)));
+      const res = await withNodeEnv(nodeEnv, () => POST(makePost(VALID_BODY)));
 
-    expect(res.status).toBe(201);
-    const json = await res.json();
-    expect(json.user.email).toBe("e2e-failclosed@example.com");
-    expect(json.accessToken).toBe("access-token-stub");
-    expect(json.refreshToken).toBe("refresh-token-stub");
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("30");
+      expect(poolQueryMock).not.toHaveBeenCalled();
+      expect(profileUpsertMock).not.toHaveBeenCalled();
+      expect(userRolesUpsertMock).not.toHaveBeenCalled();
+      expect(referralsInsertMock).not.toHaveBeenCalled();
+      expect(createAccessTokenMock).not.toHaveBeenCalled();
+    }
+  );
 
-    // Fallback-стаб: прямая строка auth.users через pg-пул (FK для profiles)
-    expect(poolQueryMock).toHaveBeenCalledTimes(1);
-    expect(String(poolQueryMock.mock.calls[0][0])).toContain("INSERT INTO auth.users");
-    expect(profileUpsertMock).toHaveBeenCalledTimes(1);
-    expect(userRolesUpsertMock).toHaveBeenCalledTimes(1);
-    expect(referralsInsertMock).toHaveBeenCalledTimes(1);
-    expect(referralsInsertMock).toHaveBeenCalledWith(expect.objectContaining({
-      id: expect.any(String),
-      userId: expect.any(String),
-      referralCode: expect.any(String),
-    }));
-    // Компенсация (deleteUser) не нужна — GoTrue пользователя и не было
-    expect(deleteUserMock).not.toHaveBeenCalled();
-  });
-
-  it("development + createUser fail → тот же fallback: auth.users стаб, profiles создан, 201", async () => {
-    createUserMock.mockResolvedValue({
-      data: { user: null },
-      error: { message: "501 LOCAL_AUTH_DISABLED" },
-    });
-
-    const res = await withNodeEnv("development", () => POST(makePost(VALID_BODY)));
-
-    expect(res.status).toBe(201);
-    const json = await res.json();
-    expect(json.user.email).toBe("e2e-failclosed@example.com");
-    expect(json.accessToken).toBe("access-token-stub");
-    expect(json.refreshToken).toBe("refresh-token-stub");
-
-    // Fallback-стаб: прямая строка auth.users через pg-пул (FK для profiles)
-    expect(poolQueryMock).toHaveBeenCalledTimes(1);
-    expect(String(poolQueryMock.mock.calls[0][0])).toContain("INSERT INTO auth.users");
-    expect(profileUpsertMock).toHaveBeenCalledTimes(1);
-    expect(userRolesUpsertMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("production + GoTrue здоров (createUser ok) → 201 штатно: fallback только по факту authErr, pg-пул не используется", async () => {
+  it("GoTrue healthy → 201; профиль не дублирует пароль в password_hash", async () => {
     createUserMock.mockResolvedValue({
       data: { user: { id: "00000000-0000-4000-8000-00000000000a" } },
       error: null,
@@ -251,18 +216,15 @@ describe("POST /api/auth/register — единый fallback при недост�
     expect(res.status).toBe(201);
     const json = await res.json();
     expect(json.user.id).toBe("00000000-0000-4000-8000-00000000000a");
-
-    // Прод-путь: dev-стаб недостижим даже мысленно, профиль создан штатно
     expect(poolQueryMock).not.toHaveBeenCalled();
     expect(profileUpsertMock).toHaveBeenCalledTimes(1);
-    expect(profileUpsertMock.mock.calls[0][1]).toEqual({ onConflict: "id" });
+    const profilePayload = profileUpsertMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(profilePayload).not.toHaveProperty("password_hash");
+    expect(hashPasswordMock).not.toHaveBeenCalled();
     expect(userRolesUpsertMock).toHaveBeenCalledTimes(1);
   });
 
-  it("GoTrue: «User already registered» (422) → 409, fallback НЕ выполняется (нет стаба и профиля)", async () => {
-    // Email есть в auth.users, но отсутствует в profiles (профиль удалён вручную).
-    // Раньше этот случай проваливался в fallback и давал бесполезный 500
-    // «Ошибка при создании профиля» (стаб бился по UNIQUE(email), upsert — по FK).
+  it("GoTrue: «User already registered» (422) → 409 без побочных записей", async () => {
     createUserMock.mockResolvedValue({
       data: { user: null },
       error: { message: "User already registered", status: 422 },
@@ -273,14 +235,13 @@ describe("POST /api/auth/register — единый fallback при недост�
     expect(res.status).toBe(409);
     const json = await res.json();
     expect(json.error).toBe("Email уже зарегистрирован");
-    // Fallback не выполняется: ни стаб auth.users, ни профиль, ни роль
     expect(poolQueryMock).not.toHaveBeenCalled();
     expect(profileUpsertMock).not.toHaveBeenCalled();
     expect(userRolesUpsertMock).not.toHaveBeenCalled();
     expect(referralsInsertMock).not.toHaveBeenCalled();
   });
 
-  it("GoTrue: user_already_exists (code) → 409 и по коду ошибки, не только по 422", async () => {
+  it("GoTrue: user_already_exists (code) → 409 и по коду ошибки", async () => {
     createUserMock.mockResolvedValue({
       data: { user: null },
       error: { message: "duplicate", code: "user_already_exists", status: 400 },
@@ -323,7 +284,6 @@ describe("POST /api/auth/register — единый fallback при недост�
       POST(makePost({ ...VALID_BODY, email: "  spaced@example.com " }))
     );
     expect(ok.status).toBe(201);
-    // emailLower нормализован: trim + lowercase
     const createUserArg = createUserMock.mock.calls[0][0] as { email: string };
     expect(createUserArg.email).toBe("spaced@example.com");
   });
