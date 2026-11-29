@@ -34,7 +34,20 @@ const query: Query = {
 
 vi.mocked(mocked.from).mockImplementation(() => query as never);
 
-import { rotateSessionRefreshJti, setSessionRefreshJti } from "@/lib/session-registry";
+import { createUserSession, rotateSessionRefreshJti, setSessionRefreshJti } from "@/lib/session-registry";
+
+describe("native GoTrue session registry", () => {
+  beforeEach(() => {
+    mocked.from.mockClear();
+  });
+
+  it("rejects a local or malformed session ID before writing a device record", async () => {
+    await expect(
+      createUserSession("user-1", undefined, "password", "not-a-gotrue-session"),
+    ).rejects.toThrow("идентификатор нативной GoTrue-сессии");
+    expect(mocked.from).not.toHaveBeenCalled();
+  });
+});
 
 describe("session refresh-token rotation", () => {
   beforeEach(() => {
