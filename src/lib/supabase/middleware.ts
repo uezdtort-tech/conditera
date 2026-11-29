@@ -41,22 +41,53 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       },
     });
 
-    // Проверяем сессию (это refresh'ит токен автоматически)
+    // Проверяем GoTrue identity; getUser автоматически обновляет истёкший access token.
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
-    // Защищённые маршруты — редирект на /login если не авторизован
-    // Bearer-клиенты (программный контракт) не редиректим: роут сам вернёт
-    // 401 JSON через getUserFromRequest; redirect здесь ломал curl/API-клиентов.
-    // Только подтверждённая GoTrue cookie или явный Bearer могут удержать
-    // защищённую страницу от redirect на /login.
     const hasBearer =
       request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") ?? false;
     const isProtectedPage = request.nextUrl.pathname === "/dashboard" ||
       request.nextUrl.pathname.startsWith("/dashboard/");
 
-    if (!user && !hasBearer && isProtectedPage) {
+    // GoTrue identity недостаточно: персональная сессия должна оставаться
+    // активной в реестре устройств Conditera.
+    let hasActiveRegistrySession = false;
+    if (user && isProtectedPage) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        try {
+          const claimsPart = session.access_token.split(".")[1];
+          const encoded = claimsPart.replace(/-/g, "+").replace(/_/g, "/");
+          const claims = JSON.parse(atob(encoded)) as { sub?: string; session_id?: string };
+          const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+          if (claims.sub === user.id && claims.session_id && serviceKey) {
+            const query = new URLSearchParams({
+              select: "id",
+              id: `eq.${claims.session_id}`,
+              user_id: `eq.${user.id}`,
+              revoked_at: "is.null",
+              expires_at: `gt.${new Date().toISOString()}`,
+              limit: "1",
+            });
+            const check = await fetch(`${supabaseUrl}/rest/v1/user_sessions?${query}`, {
+              headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+              cache: "no-store",
+            });
+            if (check.ok) {
+              const rows = await check.json() as Array<{ id: string }>;
+              hasActiveRegistrySession = Array.isArray(rows) && rows.length === 1;
+            }
+          }
+        } catch {
+          hasActiveRegistrySession = false;
+        }
+      }
+    }
+
+    // API-маршруты не превращаем в HTML redirect: они вернут JSON 401.
+    if ((!user || (isProtectedPage && !hasActiveRegistrySession)) && !hasBearer && isProtectedPage) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
   } catch (e) {
