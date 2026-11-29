@@ -41,7 +41,7 @@ const supabaseUrl = resolveSupabaseBrowserUrl();
 export const supabaseBrowser = createBrowserClient(
   supabaseUrl,
   supabaseAnonKey || "dev-only-stub-anon-key",
-  { cookieOptions: { name: SUPABASE_COOKIE_NAME } }
+  { cookieOptions: { name: SUPABASE_COOKIE_NAME, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" } }
 );
 
 /**
