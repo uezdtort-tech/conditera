@@ -1,6 +1,6 @@
 /**
  * Интеграционный e2e тест — полный auth flow:
- * register → login → refresh → 2fa setup (CSRF-гейт)
+ * register → confirmation gate → unauthenticated session → 2fa setup (CSRF-гейт)
  *
  * Использует Playwright's `request` fixture с baseURL из config.
  * Внимание: тесты создают реальные записи в БД (если доступна).
@@ -42,7 +42,7 @@ export const testPhone = `+7999${randomUUID().replace(/\D/g, '').padEnd(7, '0').
 const testPassword = 'TestPassword123!'
 const testName = 'E2E Test User'
 
-test.describe('Integration: full auth flow (порядок: register → login → refresh)', () => {
+test.describe('Integration: registration confirmation gate', () => {
   // Решение владельца 2026-10-17: register-лимит возвращён к исходным 3/час,
   // а реальная регистрация здесь жёстко падает на 429 (см. классификацию ниже).
   // Выделен собственный симулированный клиентский IP — прогон детерминирован
@@ -51,11 +51,8 @@ test.describe('Integration: full auth flow (порядок: register → login �
   // значение перезаписывает Caddy, подделка исключена (docs/DNS_SETUP.md).
   test.use({ extraHTTPHeaders: { 'x-real-ip': '10.20.0.22' } })
 
-  let accessToken: string | null = null
-  let refreshToken: string | null = null
-  let userId: string | null = null
 
-  test('1. Register → creates user + returns tokens', async ({ request }) => {
+  test('1. Register → creates GoTrue user and requires email confirmation', async ({ request }) => {
     const response = await request.post('/api/auth/register', {
       data: {
         email: uniqueEmail,
@@ -98,42 +95,22 @@ test.describe('Integration: full auth flow (порядок: register → login �
     }
 
     expect(body?.user).toBeDefined()
-    expect(body?.accessToken).toBeDefined()
-    expect(body?.refreshToken).toBeDefined()
-    accessToken = body!.accessToken
-    refreshToken = body!.refreshToken
-    userId = body!.user.id
+    expect(body?.needsConfirmation).toBe(true)
+    expect(body?.accessToken).toBeUndefined()
+    expect(body?.refreshToken).toBeUndefined()
+    expect(response.headers()['set-cookie'] || '').not.toContain('cd_session')
   })
 
-  test('2. Login → returns tokens', async ({ request }) => {
-    const response = await request.post('/api/auth/login', {
-      data: { email: uniqueEmail, password: testPassword },
-    })
-    // Контракт: сразу после успешной регистрации теми же учётными данными
-    // логин ОБЯЗАН вернуть 200. 401 здесь — провал регистрации (шаг 1) или
-    // потеря записи между шагами — честное падение, не skip.
-    expect(response.status(), 'login после успешной register обязан вернуть 200').toBe(200)
-    const json = await response.json()
-    expect(json.user).toBeDefined()
-    expect(json.accessToken).toBeDefined()
-    accessToken = json.accessToken
-    refreshToken = json.refreshToken
-    userId = json.user.id
+  test('2. Session endpoint does not authenticate an unconfirmed registration', async ({ request }) => {
+    const response = await request.get('/api/auth/session')
+    expect(response.status()).toBe(200)
+    const body = await response.json()
+    expect(body.user).toBeNull()
   })
 
-  test('3. Refresh token → new access token', async ({ request }) => {
-    // Гард от каскадного skip: нет refresh-токена = register/login не выдали
-    // токены — это ПРОВАЛ контракта, падаем с точной диагностикой.
-    expect(refreshToken, 'refresh-токен отсутствует: register/login не выдали refresh (см. шаги 1–2)').toBeTruthy()
-
-    const response = await request.post('/api/auth/refresh', {
-      data: { refreshToken },
-    })
-    // Свежевыпущенный refresh-токен обязан приниматься: ровно 200.
-    expect(response.status(), 'свежий refresh-токен обязан давать 200').toBe(200)
-    const json = await response.json()
-    expect(json.accessToken).toBeDefined()
-    accessToken = json.accessToken
+  test('3. Refresh without a session token is rejected', async ({ request }) => {
+    const response = await request.post('/api/auth/refresh', { data: {} })
+    expect(response.status()).toBe(400)
   })
 
   test('4. 2FA setup → returns QR code', async ({ request }) => {
