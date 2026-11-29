@@ -150,6 +150,9 @@ export function AuthModal() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [tfaTempToken, setTfaTempToken] = useState<string | null>(null);
+  const [tfaCode, setTfaCode] = useState("");
+  const [tfaSubmitting, setTfaSubmitting] = useState(false);
   const [loginMethod, setLoginMethod] = useState<"email" | "phone">("email");
   const [phone, setPhone] = useState("");
   // Регистрация
@@ -214,9 +217,15 @@ export function AuthModal() {
         return;
       }
 
-      // 2FA-gate: пароль верный, нужен второй шаг (код из приложения)
+      // 2FA-gate: сохраняем короткоживущий challenge только в состоянии формы.
       if (data.tfaRequired) {
-        toast.info("Требуется 2FA", {
+        if (!data.tfaTempToken) {
+          toast.error("Ошибка входа", { description: "Сервер не выдал токен второго фактора." });
+          return;
+        }
+        setTfaTempToken(data.tfaTempToken);
+        setTfaCode("");
+        toast.info("Требуется подтверждение 2FA", {
           description: data.message || "Введите код из приложения-аутентификатора.",
         });
         return;
@@ -248,6 +257,59 @@ export function AuthModal() {
       toast.error("Ошибка входа", {
         description: "Сервер недоступен. Попробуйте ещё раз.",
       });
+    }
+  };
+
+  const handleTfaVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tfaTempToken || tfaSubmitting) return;
+    const value = tfaCode.trim().toUpperCase();
+    const isTotp = /^\d{6}$/.test(value);
+    const isBackup = /^[A-F0-9]{4}-[A-F0-9]{4}$/.test(value);
+    if (!isTotp && !isBackup) {
+      toast.error("Введите 6-значный код приложения или backup-код XXXX-XXXX.");
+      return;
+    }
+
+    setTfaSubmitting(true);
+    try {
+      const response = await fetch("/api/auth/2fa/login-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tfaTempToken,
+          ...(isTotp ? { code: value } : { backupCode: value }),
+        }),
+      });
+      const data = (await response.json()) as {
+        user?: ApiUser;
+        accessToken?: string;
+        error?: string;
+        warning?: string;
+      };
+      if (!response.ok || data.error || !data.user || !data.accessToken) {
+        toast.error("Не удалось подтвердить 2FA", {
+          description: data.error || "Проверьте код и попробуйте ещё раз.",
+        });
+        return;
+      }
+
+      setStoredAccessToken(data.accessToken);
+      const storeUser = mapApiUserToStoreUser(data.user);
+      setSupabaseUser(storeUser);
+      setAuthModalOpen(false);
+      setTfaTempToken(null);
+      setTfaCode("");
+      setPassword("");
+      toast.success("Добро пожаловать!", {
+        description: data.warning || `Вы вошли как ${storeUser.name}`,
+      });
+    } catch {
+      toast.error("Не удалось подтвердить 2FA", {
+        description: "Сервер недоступен. Попробуйте ещё раз.",
+      });
+    } finally {
+      setTfaSubmitting(false);
     }
   };
 
@@ -499,7 +561,21 @@ export function AuthModal() {
               </button>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-3">
+            <form onSubmit={tfaTempToken ? handleTfaVerify : handleLogin} className="space-y-3">
+              {tfaTempToken ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">Пароль подтверждён. Для завершения входа введите код из приложения-аутентификатора или одноразовый backup-код.</div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-tfa-code">Код подтверждения</Label>
+                    <Input id="login-tfa-code" value={tfaCode} onChange={(event) => setTfaCode(event.target.value)} placeholder="123456 или ABCD-1234" autoComplete="one-time-code" autoFocus required />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" className="flex-1" disabled={tfaSubmitting} onClick={() => { setTfaTempToken(null); setTfaCode(""); }}>Назад</Button>
+                    <Button type="submit" className="flex-1" disabled={tfaSubmitting}>{tfaSubmitting ? "Проверка..." : "Подтвердить"}</Button>
+                  </div>
+                </div>
+              ) : (
+                <>
               {loginMethod === "email" ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="login-email">Email</Label>
@@ -539,6 +615,8 @@ export function AuthModal() {
               <Button type="submit" className="w-full">
                 Войти
               </Button>
+                </>
+              )}
             </form>
 
             {/* Divider */}
