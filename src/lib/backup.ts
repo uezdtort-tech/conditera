@@ -174,7 +174,7 @@ async function pgDumpBackup(
     await Promise.all([outputPromise, exitPromise]);
 
     const mediaBackupPaths = await createMediaBackups(timestamp);
-    const remoteBackupPaths = await uploadBackupArtifacts([filepath, ...mediaBackupPaths], timestamp);
+    const remoteBackupPaths = await uploadBackupArtifacts([filepath, ...mediaBackupPaths, completeManifestPath], timestamp);
 
     const { getPool } = await import("@/lib/postgrest/pool");
     const pool = getPool();
@@ -187,6 +187,19 @@ async function pgDumpBackup(
     chmodSync(filepath, 0o600);
     const stats = statSync(/* turbopackIgnore: true */ filepath);
     const mediaBytes = mediaBackupPaths.reduce((sum, path) => sum + statSync(path).size, 0);
+    const completeManifestPath = join(BACKUP_DIR, "backup-" + timestamp + "-complete-manifest.json");
+    const allArtifacts = [filepath, ...mediaBackupPaths].map((path) => ({
+      filename: path.slice(path.lastIndexOf("/") + 1),
+      sizeBytes: statSync(path).size,
+      sha256: "",
+    }));
+    for (let index = 0; index < allArtifacts.length; index++) allArtifacts[index].sha256 = await sha256File([filepath, ...mediaBackupPaths][index]);
+    writeFileSync(completeManifestPath, JSON.stringify({
+      format: "conditera-full-backup-v1",
+      createdAt: new Date().toISOString(),
+      databaseEngine: "PostgreSQL 17",
+      artifacts: allArtifacts,
+    }, null, 2) + "\\n", { mode: 0o600 });
     const durationMs = Date.now() - startTime;
 
     console.info(
@@ -198,11 +211,11 @@ async function pgDumpBackup(
     return {
       success: true,
       backupPath: filepath,
-      backupSizeBytes: stats.size + mediaBytes,
+      backupSizeBytes: stats.size + mediaBytes + statSync(completeManifestPath).size,
       tablesCount,
       recordsExported: 0,
       durationMs,
-      mediaBackupPaths,
+      mediaBackupPaths: [...mediaBackupPaths, completeManifestPath],
       remoteBackupPaths,
     };
   } catch (error) {
