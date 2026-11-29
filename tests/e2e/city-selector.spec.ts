@@ -26,6 +26,13 @@ test.describe("city selector", () => {
     const invalidPageResponse = await page.request.get("/api/cities/major?page=0");
     expect(invalidPageResponse.status()).toBe(400);
 
+    const citySearchResponse = await page.request.get("/api/cities/search?q=%D0%BA%D0%B0%D0%B7&limit=12");
+    expect(citySearchResponse.ok()).toBeTruthy();
+    const citySearchPayload = await citySearchResponse.json();
+    expect(citySearchPayload.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Казань", slug: "kazan" }),
+    ]));
+
     await page.getByRole("button", { name: /выбрать город|выбранный город/i }).click();
     const search = page.getByRole("textbox", { name: "Поиск города" });
     await search.fill("каз");
