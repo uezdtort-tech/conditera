@@ -63,7 +63,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           .select("name, is_blocked, deleted_at, account_type")
           .eq("id", userId)
           .maybeSingle() as {
-            data: { name: string | null; is_blocked: boolean | null; deleted_at?: string | null } | null;
+            data: { name: string | null; is_blocked: boolean | null; deleted_at?: string | null; account_type?: string | null } | null;
             error: { message?: string } | null;
           };
 
@@ -115,7 +115,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           email: payload.email || "",
           name: displayName,
           roles: (roleRows || []).map((row: { role: string }) => row.role),
-          accountType: payload.accountType || "",
+          accountType: profile.account_type || payload.accountType || "",
         },
         accessToken: appToken,
         sessionMode: "gotrue",
