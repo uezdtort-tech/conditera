@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { verifyAccessToken, type JwtPayload } from "@/lib/auth";
-import {
-  SESSION_COOKIE,
-  clearSessionCookies,
-} from "@/lib/session-cookies";
+
+import { clearSessionCookies } from "@/lib/session-cookies";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { isUserSessionActive } from "@/lib/session-registry";
+
 
 /**
  * GET /api/auth/session — проверка текущей сессии (единый контракт).
@@ -37,91 +34,11 @@ function clearAllAuthCookies(response: NextResponse, request: NextRequest): Next
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  // === 1. App-сессия (cd_session) ===
-  const appToken = request.cookies.get(SESSION_COOKIE)?.value;
-  if (appToken) {
-    const payload = (await verifyAccessToken(appToken)) as JwtPayload | null;
-    const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
-    if (payload && userId) {
-      // display-name + блокировка: профиль — источник истины (ZV33-8d FIX A).
-      // is_blocked нужен ДО выпуска/подтверждения сессии: заблокированный
-      // пользователь не должен получать 200 + accessToken.
-      let displayName =
-        (payload as { name?: string }).name ||
-        payload.email?.split("@")[0] ||
-        "Пользователь";
-      const sessionId = payload.session_id;
-      if (!sessionId || !(await isUserSessionActive(sessionId, userId))) {
-        return clearSessionCookies(NextResponse.json(
-          { error: "SESSION_REVOKED" },
-          { status: 401 }
-        ));
-      }
-      try {
-        const { data: profile, error: profileError } = await supabaseAdmin
-          .from("profiles")
-          .select("name, is_blocked, deleted_at, account_type")
-          .eq("id", userId)
-          .maybeSingle() as {
-            data: { name: string | null; is_blocked: boolean | null; deleted_at?: string | null; account_type?: string | null } | null;
-            error: { message?: string } | null;
-          };
-
-        // This is an authentication boundary. A session must not survive
-        // when profile, block, or deletion state cannot be established.
-        if (profileError || !profile) {
-          console.error("[auth/session] profile validation failed; clearing session:", profileError?.message || "profile missing");
-          return clearSessionCookies(NextResponse.json(
-            { error: "SESSION_VALIDATION_UNAVAILABLE" },
-            { status: 503 }
-          ));
-        }
-        if (profile.deleted_at) {
-          return clearSessionCookies(NextResponse.json(
-            { error: "ACCOUNT_DELETED" },
-            { status: 403 }
-          ));
-        }
-        if (profile.name) displayName = profile.name;
-        if (profile.is_blocked) {
-          return clearSessionCookies(NextResponse.json(
-            { error: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" },
-            { status: 403 }
-          ));
-        }
-      } catch (dbErr) {
-        console.error(
-          "[auth/session] profile validation threw; clearing session:",
-          dbErr instanceof Error ? dbErr.message : String(dbErr)
-        );
-        return clearSessionCookies(NextResponse.json(
-          { error: "SESSION_VALIDATION_UNAVAILABLE" },
-          { status: 503 }
-        ));
-      }
-      const { data: roleRows, error: rolesError } = await supabaseAdmin
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", userId)
-        .eq("is_active", true);
-      if (rolesError) {
-        return clearSessionCookies(NextResponse.json(
-          { error: "SESSION_VALIDATION_UNAVAILABLE" }, { status: 503 }
-        ));
-      }
-      return NextResponse.json({
-        user: {
-          id: userId,
-          email: payload.email || "",
-          name: displayName,
-          roles: (roleRows || []).map((row: { role: string }) => row.role),
-          accountType: profile.account_type || payload.accountType || "",
-        },
-        accessToken: appToken,
-        sessionMode: "gotrue",
-        expires: payload.exp ? payload.exp * 1000 : null,
-      });
-    }
+  // Единственный поддерживаемый источник сессии — стандартная Supabase SSR-cookie.
+  // Legacy cd_session/cd_refresh удаляются и не принимаются как самостоятельная авторизация.
+  if (request.cookies.has("cd_session") || request.cookies.has("cd_refresh")) {
+    const cleanup = clearSessionCookies(NextResponse.json({ user: null }, { status: 200 }));
+    return cleanup;
   }
 
   // === 2. Supabase GoTrue-сессия ===
