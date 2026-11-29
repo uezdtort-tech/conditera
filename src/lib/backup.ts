@@ -327,6 +327,65 @@ async function uploadS3Object(filepath: string, objectKey: string): Promise<stri
     const detail = (await response.text()).slice(0, 500);
     throw new Error("S3 backup upload failed (" + response.status + "): " + detail);
   }
+
+  // A successful PUT response alone is not proof that the remote object is readable
+  // or byte-identical. Read it back and compare the streamed SHA-256 and byte count.
+  const emptyHash = createHash("sha256").digest("hex");
+  const verifyDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+  const verifyStamp = verifyDate.slice(0, 8);
+  const verifyHeaders = "host:" + host + "\\n" +
+    "x-amz-content-sha256:" + emptyHash + "\\n" +
+    "x-amz-date:" + verifyDate + "\\n";
+  const verifySignedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const verifyCanonicalRequest = ["GET", url.pathname, "", verifyHeaders, verifySignedHeaders, emptyHash].join("\\n");
+  const verifyScope = verifyStamp + "/" + region + "/s3/aws4_request";
+  const verifyStringToSign = [
+    "AWS4-HMAC-SHA256",
+    verifyDate,
+    verifyScope,
+    createHash("sha256").update(verifyCanonicalRequest).digest("hex"),
+  ].join("\\n");
+  const verifyDateKey = hmac("AWS4" + secretKey, verifyStamp);
+  const verifyRegionKey = hmac(verifyDateKey, region);
+  const verifyServiceKey = hmac(verifyRegionKey, "s3");
+  const verifySigningKey = hmac(verifyServiceKey, "aws4_request");
+  const verifySignature = createHmac("sha256", verifySigningKey).update(verifyStringToSign).digest("hex");
+  const verifyAuthorization = "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + verifyScope +
+    ", SignedHeaders=" + verifySignedHeaders + ", Signature=" + verifySignature;
+  const downloaded = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: verifyAuthorization,
+      "x-amz-content-sha256": emptyHash,
+      "x-amz-date": verifyDate,
+    },
+  });
+  if (!downloaded.ok || !downloaded.body) {
+    const detail = downloaded.ok ? "response body is empty" : (await downloaded.text()).slice(0, 500);
+    throw new Error("S3 backup read-after-write verification failed (" + downloaded.status + "): " + detail);
+  }
+  const remoteHash = createHash("sha256");
+  let remoteBytes = 0;
+  const reader = downloaded.body.getReader();
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      remoteHash.update(chunk.value);
+      remoteBytes += chunk.value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const actualRemoteHash = remoteHash.digest("hex");
+  const expectedBytes = statSync(filepath).size;
+  if (remoteBytes !== expectedBytes || actualRemoteHash !== payloadHash) {
+    throw new Error(
+      "S3 backup read-after-write mismatch: expected " + expectedBytes + " bytes/" + payloadHash +
+      ", received " + remoteBytes + " bytes/" + actualRemoteHash
+    );
+  }
+  console.info("[backup] S3 object read-after-write verified: " + objectKey + " (" + remoteBytes + " bytes)");
   return "s3://" + bucket + "/" + objectKey;
 }
 
