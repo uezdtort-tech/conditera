@@ -12,6 +12,8 @@ const mocked = vi.hoisted(() => ({
   from: vi.fn(),
 }));
 
+vi.mock("@/lib/session-registry", () => ({ isUserSessionActive: vi.fn(async () => true) }));
+
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
     from: mocked.from,
@@ -53,6 +55,7 @@ describe("getUserFromRequest — серверная проверка актуа�
       name: "Устаревшее имя",
       roles: ["SUPER_ADMIN"],
       accountType: "legal",
+      session_id: "22222222-2222-4222-8222-222222222222",
     });
     return new Request("https://conditera.test/api/private", {
       headers: { Authorization: `Bearer ${token}` },
