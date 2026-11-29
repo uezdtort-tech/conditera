@@ -19,8 +19,6 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getSupabaseServer, createSupabaseAuthProbeClient } from "@/lib/supabase/server";
 import {
   verifyPassword,
-  createAccessToken,
-  createRefreshToken,
   createTfaLoginToken,
 } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
@@ -229,6 +227,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // 7.a Создаём браузерную GoTrue-сессию после проверки пароля.
     // Для аккаунтов с 2FA маршрут выше вернул challenge и не дошёл сюда.
     // Email confirmation не обходится автоматическим admin-confirm.
+    let nativeSession: { access_token: string; refresh_token: string; user: { id: string } } | null = null;
     try {
       const ssr = await getSupabaseServer();
       const { data: signedIn, error: signInError } = await ssr.auth.signInWithPassword({
@@ -242,6 +241,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           { status: 401 }
         );
       }
+      nativeSession = { access_token: signedIn.session.access_token, refresh_token: signedIn.session.refresh_token, user: { id: signedIn.user.id } };
     } catch (sessionError) {
       console.error("[login] GoTrue session creation unavailable:", sessionError);
       return NextResponse.json(
@@ -250,21 +250,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const tokenPayload = {
-      userId: user.id,
-      email: user.email,
-      // name — для /api/auth/session (приветствие в дашборде), чтобы не
-      // фолбэчиться на email-префикс до загрузки профиля
-      name: user.name || user.email?.split("@")[0] || "Пользователь",
-      roles: userRoles,
-      accountType: user.account_type,
-    };
+    if (!nativeSession) throw new Error("GoTrue session was not established");
+    const sessionClaimsPart = nativeSession.access_token.split(".")[1];
+    const sessionClaims = JSON.parse(Buffer.from(sessionClaimsPart, "base64url").toString("utf8")) as { session_id?: string };
+    if (!sessionClaims.session_id) throw new Error("GoTrue access token has no session_id claim");
 
-    const sessionId = await createUserSession(user.id, request, "password");
-    const refreshJti = crypto.randomUUID();
-    await setSessionRefreshJti(sessionId, user.id, refreshJti);
-    const accessToken = await createAccessToken({ ...tokenPayload, sid: sessionId });
-    const refreshToken = await createRefreshToken({ userId: user.id, sid: sessionId, jti: refreshJti });
+    // Register the actual GoTrue session, not a parallel app-JWT session.
+    await createUserSession(user.id, request, "password", sessionClaims.session_id);
 
     // Обновить last_login_at (non-blocking)
     supabaseAdmin
@@ -289,12 +281,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const response = NextResponse.json({
       user: safeUser,
-      accessToken,
-      refreshToken,
+      accessToken: nativeSession.access_token,
+      refreshToken: nativeSession.refresh_token,
     });
     // Cookie-сессия — каноничный канал для браузера: после этого все API,
     // читающие getUserFromRequest(), работают без ручного Bearer-заголовка.
-    return setSessionCookies(response, { accessToken, refreshToken });
+    return setSessionCookies(response, { accessToken: nativeSession.access_token, refreshToken: nativeSession.refresh_token });
   } catch (error: any) {
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
