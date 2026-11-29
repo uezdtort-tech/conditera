@@ -134,6 +134,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       supabase.from("user_roles").select("role, is_active").eq("user_id", user.id).eq("is_active", true),
     ]);
 
+    // GoTrue identity is not sufficient: profile and active roles must both
+    // be available before the browser receives an authenticated user object.
+    if (profileRes.error || !profileRes.data || rolesRes.error) {
+      console.error("[auth/session] GoTrue profile/roles validation failed:", {
+        profile: profileRes.error?.message || (!profileRes.data ? "profile missing" : null),
+        roles: rolesRes.error?.message || null,
+      });
+      return clearSessionCookies(NextResponse.json(
+        { error: "SESSION_VALIDATION_UNAVAILABLE" },
+        { status: 503 }
+      ));
+    }
+    if (profileRes.data.deleted_at) {
+      return clearSessionCookies(NextResponse.json(
+        { error: "ACCOUNT_DELETED" },
+        { status: 403 }
+      ));
+    }
+
     // ZV33-8d FIX A: заблокированный через GoTrue-сессию — тот же контракт 403
     if (profileRes.data?.is_blocked) {
       const blockedResponse = NextResponse.json(
