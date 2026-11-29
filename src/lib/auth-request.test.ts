@@ -69,6 +69,31 @@ describe("getUserFromRequest — серверная проверка актуа�
     });
   }
 
+  it("не принимает cookie другого Supabase project", async () => {
+    const token = await new SignJWT({
+      sub: userId,
+      session_id: "22222222-2222-4222-8222-222222222222",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
+    const request = new Request("https://conditera.test/api/private", {
+      headers: {
+        cookie: `sb-another-project-auth-token=${encodeURIComponent(JSON.stringify({
+          access_token: token,
+          refresh_token: "unused",
+        }))}`,
+      },
+    });
+
+    await expect(auth.getUserFromRequest(request)).resolves.toBeNull();
+    expect(mocked.from).not.toHaveBeenCalled();
+  });
+
   it("отклоняет legacy app-JWT без GoTrue session_id до обращения к БД", async () => {
     const legacyToken = await new SignJWT({
       userId,
