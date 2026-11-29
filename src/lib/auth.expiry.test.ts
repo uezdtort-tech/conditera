@@ -1,4 +1,4 @@
-// node-environment: jose v6 (webapi-сборка) проверяет payload через
+*/ node-environment: jose v6 (webapi-сборка) проверяет payload через
 // instanceof Uint8Array — в jsdom-реалме TextEncoder даёт объект чужого реалма.
 // @vitest-environment node
 /**
