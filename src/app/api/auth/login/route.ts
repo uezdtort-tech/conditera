@@ -106,10 +106,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const emailLower = email.toLowerCase();
+    // UI допускает вход по email или телефону. Телефон — только алиас
+    // профиля; проверка пароля всё равно выполняется GoTrue по каноническому email.
+    const loginIdentifier = email.trim();
+    const isEmailLogin = loginIdentifier.includes("@");
+    const emailLower = isEmailLogin ? loginIdentifier.toLowerCase() : "";
 
-    // 3. Найти пользователя в profiles
-    const { data: user, error } = await supabaseAdmin
+    // 3. Найти пользователя в profiles по выбранному идентификатору.
+    const profileQuery = supabaseAdmin
       .from("profiles")
       .select(
         `
@@ -117,9 +121,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         account_type, city, bonus_balance, loyalty_level, is_verified, deleted_at,
         two_factor_enabled, two_factor_secret, last_login_at
       `
-      )
-      .eq("email", emailLower)
-      .maybeSingle();
+      );
+    const { data: user, error } = await (isEmailLogin
+      ? profileQuery.eq("email", emailLower)
+      : profileQuery.eq("phone", loginIdentifier)
+    ).maybeSingle();
 
 
     if (error || !user) {
@@ -188,8 +194,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     try {
       const probe = createSupabaseAuthProbeClient();
+      const authEmail = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+      if (!authEmail) {
+        return NextResponse.json({ error: "Неверный email или пароль" }, { status: 401 });
+      }
       const { data: probeData, error: probeError } = await probe.auth.signInWithPassword({
-        email: emailLower,
+        email: authEmail,
         password,
       });
       isValid = !probeError && Boolean(probeData.session && probeData.user?.id === user.id);
