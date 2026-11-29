@@ -310,7 +310,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const verifyResponse = NextResponse.json({
       user: safeUser,
       accessToken: nativeAccessToken,
-      refreshToken: nativeRefreshToken,
       ...(usedBackupCode && {
         warning: `Backup-код ${usedBackupCode} использован и удалён. Осталось backup-кодов: ${remainingBackupCodes.length}`,
       }),
