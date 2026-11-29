@@ -13,7 +13,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (accessToken) {
     const payload = await verifyAccessToken(accessToken);
     const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
-    const sessionId = payload?.sid || payload?.session_id;
+    const sessionId = payload?.session_id;
     if (userId && sessionId) {
       const revoked = await revokeUserSession(sessionId, userId, "user_logout");
       if (!revoked) {
