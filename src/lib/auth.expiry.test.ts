@@ -67,11 +67,27 @@ describe("auth: истёкший/поддельный токен → null (fail-
     await expect(verifyAccessToken(token)).resolves.toBeNull();
   });
 
-  it("валидный access-токен верифицируется (sanity, ассерты не ослаблены)", async () => {
-    const token = await createAccessToken(basePayload);
+  it("валидный нативный GoTrue access JWT верифицируется", async () => {
+    const token = await new SignJWT({
+      sub: "u-1",
+      session_id: "22222222-2222-4222-8222-222222222222",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject("u-1")
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(accessSecret);
     const payload = await verifyAccessToken(token);
     expect(payload).not.toBeNull();
-    expect(payload?.userId).toBe("u-1");
+    expect(payload?.sub).toBe("u-1");
+    expect(payload?.session_id).toBe("22222222-2222-4222-8222-222222222222");
+  });
+
+  it("legacy app-JWT без GoTrue session_id не принимается", async () => {
+    const token = await createAccessToken(basePayload);
+    await expect(verifyAccessToken(token)).resolves.toBeNull();
   });
 
   it("валидный refresh-токен верифицируется отдельным секретом (не производным)", async () => {
