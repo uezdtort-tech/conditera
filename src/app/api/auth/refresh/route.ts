@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUserSessionActive } from "@/lib/session-registry";
-import { setSessionCookies, clearSessionCookies, SESSION_COOKIE, REFRESH_COOKIE } from "@/lib/session-cookies";
+import { setSessionCookies, clearSessionCookies, REFRESH_COOKIE } from "@/lib/session-cookies";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { enforceRateLimit, getClientIP } from "@/lib/rate-limit";
 
