@@ -55,6 +55,21 @@ function quoteIdent(value) {
   return '"' + String(value).replace(/"/g, '""') + '"';
 }
 
+async function assertPostgres17(connectionString, label) {
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    const result = await client.query("SHOW server_version_num");
+    const versionNum = Number(result.rows[0]?.server_version_num);
+    check(label + " runs PostgreSQL 17", Number.isFinite(versionNum) && versionNum >= 170000 && versionNum < 180000, "server_version_num=" + versionNum);
+    if (!(versionNum >= 170000 && versionNum < 180000)) {
+      throw new Error(label + " must be PostgreSQL 17; found server_version_num=" + versionNum);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 async function createDisposableDatabase() {
   const admin = new pg.Client({ connectionString: RESTORE_ADMIN_URL });
   await admin.connect();
@@ -254,6 +269,10 @@ async function main() {
   console.log("Source DB: " + parsed.host + parsed.pathname);
   console.log("Restore cluster: " + restoreHost);
   console.log("Disposable restore DB: " + RESTORE_DB + "\n");
+  if (requireFull) {
+    await assertPostgres17(DATABASE_URL, "Source database cluster");
+    await assertPostgres17(RESTORE_ADMIN_URL, "Isolated restore cluster");
+  }
 
   let backupPath = process.env.BACKUP_VERIFY_PATH;
   if (backupPath) {
