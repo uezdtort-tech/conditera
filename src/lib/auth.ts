@@ -124,7 +124,11 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
+/** @deprecated Production app-JWT issuance is disabled; GoTrue is the sole token issuer. */
 export async function createAccessToken(payload: JwtPayload): Promise<string> {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("[auth] App JWT issuance is disabled in production; issue sessions through Supabase GoTrue.");
+  }
   // Supabase PostgREST/RLS reads the standard JWT claims (sub + role), while
   // application routes retain the backwards-compatible userId/roles claims.
   // Both layers therefore authenticate the same identity from one token.
@@ -143,7 +147,11 @@ export async function createAccessToken(payload: JwtPayload): Promise<string> {
     .sign(JWT_SECRET);
 }
 
+/** @deprecated Production app refresh-JWT issuance is disabled; GoTrue owns refresh rotation. */
 export async function createRefreshToken(payload: JwtPayload): Promise<string> {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("[auth] App refresh JWT issuance is disabled in production; refresh through Supabase GoTrue.");
+  }
   return new SignJWT(payload as unknown as JWTPayload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
