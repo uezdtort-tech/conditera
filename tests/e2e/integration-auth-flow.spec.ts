@@ -52,10 +52,9 @@ test.describe('Integration: full auth flow (порядок: register → login �
   test.use({ extraHTTPHeaders: { 'x-real-ip': '10.20.0.22' } })
 
   let accessToken: string | null = null
-  let refreshToken: string | null = null
   let userId: string | null = null
 
-  test('1. Register → creates user + returns tokens', async ({ request }) => {
+  test('1. Register → creates GoTrue user', async ({ request }) => {
     const response = await request.post('/api/auth/register', {
       data: {
         email: uniqueEmail,
@@ -98,14 +97,12 @@ test.describe('Integration: full auth flow (порядок: register → login �
     }
 
     expect(body?.user).toBeDefined()
-    expect(body?.accessToken).toBeDefined()
-    expect(body?.refreshToken).toBeDefined()
-    accessToken = body!.accessToken
-    refreshToken = body!.refreshToken
+    expect(body?.accessToken).toBeUndefined()
+    expect(body?.refreshToken).toBeUndefined()
     userId = body!.user.id
   })
 
-  test('2. Login → returns tokens', async ({ request }) => {
+  test('2. Login → returns native GoTrue access token', async ({ request }) => {
     const response = await request.post('/api/auth/login', {
       data: { email: uniqueEmail, password: testPassword },
     })
@@ -117,23 +114,23 @@ test.describe('Integration: full auth flow (порядок: register → login �
     expect(json.user).toBeDefined()
     expect(json.accessToken).toBeDefined()
     accessToken = json.accessToken
-    refreshToken = json.refreshToken
+    expect(json.refreshToken).toBeUndefined()
     userId = json.user.id
   })
 
-  test('3. Refresh token → new access token', async ({ request }) => {
-    // Гард от каскадного skip: нет refresh-токена = register/login не выдали
-    // токены — это ПРОВАЛ контракта, падаем с точной диагностикой.
-    expect(refreshToken, 'refresh-токен отсутствует: register/login не выдали refresh (см. шаги 1–2)').toBeTruthy()
+  test('3. GoTrue refresh cookie → new access token', async ({ request }) => {
+    // Refresh token никогда не возвращается в JSON: Playwright request context
+    // получает его только через стандартную Supabase SSR-cookie.
+    expect(accessToken, 'login не выдал GoTrue access token').toBeTruthy();
 
     const response = await request.post('/api/auth/refresh', {
-      data: { refreshToken },
-    })
-    // Свежевыпущенный refresh-токен обязан приниматься: ровно 200.
-    expect(response.status(), 'свежий refresh-токен обязан давать 200').toBe(200)
-    const json = await response.json()
-    expect(json.accessToken).toBeDefined()
-    accessToken = json.accessToken
+      data: {},
+    });
+    expect(response.status(), 'GoTrue refresh cookie должна обновлять сессию').toBe(200);
+    const json = await response.json();
+    expect(json.accessToken).toBeDefined();
+    expect(json.refreshToken).toBeUndefined();
+    accessToken = json.accessToken;
   })
 
   test('4. 2FA setup → returns QR code', async ({ request }) => {
@@ -164,7 +161,7 @@ test.describe('Integration: full auth flow (порядок: register → login �
     // Попытка POST на защищённый endpoint без CSRF
     const response = await request.post('/api/loyalty/partners', {
       data: { company_name: 'Test', company_type: 'bank', contact_email: 'test@test.com' },
-      headers: { Cookie: 'cd_session=e2e-cookie-session' },
+      headers: { Cookie: 'sb-conditera-auth-token=e2e-cookie-session' },
     })
     expect(response.status()).toBe(403)
     const body = await response.json()
