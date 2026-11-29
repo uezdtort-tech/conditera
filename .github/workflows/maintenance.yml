@@ -60,29 +60,30 @@ jobs:
 
       - name: Trigger backup (cron endpoint)
         if: ${{ env.APP_URL_SET == 'true' && env.CRON_SECRET_SET == 'true' }}
+        env:
+          APP_URL: ${{ secrets.MAINTENANCE_APP_URL }}
+          CRON_SECRET: ${{ secrets.MAINTENANCE_CRON_SECRET }}
         run: |
-          set -e
-          RESP=$(curl -sS -w "\n%{http_code}" \
-            -H "X-Cron-Secret: ${{ secrets.MAINTENANCE_CRON_SECRET }}" \
-            "${{ secrets.MAINTENANCE_APP_URL }}/api/cron/backup")
-          CODE=$(echo "$RESP" | tail -1)
-          BODY=$(echo "$RESP" | head -n -1)
-          echo "backup HTTP $CODE: $BODY"
-          [ "$CODE" = "200" ] || { echo "❌ backup failed"; exit 1; }
-          echo "✅ backup OK"
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -H "X-Cron-Secret: $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/backup" -o /tmp/backup-response.json
+          cat /tmp/backup-response.json
+          jq -e '.success == true and (.backupPath | type == "string" and length > 0) and (.backupSizeBytes > 0)' /tmp/backup-response.json >/dev/null
+          echo "✅ full backup created"
 
       - name: Trigger diagnostics cleanup (retention)
         if: ${{ env.APP_URL_SET == 'true' && env.CRON_SECRET_SET == 'true' }}
+        env:
+          APP_URL: ${{ secrets.MAINTENANCE_APP_URL }}
+          CRON_SECRET: ${{ secrets.MAINTENANCE_CRON_SECRET }}
         run: |
-          set -e
-          RESP=$(curl -sS -w "\n%{http_code}" \
-            -H "X-Cron-Secret: ${{ secrets.MAINTENANCE_CRON_SECRET }}" \
-            "${{ secrets.MAINTENANCE_APP_URL }}/api/cron/diagnostics-cleanup")
-          CODE=$(echo "$RESP" | tail -1)
-          BODY=$(echo "$RESP" | head -n -1)
-          echo "cleanup HTTP $CODE: $BODY"
-          [ "$CODE" = "200" ] || { echo "❌ cleanup failed"; exit 1; }
-          echo "✅ cleanup OK"
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -H "X-Cron-Secret: $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/diagnostics-cleanup" -o /tmp/cleanup-response.json
+          cat /tmp/cleanup-response.json
+          echo "✅ diagnostics cleanup HTTP 200"
 
   restore-verify:
     name: Backup restore verification (staging host)
