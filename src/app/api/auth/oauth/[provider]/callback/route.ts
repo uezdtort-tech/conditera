@@ -413,7 +413,7 @@ async function handleOAuthCallback(
 
     const { data: profileRow, error: profileError } = await supabaseAdmin
       .from("profiles")
-      .select("id, email, name, account_type, is_blocked, deleted_at")
+      .select("id, email, name, account_type, is_blocked, deleted_at, two_factor_enabled")
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profileRow) throw new Error("Профиль пользователя не найден");
@@ -422,6 +422,18 @@ async function handleOAuthCallback(
     }
     if (profileRow.is_blocked) {
       return finishRedirect("Вход в аккаунт ограничен. Обратитесь в поддержку.", provider, returnTo, secureCookies);
+    }
+
+    // OAuth callback does not yet collect the second factor. Never let a social
+    // login bypass an account's configured 2FA; fail closed until the OAuth
+    // challenge handoff uses the same TOTP/backup-code verification flow.
+    if (profileRow.two_factor_enabled) {
+      return finishRedirect(
+        "Для аккаунта включена двухфакторная защита. Вход через соцсеть временно недоступен: используйте вход по паролю и код 2FA.",
+        provider,
+        returnTo,
+        secureCookies
+      );
     }
 
     const { data: rolesData, error: rolesError } = await supabaseAdmin
