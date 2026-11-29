@@ -53,13 +53,10 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     // защищённую страницу от redirect на /login.
     const hasBearer =
       request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") ?? false;
-    const hasGoTrueCookie = request.cookies
-      .getAll()
-      .some(({ name, value }) => /^sb-[A-Za-z0-9_-]+-auth-token(?:\.\d+)?$/.test(name) && Boolean(value));
     const isProtectedPage = request.nextUrl.pathname === "/dashboard" ||
       request.nextUrl.pathname.startsWith("/dashboard/");
 
-    if (!user && !hasBearer && !hasGoTrueCookie && isProtectedPage) {
+    if (!user && !hasBearer && isProtectedPage) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
   } catch (e) {
