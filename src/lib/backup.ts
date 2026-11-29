@@ -36,6 +36,7 @@ interface BackupResult {
  * DEPLOY-01 §10:
  *   1. Production requires BACKUP_DATABASE_URL plus pg_dump and psql.
  *   2. Production also requires both mounted object-storage roots; missing roots fail the backup.
+ * Production never falls back to a partial JSON snapshot, even when a legacy opt-in flag is present.
  * A partial JSON export is never represented as a full production backup.
  */
 export async function runFullBackup(): Promise<BackupResult> {
@@ -46,7 +47,6 @@ export async function runFullBackup(): Promise<BackupResult> {
   const databaseUrl = production
     ? process.env.BACKUP_DATABASE_URL
     : process.env.BACKUP_DATABASE_URL || process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
-  const allowJsonFallback = process.env.BACKUP_ALLOW_JSON_FALLBACK === "true";
 
   if (!existsSync(/* turbopackIgnore: true */ BACKUP_DIR)) {
     mkdirSync(/* turbopackIgnore: true */ BACKUP_DIR, { recursive: true, mode: 0o700 });
@@ -59,11 +59,11 @@ export async function runFullBackup(): Promise<BackupResult> {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       console.error("[backup] pg_dump failed:", message);
-      if (production && !allowJsonFallback) {
+      if (production) {
         return failedBackup(startTime, "Full PostgreSQL backup failed; JSON fallback is disabled in production: " + message);
       }
     }
-  } else if (production && !allowJsonFallback) {
+  } else if (production) {
     return failedBackup(
       startTime,
       "Full PostgreSQL backup requires BACKUP_DATABASE_URL and the pg_dump/psql client tools; partial JSON export is disabled in production."
