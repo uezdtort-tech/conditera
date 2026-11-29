@@ -264,7 +264,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     // Cookie-сессия — каноничный канал для браузера: после этого все API,
     // читающие getUserFromRequest(), работают без ручного Bearer-заголовка.
-    return setSessionCookies(response, { accessToken: nativeSession.access_token, refreshToken: nativeSession.refresh_token });
+    return await setSessionCookies(response, request, { access_token: nativeSession.access_token, refresh_token: nativeSession.refresh_token });
   } catch (error: any) {
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
