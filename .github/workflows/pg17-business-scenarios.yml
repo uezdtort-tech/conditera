@@ -114,6 +114,8 @@ jobs:
           src/app/api/auth/refresh/route.test.ts
           src/app/api/auth/session/route.test.ts
           'src/app/api/auth/oauth/[provider]/callback/route.test.ts'
+          src/app/api/profile/password/route.test.ts
+          src/app/api/profile/email/route.test.ts
         env:
           NODE_ENV: test
           JWT_SECRET: ${{ env.JWT_SECRET }}
