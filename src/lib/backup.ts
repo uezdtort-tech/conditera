@@ -11,7 +11,8 @@
  * Each backup is recorded in MaintenanceLog table.
  */
 import { spawn } from "child_process";
-import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "fs";
+import { createHash } from "crypto";
+import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { createGzip } from "zlib";
 import { pipeline } from "stream/promises";
@@ -27,6 +28,7 @@ interface BackupResult {
   recordsExported: number;
   durationMs: number;
   errorMessage?: string;
+  mediaBackupPaths?: string[];
 }
 
 /**
@@ -170,6 +172,8 @@ async function pgDumpBackup(
     const outputPromise = pipeline(child.stdout, createGzip(), createWriteStream(filepath, { mode: 0o600 }));
     await Promise.all([outputPromise, exitPromise]);
 
+    const mediaBackupPaths = await createMediaBackups(timestamp);
+
     const { getPool } = await import("@/lib/postgrest/pool");
     const pool = getPool();
     const countResult = await pool.query(
@@ -180,6 +184,7 @@ async function pgDumpBackup(
     const tablesCount = Number(countResult.rows[0]?.count ?? 0);
     chmodSync(filepath, 0o600);
     const stats = statSync(/* turbopackIgnore: true */ filepath);
+    const mediaBytes = mediaBackupPaths.reduce((sum, path) => sum + statSync(path).size, 0);
     const durationMs = Date.now() - startTime;
 
     console.info(
@@ -191,14 +196,18 @@ async function pgDumpBackup(
     return {
       success: true,
       backupPath: filepath,
-      backupSizeBytes: stats.size,
+      backupSizeBytes: stats.size + mediaBytes,
       tablesCount,
       recordsExported: 0,
       durationMs,
+      mediaBackupPaths,
     };
   } catch (error) {
     child.kill();
     try { unlinkSync(/* turbopackIgnore: true */ filepath); } catch { /* partial file cleanup */ }
+    for (const artifact of readdirSync(BACKUP_DIR).filter((name) => name.startsWith("backup-" + timestamp))) {
+      try { unlinkSync(join(BACKUP_DIR, artifact)); } catch { /* partial artifact cleanup */ }
+    }
     throw error;
   }
 }
