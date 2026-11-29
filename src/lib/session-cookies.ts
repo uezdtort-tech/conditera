@@ -56,13 +56,14 @@ export function getSessionTokensFromRequest(request: NextRequest): GoTrueSession
   const cookies = request.cookies.getAll();
   const values = new Map(cookies.map(({ name, value }) => [name, value]));
   const base = values.get(SUPABASE_COOKIE_NAME);
-  if (base === undefined) return null;
+  const hasChunks = values.has(`${SUPABASE_COOKIE_NAME}.0`);
+  if (base === undefined && !hasChunks) return null;
 
   const chunks: string[] = [];
   for (let index = 0; values.has(`${SUPABASE_COOKIE_NAME}.${index}`); index += 1) {
     chunks.push(values.get(`${SUPABASE_COOKIE_NAME}.${index}`) || "");
   }
-  let raw = chunks.length ? chunks.join("") : base;
+  let raw = chunks.length ? chunks.join("") : (base || "");
   try {
     raw = decodeURIComponent(raw);
   } catch {
