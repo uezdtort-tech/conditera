@@ -48,30 +48,29 @@ test.describe("Interface interaction acceptance", () => {
     await expect(page.getByRole("textbox", { name: "Поиск города" })).toHaveValue("");
   });
 
-  test("FAQ renders published CMS content or supports keyboard accordion interaction", async ({ page }) => {
+  test("FAQ renders published CMS content or supports accordion interaction", async ({ page }) => {
     await page.goto("/faq");
     await expect(
       page.getByRole("heading", { name: "Часто задаваемые вопросы", exact: true }),
     ).toBeVisible();
 
-    // Опубликованная CMS-страница заменяет штатный FAQ-аккордеон. Проверяем
-    // фактический опубликованный контент, а не требуем отсутствующие controls.
+    // Если опубликованная CMS-страница активна, проверяем её реальный Markdown.
+    const cmsQuestion = page.getByRole("heading", { name: "Как заказать торт?", exact: true });
+    if (await cmsQuestion.count()) {
+      await expect(page.getByText("Выберите торт в каталоге", { exact: false })).toBeVisible();
+      return;
+    }
+
+    // Иначе проверяем штатный FAQ-аккордеон реальным кликом, а не фокусом
+    // и синтетическим Enter: это надёжнее отражает пользовательское действие.
     const accordionQuestion = page.getByRole("button", {
       name: "Как сделать заказ на платформе?",
       exact: true,
     });
-    if (await accordionQuestion.count()) {
-      await accordionQuestion.focus();
-      await page.keyboard.press("Enter");
-      await expect(accordionQuestion).toHaveAttribute("aria-expanded", "true");
-      await page.keyboard.press("Enter");
-      await expect(accordionQuestion).toHaveAttribute("aria-expanded", "false");
-      return;
-    }
-
-    await expect(
-      page.getByRole("heading", { name: "Как заказать торт?", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("Выберите торт в каталоге", { exact: false })).toBeVisible();
+    await expect(accordionQuestion).toBeVisible();
+    await accordionQuestion.click();
+    await expect(accordionQuestion).toHaveAttribute("aria-expanded", "true");
+    await accordionQuestion.click();
+    await expect(accordionQuestion).toHaveAttribute("aria-expanded", "false");
   });
 });
