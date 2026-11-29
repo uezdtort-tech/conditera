@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { resolveSupabaseServerUrl, SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
 
 import { clearSessionCookies } from "@/lib/session-cookies";
 import { isUserSessionActive } from "@/lib/session-registry";
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   // === 2. Supabase GoTrue-сессия ===
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = resolveSupabaseServerUrl();
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
@@ -49,6 +50,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.json({});
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: { name: SUPABASE_COOKIE_NAME },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -114,7 +116,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return clearAllAuthCookies(blockedResponse, request);
     }
 
-    return NextResponse.json({
+    const finalResponse = NextResponse.json({
       user: {
         id: user.id,
         email: user.email,
@@ -127,6 +129,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       sessionMode: "gotrue",
       expires: authSession.session?.expires_at ? authSession.session.expires_at * 1000 : null,
     });
+    // Preserve any cookie refresh performed by @supabase/ssr during getUser/getSession.
+    for (const cookie of response.headers.getSetCookie()) {
+      finalResponse.headers.append("Set-Cookie", cookie);
+    }
+    return finalResponse;
   } catch (e) {
     return NextResponse.json(
       { error: (e as Error).message },
