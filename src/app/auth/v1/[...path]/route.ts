@@ -24,7 +24,13 @@ async function handle(request: NextRequest, context: Ctx): Promise<NextResponse>
     );
   }
 
-  const authUrl = process.env.SUPABASE_AUTH_URL?.trim().replace(/\/$/, "");
+  const configuredAuthUrl = process.env.SUPABASE_AUTH_URL?.trim();
+  const internalUrl = process.env.SUPABASE_INTERNAL_URL?.trim();
+  const authUrl = (configuredAuthUrl || (
+    internalUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:3000)?\/?$/.test(internalUrl)
+      ? internalUrl
+      : ""
+  )).replace(/\/$/, "");
   if (!authUrl) {
     const { path } = await context.params;
     return NextResponse.json(
