@@ -541,9 +541,9 @@ async function handleOAuthCallback(
 
     await createUserSession(userId, request, "oauth", claims.session_id);
     const finalResponse = finishRedirect(undefined, provider, returnTo);
-    setSessionCookies(finalResponse, {
-      accessToken: nativeSession.access_token,
-      refreshToken: nativeSession.refresh_token,
+    await setSessionCookies(finalResponse, request, {
+      access_token: nativeSession.access_token,
+      refresh_token: nativeSession.refresh_token,
     });
     createdUserForRollback = null;
     return finalResponse;
