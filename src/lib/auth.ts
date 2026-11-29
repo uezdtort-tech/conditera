@@ -1,14 +1,12 @@
-// JWT + bcrypt утилиты для авторизации.
+// Утилиты авторизации: проверка нативных GoTrue JWT, legacy password migration,
+// bcrypt и короткоживущий 2FA challenge.
 //
 // Безопасность:
-//   • JWT_SECRET берётся из env и обязателен для проверки GoTrue JWT;
-//     в production отсутствие/заглушка → процесс не стартует; в dev — dev-fallback
-//     с предупреждением.
-//   • Все токены подписаны HS256.
-//   • Собственные access/refresh JWT отключены в production; GoTrue управляет сроками и ротацией.
-//   • 2FA temp token: 5m, отдельный секрет.
+//   • JWT_SECRET обязателен для проверки GoTrue JWT и шифрования 2FA challenge.
+//   • Conditera не выпускает собственные access/refresh JWT: ими управляет GoTrue.
+//   • 2FA challenge живёт 5 минут; GoTrue tokens внутри него защищены AES-GCM.
 //
-// Type safety:
+// // Type safety:
 //   • Все публичные функции принимают и возвращают типизированные объекты.
 //   • JwtPayload содержит только известные поля; дополнительные клеймы — через index.
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
