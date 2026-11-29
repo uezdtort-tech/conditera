@@ -33,6 +33,9 @@ import {
 const CSRF_EXEMPT_PATHS = [
   "/api/auth/login",
   "/api/auth/register",
+  // Supabase GoTrue protocol endpoints handle their own token/refresh semantics;
+  // browser refresh uses the native SDK and cannot attach Conditera's CSRF header.
+  "/auth/v1/",
   "/api/auth/refresh",
   "/api/auth/2fa/login-verify",
   "/api/auth/oauth",
