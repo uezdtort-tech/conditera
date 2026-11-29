@@ -59,9 +59,9 @@ export async function runFullBackup(): Promise<BackupResult> {
       return await pgDumpBackup(databaseUrl, timestamp, startTime);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      console.error("[backup] pg_dump failed:", message);
+      console.error("[backup] full backup pipeline failed:", message);
       if (production) {
-        return failedBackup(startTime, "Full PostgreSQL backup failed; JSON fallback is disabled in production: " + message);
+        return failedBackup(startTime, "Full production backup pipeline failed (database, media, offsite upload or restore prerequisites): " + message);
       }
     }
   } else if (production) {
