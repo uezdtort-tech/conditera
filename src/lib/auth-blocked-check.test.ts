@@ -19,6 +19,11 @@
  * мок — только граница supabaseAdmin. Без сети и БД.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { SignJWT } from "jose";
+
+vi.hoisted(() => {
+  process.env.JWT_SECRET ||= "unit-test-jwt-secret-at-least-32-characters";
+});
 import { NextRequest } from "next/server";
 
 // --- Мок границы supabaseAdmin (единственная внешняя зависимость) ---
@@ -52,7 +57,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-import { createAccessToken, getUserFromRequest } from "./auth";
+import { getUserFromRequest } from "./auth";
 
 // --- Фикстуры ---
 
@@ -70,7 +75,21 @@ async function makeRequest(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD",
   userId: string = USER_ID
 ): Promise<NextRequest> {
-  const token = await createAccessToken({ ...TOKEN_PAYLOAD, userId, session_id: "22222222-2222-4222-8222-222222222222" });
+  const token = await new SignJWT({
+    email: TOKEN_PAYLOAD.email,
+    name: TOKEN_PAYLOAD.name,
+    roles: TOKEN_PAYLOAD.roles,
+    accountType: TOKEN_PAYLOAD.accountType,
+    sub: userId,
+    session_id: "22222222-2222-4222-8222-222222222222",
+    role: "authenticated",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setAudience("authenticated")
+    .setIssuedAt()
+    .setExpirationTime("7d")
+    .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
   return new NextRequest(`http://localhost:3000/api/test`, {
     method,
     headers: { cookie: `sb-conditera-auth-token=${encodeURIComponent(JSON.stringify({ access_token: token, refresh_token: "test-refresh-token" }))}` },
