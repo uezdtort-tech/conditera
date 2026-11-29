@@ -62,6 +62,20 @@ describe("getUserFromRequest — серверная проверка актуа�
     });
   }
 
+  it("отклоняет legacy app-JWT без GoTrue session_id до обращения к БД", async () => {
+    const legacyToken = await auth.createAccessToken({
+      userId,
+      email: "legacy-token@example.test",
+      roles: ["CUSTOMER"],
+    });
+    const request = new Request("https://conditera.test/api/private", {
+      headers: { Authorization: `Bearer ${legacyToken}` },
+    });
+
+    await expect(auth.getUserFromRequest(request)).resolves.toBeNull();
+    expect(mocked.from).not.toHaveBeenCalled();
+  });
+
   it("возвращает профиль и роли из БД, игнорируя устаревшие claims JWT", async () => {
     mocked.results.push(
       {
