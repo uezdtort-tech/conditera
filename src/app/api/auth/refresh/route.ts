@@ -23,11 +23,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     const { data: body } = await safeJsonBody<RefreshRequestBody>(request);
     const refreshToken = (typeof body?.refreshToken === "string" ? body.refreshToken.trim() : "")
       || request.cookies.get(REFRESH_COOKIE)?.value?.trim() || "";
-    const accessToken = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim()
-      || request.cookies.get(SESSION_COOKIE)?.value?.trim() || "";
-
-    if (!refreshToken || !accessToken) {
-      return NextResponse.json({ error: "GoTrue access и refresh tokens обязательны" }, { status: 400 });
+    if (!refreshToken) {
+      return NextResponse.json({ error: "GoTrue refresh token обязателен" }, { status: 400 });
     }
 
     const url = process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
