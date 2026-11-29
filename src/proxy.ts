@@ -19,7 +19,7 @@
  */
 import { NextResponse, NextRequest } from "next/server";
 import { jwtVerify } from "jose";
-import { SESSION_COOKIE } from "@/lib/session-cookies";
+import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
 import {
   UPLOAD_GUARD_PATHS,
   canUploadToPath,
@@ -65,7 +65,31 @@ const CSRF_EXEMPT_EXACT_GET = new Set(["/api/search"]);
  */
 async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  const token = bearer || request.cookies.get(SESSION_COOKIE)?.value;
+  let token = bearer || "";
+  if (!token) {
+    const cookieValues = new Map(request.cookies.getAll().map(({ name, value }) => [name, value]));
+    const base = cookieValues.get(SUPABASE_COOKIE_NAME);
+    if (!base) return null;
+    const chunks: string[] = [];
+    for (let index = 0; cookieValues.has(`${SUPABASE_COOKIE_NAME}.${index}`); index += 1) {
+      chunks.push(cookieValues.get(`${SUPABASE_COOKIE_NAME}.${index}`) || "");
+    }
+    let raw = chunks.length ? chunks.join("") : base;
+    try {
+      raw = decodeURIComponent(raw);
+      if (raw.startsWith("base64-")) {
+        let encoded = raw.slice(7).replace(/-/g, "+").replace(/_/g, "/");
+        encoded += "=".repeat((4 - encoded.length % 4) % 4);
+        const binary = atob(encoded);
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+        raw = new TextDecoder().decode(bytes);
+      }
+      const session = JSON.parse(raw) as { access_token?: string };
+      token = typeof session.access_token === "string" ? session.access_token : "";
+    } catch {
+      return null;
+    }
+  }
   if (!token) return null;
 
   const secret = process.env.JWT_SECRET?.trim();
@@ -268,11 +292,10 @@ export async function proxy(request: NextRequest) {
   // используют явный Authorization header и не подвержены CSRF.
   const hasBearerAuth =
     request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") ?? false;
-  const hasAppCookieAuth = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
   const hasSupabaseCookieAuth = request.cookies
     .getAll()
     .some(({ name, value }) => /^sb-[A-Za-z0-9_-]+-auth-token(?:\.\d+)?$/.test(name) && Boolean(value));
-  const requiresCsrf = (hasAppCookieAuth || hasSupabaseCookieAuth) && !hasBearerAuth;
+  const requiresCsrf = hasSupabaseCookieAuth && !hasBearerAuth;
 
   if (
     pathname.startsWith("/api/") &&
