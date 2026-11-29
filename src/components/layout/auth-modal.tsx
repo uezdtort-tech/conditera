@@ -208,6 +208,7 @@ export function AuthModal() {
         user?: ApiUser;
         accessToken?: string;
         tfaRequired?: boolean;
+        tfaTempToken?: string;
         message?: string;
         error?: string;
       };
@@ -496,7 +497,13 @@ export function AuthModal() {
         return;
       }
       if (data.tfaRequired) {
-        toast.info("Требуется 2FA", { description: "Введите код из приложения-аутентификатора." });
+        if (!data.tfaTempToken) {
+          toast.error("Сервер не выдал токен второго фактора.");
+          return;
+        }
+        setTfaTempToken(data.tfaTempToken);
+        setTfaCode("");
+        toast.info("Требуется подтверждение 2FA", { description: "Введите код из приложения-аутентификатора." });
         return;
       }
       setStoredAccessToken(data.accessToken);
