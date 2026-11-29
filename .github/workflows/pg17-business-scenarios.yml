@@ -105,6 +105,21 @@ jobs:
       - name: Установить зависимости
         run: bun install --frozen-lockfile
 
+      - name: Регрессия миграции авторизации на нативные GoTrue-сессии
+        run: >-
+          bun run test -- 
+          src/lib/auth-request.test.ts
+          src/lib/auth-blocked-check.test.ts
+          src/lib/auth.expiry.test.ts
+          src/app/api/auth/refresh/route.test.ts
+          src/app/api/auth/session/route.test.ts
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+          JWT_REFRESH_SECRET: ${{ env.JWT_REFRESH_SECRET }}
+          NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321"
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-only-anon-key"
+
       - name: Регрессия точных имён PostgreSQL enum
         run: bun run test -- src/lib/postgrest/introspect.test.ts
 
