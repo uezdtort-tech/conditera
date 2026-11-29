@@ -147,6 +147,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // proof-of-knowledge, после чего пароль синхронизируется в GoTrue.
     // Ни при каких условиях app-JWT не выдаётся только по локальному хешу.
     let isValid = false;
+    let verifiedGoTrueSession: { access_token: string; refresh_token: string } | null = null;
     if (user.password_hash) {
       const legacyPasswordValid = await verifyPassword(password, user.password_hash);
       if (!legacyPasswordValid) {
@@ -183,6 +184,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         password,
       });
       isValid = !probeError && Boolean(probeData.session && probeData.user?.id === user.id);
+      if (isValid && probeData.session) {
+        verifiedGoTrueSession = {
+          access_token: probeData.session.access_token,
+          refresh_token: probeData.session.refresh_token,
+        };
+      }
     } catch (probeError) {
       console.error("[login] GoTrue password verification unavailable:", probeError);
       return NextResponse.json(
@@ -207,6 +214,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         email: user.email,
         roles: userRoles,
         accountType: user.account_type,
+        goTrueSession: verifiedGoTrueSession!,
       });
 
       return NextResponse.json({
