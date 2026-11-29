@@ -213,6 +213,74 @@ async function pgDumpBackup(
 }
 
 /**
+ * Snapshot both mounted object stores alongside the database dump.
+ * A production backup is incomplete if either configured storage mount is absent.
+ */
+async function sha256File(filepath: string): Promise<string> {
+  const hash = createHash("sha256");
+  await new Promise<void>((resolve, reject) => {
+    const input = createReadStream(filepath);
+    input.on("data", (chunk) => hash.update(chunk));
+    input.once("error", reject);
+    input.once("end", resolve);
+  });
+  return hash.digest("hex");
+}
+
+async function createTarArchive(root: string, destination: string): Promise<void> {
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    throw new Error("Required backup storage directory is unavailable: " + root);
+  }
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn("tar", ["-czf", destination, "-C", root, "."], { stdio: ["ignore", "ignore", "pipe"] });
+    const stderr: Buffer[] = [];
+    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => code === 0
+      ? resolve()
+      : reject(new Error("tar archive failed for " + root + ": " + Buffer.concat(stderr).toString("utf8").slice(0, 1000))));
+  });
+  chmodSync(destination, 0o600);
+}
+
+async function createMediaBackups(timestamp: string): Promise<string[]> {
+  const roots = [
+    { key: "productMedia", env: "PRODUCT_MEDIA_ROOT", fallback: "/app/storage" },
+    { key: "supabaseStorage", env: "SUPABASE_STORAGE_BACKUP_ROOT", fallback: "/app/supabase-storage" },
+  ];
+  const manifest: Record<string, unknown> = {
+    format: "conditera-media-backup-v1",
+    createdAt: new Date().toISOString(),
+    databaseEngine: "PostgreSQL 17",
+    artifacts: {},
+  };
+  const paths: string[] = [];
+  for (const item of roots) {
+    const root = process.env[item.env] || (process.env.NODE_ENV === "production" ? item.fallback : "");
+    if (!root) continue;
+    const filename = "backup-" + timestamp + "-" + item.key + ".tar.gz";
+    const filepath = join(BACKUP_DIR, filename);
+    await createTarArchive(root, filepath);
+    const stats = statSync(filepath);
+    (manifest.artifacts as Record<string, unknown>)[item.key] = {
+      filename,
+      sizeBytes: stats.size,
+      sha256: await sha256File(filepath),
+    };
+    paths.push(filepath);
+  }
+  if (process.env.NODE_ENV === "production" && paths.length !== roots.length) {
+    throw new Error("Production backup requires both product media and Supabase Storage snapshots");
+  }
+  if (paths.length > 0) {
+    const manifestPath = join(BACKUP_DIR, "backup-" + timestamp + "-manifest.json");
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { mode: 0o600 });
+    paths.push(manifestPath);
+  }
+  return paths;
+}
+
+/**
  * JSON export backup — real rows from the explicit critical-table allowlist.
  * This is a development fallback, not a full production database backup.
  */
