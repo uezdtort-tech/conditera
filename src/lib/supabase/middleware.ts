@@ -59,7 +59,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       if (session?.access_token) {
         try {
           const claimsPart = session.access_token.split(".")[1];
-          const encoded = claimsPart.replace(/-/g, "+").replace(/_/g, "/");
+          let encoded = claimsPart.replace(/-/g, "+").replace(/_/g, "/");
+          encoded += "=".repeat((4 - encoded.length % 4) % 4);
           const claims = JSON.parse(atob(encoded)) as { sub?: string; session_id?: string };
           const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
           if (claims.sub === user.id && claims.session_id && serviceKey) {
