@@ -190,24 +190,53 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // 5. GoTrue — источник истины для новых учётных записей.
-    // password_hash читается только для постепенного перевода старых аккаунтов.
-    // Проверка через stateless-клиент принципиальна: до прохождения 2FA
-    // нельзя записывать sb-* cookies и выдавать полноценную Supabase-сессию.
+    // 5. GoTrue — единственный источник истины для проверки пароля.
+    // Для legacy-аккаунтов старый bcrypt-хеш используется однократно как
+    // proof-of-knowledge, после чего пароль синхронизируется в GoTrue.
+    // Ни при каких условиях app-JWT не выдаётся только по локальному хешу.
     let isValid = false;
     if (user.password_hash) {
-      isValid = await verifyPassword(password, user.password_hash);
-    } else {
-      try {
-        const probe = createSupabaseAuthProbeClient();
-        const { error: gtPreErr } = await probe.auth.signInWithPassword({
-          email: emailLower,
-          password,
-        });
-        isValid = !gtPreErr;
-      } catch {
-        // GoTrue недоступен — вход запрещён; локальной проверки пароля нет.
+      const legacyPasswordValid = await verifyPassword(password, user.password_hash);
+      if (!legacyPasswordValid) {
+        return NextResponse.json(
+          { error: "Неверный email или пароль" },
+          { status: 401 }
+        );
       }
+      try {
+        const { error: syncError } = await supabaseAdmin.auth.admin.updateUserById(
+          user.id,
+          { password }
+        );
+        if (syncError) {
+          console.error("[login] legacy password migration to GoTrue failed:", syncError.message);
+          return NextResponse.json(
+            { error: "Сервис авторизации временно недоступен. Повторите попытку позже." },
+            { status: 503, headers: { "Retry-After": "30" } }
+          );
+        }
+      } catch (syncError) {
+        console.error("[login] legacy password migration threw:", syncError);
+        return NextResponse.json(
+          { error: "Сервис авторизации временно недоступен. Повторите попытку позже." },
+          { status: 503, headers: { "Retry-After": "30" } }
+        );
+      }
+    }
+
+    try {
+      const probe = createSupabaseAuthProbeClient();
+      const { data: probeData, error: probeError } = await probe.auth.signInWithPassword({
+        email: emailLower,
+        password,
+      });
+      isValid = !probeError && Boolean(probeData.session && probeData.user?.id === user.id);
+    } catch (probeError) {
+      console.error("[login] GoTrue password verification unavailable:", probeError);
+      return NextResponse.json(
+        { error: "Сервис авторизации временно недоступен. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
     }
     if (!isValid) {
       return NextResponse.json(
@@ -237,58 +266,28 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // 7. Без 2FA — выдать токены
 
-    // 7.a Создаём браузерную GoTrue-сессию только ПОСЛЕ успешной 2FA.
-    // Пароль для новых аккаунтов проверен stateless-клиентом на шаге 5.
-    {
-      try {
-        const ssr = await getSupabaseServer();
-        const { error: gtErr } = await ssr.auth.signInWithPassword({
-          email: emailLower,
-          password,
-        });
-        if (gtErr) {
-          // Email не подтверждён в GoTrue (register делает email_confirm: false для prod-флоу
-          // письма-подтверждения). Пароль уже проверен bcrypt по profiles выше — владелец
-          // учётных данных подтверждён, поэтому подтверждаем email через admin API и повторяем.
-          if (gtErr.message === "Email not confirmed") {
-            const { error: upErr } = await supabaseAdmin.auth.admin
-              .updateUserById(user.id, { email_confirm: true });
-            if (!upErr) {
-              await ssr.auth.signInWithPassword({ email: emailLower, password });
-            } else {
-              console.warn("[login] GoTrue email confirm update failed:", upErr.message);
-            }
-          } else if (
-            /invalid login credentials/i.test(gtErr.message) ||
-            /invalid credentials/i.test(gtErr.message)
-          ) {
-            // Legacy-аккаунт: пароль был проверен по старому profiles.password_hash.
-            // Синхронизируем его в GoTrue, чтобы перевести пользователя на единый
-            // источник аутентификации. При ошибке синхронизации вход остаётся
-            // ограниченным legacy-проверкой до завершения миграции аккаунта.
-            const { error: healErr } = await supabaseAdmin.auth.admin
-              .updateUserById(user.id, { password });
-            if (healErr) {
-              console.warn(
-                "[login] GoTrue password sync failed (stub user):",
-                healErr.message,
-              );
-            } else {
-              await ssr.auth.signInWithPassword({ email: emailLower, password });
-            }
-          } else {
-            console.warn(
-              "[login] GoTrue signInWithPassword failed (legacy-only user?):",
-              gtErr.message,
-            );
-          }
-        }
-      } catch (gtEx) {
-        console.warn(
-          "[login] GoTrue session skipped:",
-          gtEx instanceof Error ? gtEx.message : gtEx,
+    // 7.a Создаём браузерную GoTrue-сессию после проверки пароля.
+    // Для аккаунтов с 2FA маршрут выше вернул challenge и не дошёл сюда.
+    // Email confirmation не обходится автоматическим admin-confirm.
+    try {
+      const ssr = await getSupabaseServer();
+      const { data: signedIn, error: signInError } = await ssr.auth.signInWithPassword({
+        email: emailLower,
+        password,
+      });
+      if (signInError || !signedIn.session || signedIn.user?.id !== user.id) {
+        console.error("[login] GoTrue session creation failed:", signInError?.message || "session missing");
+        return NextResponse.json(
+          { error: "Не удалось создать защищённую сессию. Проверьте подтверждение email и повторите вход." },
+          { status: 401 }
         );
       }
+    } catch (sessionError) {
+      console.error("[login] GoTrue session creation unavailable:", sessionError);
+      return NextResponse.json(
+        { error: "Сервис авторизации временно недоступен. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
     }
 
     const tokenPayload = {
