@@ -9,11 +9,8 @@ import { isUserSessionActive } from "@/lib/session-registry";
 /**
  * GET /api/auth/session — проверка текущей сессии (единый контракт).
  *
- * Источники (по порядку):
- *   1. App-сессия: cookie cd_session (выпускают /api/auth/login и
- *      /api/auth/2fa/login-verify). Возвращаем user + accessToken —
- *      accessToken нужен клиенту для socket.io handshake чата.
- *   2. Supabase GoTrue-сессия (sb-* cookies) — как раньше.
+ * Единственный источник — нативная Supabase GoTrue-сессия в стандартной SSR-cookie.
+ * Возвращаем accessToken для socket.io handshake чата; refresh token остаётся HttpOnly.
  *
  * ZV33-8d FIX A (D1): заблокированный пользователь (profiles.is_blocked)
  * больше НЕ получает 200 + свежий accessToken — 403 {"error":"ACCOUNT_BLOCKED"}
