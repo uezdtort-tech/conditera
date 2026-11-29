@@ -241,6 +241,13 @@ async function createTarArchive(root: string, destination: string): Promise<void
       : reject(new Error("tar archive failed for " + root + ": " + Buffer.concat(stderr).toString("utf8").slice(0, 1000))));
   });
   chmodSync(destination, 0o600);
+  await new Promise<void>((resolve, reject) => {
+    const verify = spawn("tar", ["-tzf", destination], { stdio: "ignore" });
+    verify.once("error", reject);
+    verify.once("close", (code) => code === 0
+      ? resolve()
+      : reject(new Error("tar archive integrity check failed: " + destination)));
+  });
 }
 
 async function createMediaBackups(timestamp: string): Promise<string[]> {
