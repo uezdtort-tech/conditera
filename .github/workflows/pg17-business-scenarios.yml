@@ -137,7 +137,7 @@ jobs:
       - name: Проверить синхронизацию email профиля из GoTrue
         run: |
           psql "$PGURL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $email_sync$
           DECLARE
             v_id uuid := gen_random_uuid();
             v_old_email text := 'email-sync-' || gen_random_uuid()::text || '@conditera.test';
@@ -156,7 +156,7 @@ jobs:
               RAISE EXCEPTION 'GoTrue email change did not sync to profiles: expected %, got %', v_new_email, v_profile_email;
             END IF;
             DELETE FROM auth.users WHERE id = v_id;
-          END $;
+          END $email_sync$;
           SQL
 
       - name: Изолированная регрессия cart schema на отдельной БД PostgreSQL 17
