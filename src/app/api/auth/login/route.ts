@@ -233,9 +233,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const sessionClaims = JSON.parse(Buffer.from(sessionClaimsPart, "base64url").toString("utf8")) as { session_id?: string };
     if (!sessionClaims.session_id) throw new Error("GoTrue access token has no session_id claim");
 
-    // Register the actual GoTrue session, not a parallel app-JWT session.
-    await createUserSession(user.id, request, "password", sessionClaims.session_id);
-
     // Обновить last_login_at (non-blocking)
     supabaseAdmin
       .from("profiles")
@@ -263,7 +260,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     // Cookie-сессия — каноничный канал для браузера: после этого все API,
     // читающие getUserFromRequest(), работают без ручного Bearer-заголовка.
-    return await setSessionCookies(response, request, { access_token: nativeSession.access_token, refresh_token: nativeSession.refresh_token });
+    const finalResponse = await setSessionCookies(response, request, { access_token: nativeSession.access_token, refresh_token: nativeSession.refresh_token });
+    await createUserSession(user.id, request, "password", sessionClaims.session_id);
+    return finalResponse;
   } catch (error: any) {
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
