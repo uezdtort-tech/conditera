@@ -296,7 +296,7 @@ export function Header() {
             {/* Logo */}
             <button onClick={() => navigateToView("home")} className="flex items-center gap-2 shrink-0 group" aria-label="Уездный кондитер — на главную">
               <img src="/logo.png" alt="Уездный кондитер" className="h-12 w-12 rounded-full object-cover shadow-md group-hover:scale-105 transition-transform" />
-              <div className="hidden sm:block text-left leading-tight">
+              <div className="hidden lg:block text-left leading-tight">
                 <div className="logo-text text-lg text-foreground">Уездный кондитер</div>
               </div>
             </button>
