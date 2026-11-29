@@ -80,7 +80,6 @@ export interface JwtPayload extends JWTPayload {
   name?: string;
   roles?: string[];
   accountType?: string;
-  sid?: string;
   session_id?: string;
   jti?: string;
 }
@@ -260,34 +259,17 @@ export async function getUserFromRequest(request: Request): Promise<Authenticate
   const token = extractTokenFromRequest(request);
   if (!token) return null;
   const payload = await verifyAccessToken(token);
-  // Поддержка двух форматов токена:
-  //   • app-JWT (создан /api/auth/login): payload.userId
-  //   • GoTrue-JWT (signInWithPassword в браузере, секрет общий с Supabase-стеком):
-  //     payload.sub, JWT-claims как у Supabase (role/email в top-level)
-  const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
-  if (!payload || !userId) return null;
+  // Принимаем только нативный GoTrue JWT: sub + session_id.
+  // Legacy app-JWT (userId/sid) намеренно отклоняется — второго издателя токенов больше нет.
+  const userId = (payload as { sub?: string } | null)?.sub;
+  const sessionId = payload?.session_id;
+  if (!payload || !userId || !sessionId) return null;
 
-  // App-JWTs are accepted only when bound to the server-side device/session
-  // registry. Native Supabase GoTrue access tokens have no application sid:
-  // validate those against GoTrue itself instead of treating a valid GoTrue
-  // session as an untrusted legacy token. This keeps GoTrue the authority for
-  // native sessions while preserving revocation for the transitional app-JWT.
-  const registeredSessionId = payload.sid || payload.session_id;
-  if (registeredSessionId) {
-    try {
-      if (!(await isUserSessionActive(registeredSessionId, userId))) return null;
-    } catch (sessionError) {
-      console.error("[auth] session validation threw; rejecting request:", sessionError);
-      return null;
-    }
-  } else {
-    try {
-      const { data, error } = await supabaseAdmin.auth.getUser(token);
-      if (error || data.user?.id !== userId) return null;
-    } catch (sessionError) {
-      console.error("[auth] GoTrue token validation threw; rejecting request:", sessionError);
-      return null;
-    }
+  try {
+    if (!(await isUserSessionActive(sessionId, userId))) return null;
+  } catch (sessionError) {
+    console.error("[auth] GoTrue session registry validation threw; rejecting request:", sessionError);
+    return null;
   }
 
   try {
