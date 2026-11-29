@@ -260,7 +260,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const response = NextResponse.json({
       user: safeUser,
       accessToken: nativeSession.access_token,
-      refreshToken: nativeSession.refresh_token,
     });
     // Cookie-сессия — каноничный канал для браузера: после этого все API,
     // читающие getUserFromRequest(), работают без ручного Bearer-заголовка.
