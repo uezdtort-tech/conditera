@@ -39,8 +39,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const client = createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
-    const { data, error } = await client.auth.setSession({
-      access_token: accessToken,
+    const { data, error } = await client.auth.refreshSession({
       refresh_token: refreshToken,
     });
     if (error || !data.session || !data.user) {
