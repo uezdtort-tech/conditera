@@ -40,7 +40,7 @@ async function handle(request: NextRequest, context: Ctx): Promise<NextResponse>
   try {
     const { path } = await context.params;
     const suffix = (path ?? []).map((part) => encodeURIComponent(part)).join("/");
-    const upstreamUrl = new URL(`/auth/v1/${suffix}`, authUrl);
+    const upstreamUrl = new URL(`/${suffix}`, authUrl);
     upstreamUrl.search = request.nextUrl.search;
 
     const headers = new Headers(request.headers);
