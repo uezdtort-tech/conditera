@@ -134,6 +134,31 @@ jobs:
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NODE_ENV: test
 
+      - name: Проверить синхронизацию email профиля из GoTrue
+        run: |
+          psql "$PGURL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          DECLARE
+            v_id uuid := gen_random_uuid();
+            v_old_email text := 'email-sync-' || gen_random_uuid()::text || '@conditera.test';
+            v_new_email text := 'email-confirmed-' || gen_random_uuid()::text || '@conditera.test';
+            v_profile_email text;
+          BEGIN
+            INSERT INTO auth.users (
+              id, email, encrypted_password, email_confirmed_at,
+              raw_user_meta_data, created_at, updated_at
+            ) VALUES (
+              v_id, v_old_email, '', now(), '{"name":"Email Sync Test"}'::jsonb, now(), now()
+            );
+            UPDATE auth.users SET email = v_new_email, updated_at = now() WHERE id = v_id;
+            SELECT email INTO v_profile_email FROM public.profiles WHERE id = v_id;
+            IF v_profile_email IS DISTINCT FROM v_new_email THEN
+              RAISE EXCEPTION 'GoTrue email change did not sync to profiles: expected %, got %', v_new_email, v_profile_email;
+            END IF;
+            DELETE FROM auth.users WHERE id = v_id;
+          END $;
+          SQL
+
       - name: Изолированная регрессия cart schema на отдельной БД PostgreSQL 17
         run: bun scripts/verify/cart-schema-verify.mjs
       - name: Проверить версию PG17, журнал миграций, расширения, роли и RLS
