@@ -194,7 +194,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // password_hash читается только для постепенного перевода старых аккаунтов.
     // Проверка через stateless-клиент принципиальна: до прохождения 2FA
     // нельзя записывать sb-* cookies и выдавать полноценную Supabase-сессию.
-    let goTrueAuthed = false;
     let isValid = false;
     if (user.password_hash) {
       isValid = await verifyPassword(password, user.password_hash);
@@ -240,7 +239,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // 7.a Создаём браузерную GoTrue-сессию только ПОСЛЕ успешной 2FA.
     // Пароль для новых аккаунтов проверен stateless-клиентом на шаге 5.
-    if (!goTrueAuthed) {
+    {
       try {
         const ssr = await getSupabaseServer();
         const { error: gtErr } = await ssr.auth.signInWithPassword({
