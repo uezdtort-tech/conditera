@@ -331,20 +331,20 @@ async function uploadS3Object(filepath: string, objectKey: string): Promise<stri
   // A successful PUT response alone is not proof that the remote object is readable
   // or byte-identical. Read it back and compare the streamed SHA-256 and byte count.
   const emptyHash = createHash("sha256").digest("hex");
-  const verifyDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+  const verifyDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
   const verifyStamp = verifyDate.slice(0, 8);
-  const verifyHeaders = "host:" + host + "\\n" +
-    "x-amz-content-sha256:" + emptyHash + "\\n" +
-    "x-amz-date:" + verifyDate + "\\n";
+  const verifyHeaders = "host:" + host + "\n" +
+    "x-amz-content-sha256:" + emptyHash + "\n" +
+    "x-amz-date:" + verifyDate + "\n";
   const verifySignedHeaders = "host;x-amz-content-sha256;x-amz-date";
-  const verifyCanonicalRequest = ["GET", url.pathname, "", verifyHeaders, verifySignedHeaders, emptyHash].join("\\n");
+  const verifyCanonicalRequest = ["GET", url.pathname, "", verifyHeaders, verifySignedHeaders, emptyHash].join("\n");
   const verifyScope = verifyStamp + "/" + region + "/s3/aws4_request";
   const verifyStringToSign = [
     "AWS4-HMAC-SHA256",
     verifyDate,
     verifyScope,
     createHash("sha256").update(verifyCanonicalRequest).digest("hex"),
-  ].join("\\n");
+  ].join("\n");
   const verifyDateKey = hmac("AWS4" + secretKey, verifyStamp);
   const verifyRegionKey = hmac(verifyDateKey, region);
   const verifyServiceKey = hmac(verifyRegionKey, "s3");
