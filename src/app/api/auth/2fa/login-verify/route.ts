@@ -23,8 +23,6 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   verifyTfaLoginToken,
   decryptTfaGoTrueSession,
-  createAccessToken,
-  createRefreshToken,
 } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
@@ -286,21 +284,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Сервис авторизации временно недоступен. Повторите вход." }, { status: 503, headers: { "Retry-After": "30" } });
     }
 
-    // 6. Выдать переходные app access/refresh токены для существующих API.
-    const roles = await getUserRoles(user.id);
-
-    const tokenPayload = {
-      userId: user.id,
-      email: user.email,
-      roles,
-      accountType: user.account_type,
-    };
-
-    const sessionId = await createUserSession(user.id, request, "two_factor");
-    const refreshJti = crypto.randomUUID();
-    await setSessionRefreshJti(sessionId, user.id, refreshJti);
-    const accessToken = await createAccessToken({ ...tokenPayload, sid: sessionId });
-    const refreshToken = await createRefreshToken({ userId: user.id, sid: sessionId, jti: refreshJti });
+    // 6. Register the native GoTrue session after the second factor.
+    const nativeAccessToken = restoredSession.session.access_token;
+    const nativeRefreshToken = restoredSession.session.refresh_token;
+    const claimsPart = nativeAccessToken.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string };
+    if (!claims.session_id) {
+      return NextResponse.json({ error: "GoTrue access token has no session_id claim" }, { status: 503 });
+    }
+    await createUserSession(user.id, request, "two_factor", claims.session_id);
 
     // Sanitize response
     const safeUser: SanitizedUser = {
@@ -317,14 +309,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const verifyResponse = NextResponse.json({
       user: safeUser,
-      accessToken,
-      refreshToken,
+      accessToken: nativeAccessToken,
+      refreshToken: nativeRefreshToken,
       ...(usedBackupCode && {
         warning: `Backup-код ${usedBackupCode} использован и удалён. Осталось backup-кодов: ${remainingBackupCodes.length}`,
       }),
     });
     // Cookie-сессия — единый контракт с /api/auth/login
-    return setSessionCookies(verifyResponse, { accessToken, refreshToken });
+    return setSessionCookies(verifyResponse, { accessToken: nativeAccessToken, refreshToken: nativeRefreshToken });
   } catch (error: any) {
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
