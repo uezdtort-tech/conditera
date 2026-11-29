@@ -292,7 +292,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!claims.session_id) {
       return NextResponse.json({ error: "GoTrue access token has no session_id claim" }, { status: 503 });
     }
-    await createUserSession(user.id, request, "two_factor", claims.session_id);
 
     // Sanitize response
     const safeUser: SanitizedUser = {
@@ -315,7 +314,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }),
     });
     // Cookie-сессия — единый контракт с /api/auth/login
-    return await setSessionCookies(verifyResponse, request, { access_token: nativeAccessToken, refresh_token: nativeRefreshToken });
+    const finalResponse = await setSessionCookies(verifyResponse, request, { access_token: nativeAccessToken, refresh_token: nativeRefreshToken });
+    await createUserSession(user.id, request, "two_factor", claims.session_id);
+    return finalResponse;
   } catch (error: any) {
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
