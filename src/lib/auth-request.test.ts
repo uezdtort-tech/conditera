@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SignJWT } from "jose";
 
 type QueryResult = {
   data: unknown;
@@ -49,25 +50,38 @@ describe("getUserFromRequest — серверная проверка актуа�
   const userId = "11111111-1111-4111-8111-111111111111";
 
   async function requestWithToken() {
-    const token = await auth.createAccessToken({
-      userId,
+    const token = await new SignJWT({
+      sub: userId,
+      session_id: "22222222-2222-4222-8222-222222222222",
+      role: "authenticated",
       email: "stale-token@example.test",
       name: "Устаревшее имя",
       roles: ["SUPER_ADMIN"],
       accountType: "legal",
-      session_id: "22222222-2222-4222-8222-222222222222",
-    });
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
     return new Request("https://conditera.test/api/private", {
       headers: { Authorization: `Bearer ${token}` },
     });
   }
 
   it("отклоняет legacy app-JWT без GoTrue session_id до обращения к БД", async () => {
-    const legacyToken = await auth.createAccessToken({
+    const legacyToken = await new SignJWT({
       userId,
-      email: "legacy-token@example.test",
-      roles: ["CUSTOMER"],
-    });
+      sid: "legacy-session",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
     const request = new Request("https://conditera.test/api/private", {
       headers: { Authorization: `Bearer ${legacyToken}` },
     });
