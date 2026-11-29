@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUserSessionActive } from "@/lib/session-registry";
-import { setSessionCookies, clearSessionCookies, REFRESH_COOKIE } from "@/lib/session-cookies";
+import { setSessionCookies, clearSessionCookies, getSessionTokensFromRequest } from "@/lib/session-cookies";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { enforceRateLimit, getClientIP } from "@/lib/rate-limit";
 
@@ -21,8 +21,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (blocked) return blocked;
 
     const { data: body } = await safeJsonBody<RefreshRequestBody>(request);
+    const storedTokens = getSessionTokensFromRequest(request);
     const refreshToken = (typeof body?.refreshToken === "string" ? body.refreshToken.trim() : "")
-      || request.cookies.get(REFRESH_COOKIE)?.value?.trim() || "";
+      || storedTokens?.refresh_token || "";
     if (!refreshToken) {
       return NextResponse.json({ error: "GoTrue refresh token обязателен" }, { status: 400 });
     }
