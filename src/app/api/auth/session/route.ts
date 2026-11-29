@@ -36,9 +36,9 @@ function clearAllAuthCookies(response: NextResponse, request: NextRequest): Next
 export async function GET(request: NextRequest): Promise<NextResponse> {
   // Единственный поддерживаемый источник сессии — стандартная Supabase SSR-cookie.
   // Legacy cd_session/cd_refresh удаляются и не принимаются как самостоятельная авторизация.
-  if (request.cookies.has("cd_session") || request.cookies.has("cd_refresh")) {
-    const cleanup = clearSessionCookies(NextResponse.json({ user: null }, { status: 200 }));
-    return cleanup;
+  const hasGoTrueCookie = request.cookies.getAll().some(({ name }) => name.startsWith("sb-"));
+  if ((request.cookies.has("cd_session") || request.cookies.has("cd_refresh")) && !hasGoTrueCookie) {
+    return clearSessionCookies(NextResponse.json({ user: null }, { status: 200 }));
   }
 
   // === 2. Supabase GoTrue-сессия ===
