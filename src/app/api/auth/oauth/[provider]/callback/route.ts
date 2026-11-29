@@ -19,7 +19,7 @@ import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createTfaLoginToken } from "@/lib/auth";
 
-import { setSessionCookies } from "@/lib/session-cookies";
+import { clearSessionCookies, setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import { isPlaceholderValue } from "@/lib/placeholder-value";
 
@@ -554,7 +554,9 @@ async function handleOAuthCallback(
         },
       });
       const challengeReturnTo = `/login?twoFactor=1&returnTo=${encodeURIComponent(returnTo)}`;
-      const challengeResponse = finishRedirect(undefined, provider, challengeReturnTo, secureCookies);
+      const challengeResponse = clearSessionCookies(
+        finishRedirect(undefined, provider, challengeReturnTo, secureCookies)
+      );
       challengeResponse.cookies.set("conditera_tfa_challenge", tfaTempToken, {
         httpOnly: true,
         sameSite: "lax",
