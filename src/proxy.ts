@@ -69,12 +69,13 @@ async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
   if (!token) {
     const cookieValues = new Map(request.cookies.getAll().map(({ name, value }) => [name, value]));
     const base = cookieValues.get(SUPABASE_COOKIE_NAME);
-    if (!base) return null;
+    const hasChunks = cookieValues.has(`${SUPABASE_COOKIE_NAME}.0`);
+    if (base === undefined && !hasChunks) return null;
     const chunks: string[] = [];
     for (let index = 0; cookieValues.has(`${SUPABASE_COOKIE_NAME}.${index}`); index += 1) {
       chunks.push(cookieValues.get(`${SUPABASE_COOKIE_NAME}.${index}`) || "");
     }
-    let raw = chunks.length ? chunks.join("") : base;
+    let raw = chunks.length ? chunks.join("") : (base || "");
     try {
       raw = decodeURIComponent(raw);
       if (raw.startsWith("base64-")) {
