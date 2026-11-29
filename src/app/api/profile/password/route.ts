@@ -51,6 +51,15 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Новый пароль должен отличаться от старого" }, { status: 400 });
     }
 
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+    const storedTokens = getSessionTokensFromRequest(request);
+    const accessToken = bearer || storedTokens?.access_token || "";
+    const currentPayload = accessToken ? await verifyAccessToken(accessToken) : null;
+    const currentSessionId = currentPayload?.session_id;
+    if (!currentSessionId) {
+      return NextResponse.json({ error: "Не удалось определить текущую GoTrue-сессию" }, { status: 503 });
+    }
+
     // Подтверждаем старый пароль именно в GoTrue; profiles.password_hash не является
     // источником аутентификации и не используется для проверки смены пароля.
     const probe = createSupabaseAuthProbeClient();
@@ -85,15 +94,6 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
         { error: "Пароль изменён, но очистка устаревших данных не завершена. Повторите операцию позже." },
         { status: 503 },
       );
-    }
-
-    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-    const storedTokens = getSessionTokensFromRequest(request);
-    const accessToken = bearer || storedTokens?.access_token || "";
-    const currentPayload = accessToken ? await verifyAccessToken(accessToken) : null;
-    const currentSessionId = currentPayload?.session_id;
-    if (!currentSessionId) {
-      return NextResponse.json({ error: "Не удалось определить текущую GoTrue-сессию" }, { status: 503 });
     }
 
     // Отзываем все прочие сессии после смены пароля, сохраняя текущую.
