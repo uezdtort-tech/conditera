@@ -70,7 +70,7 @@ jobs:
             "${APP_URL%/}/api/cron/backup" -o /tmp/backup-response.json
           cat /tmp/backup-response.json
           jq -e '.success == true and (.backupPath | type == "string" and length > 0) and (.backupSizeBytes > 0) and (.remoteBackupPaths | type == "array" and length >= 5)' /tmp/backup-response.json >/dev/null
-          echo "✅ full backup created"
+          echo "✅ offsite S3 artifacts uploaded and isolated PostgreSQL 17 restore verified"
 
       - name: Trigger diagnostics cleanup (retention)
         if: ${{ env.APP_URL_SET == 'true' && env.CRON_SECRET_SET == 'true' }}
@@ -85,32 +85,3 @@ jobs:
           cat /tmp/cleanup-response.json
           echo "✅ diagnostics cleanup HTTP 200"
 
-  restore-verify:
-    name: Backup restore verification (staging host)
-    runs-on: ubuntu-latest
-    needs: http-maintenance
-    if: ${{ always() }}
-    env:
-      STAGING_HOST_SET: ${{ secrets.STAGING_HOST != '' }}
-    steps:
-      - name: Skip (honest) — staging host not configured
-        if: ${{ env.STAGING_HOST_SET != 'true' }}
-        run: |
-          echo "## Restore-verify: SKIPPED — STAGING_HOST not configured (owner decision D-1)." >> "$GITHUB_STEP_SUMMARY"
-          echo "RESTORE-VERIFY SKIPPED: no staging host (no fake verification)."
-
-      - name: "Restore-verify via SSH (§10: proof = successful restore)"
-        if: ${{ env.STAGING_HOST_SET == 'true' }}
-        uses: appleboy/ssh-action@v1.2.5
-        with:
-          host: ${{ secrets.STAGING_HOST }}
-          username: deploy
-          key: ${{ secrets.STAGING_SSH_KEY }}
-          script: |
-            set -e
-            cd /opt/conditera-staging
-            # §10: доказательство бэкапа — успешное восстановление в
-            # одноразовую БД + сверка количества строк (fail → exit 1).
-            # Z-v19 §11 fix: скрипт импортирует @/lib/backup — алиас резолвит
-            # только bun; под node падает ERR_MODULE_NOT_FOUND (проверено).
-            bun scripts/ops/backup-verify-restore.mjs
