@@ -1,12 +1,11 @@
 // JWT + bcrypt утилиты для авторизации.
 //
 // Безопасность:
-//   • Секреты JWT_SECRET / JWT_REFRESH_SECRET берутся из env (fail-closed):
+//   • JWT_SECRET берётся из env и обязателен для проверки GoTrue JWT;
 //     в production отсутствие/заглушка → процесс не стартует; в dev — dev-fallback
 //     с предупреждением.
 //   • Все токены подписаны HS256.
-//   • Access token: 7d по умолчанию.
-//   • Refresh token: 30d, отдельный секрет.
+//   • Собственные access/refresh JWT отключены в production; GoTrue управляет сроками и ротацией.
 //   • 2FA temp token: 5m, отдельный секрет.
 //
 // Type safety:
@@ -59,16 +58,18 @@ function getRequiredEnv(name: string): string {
   return value;
 }
 
-// JWT и refresh используют два обязательных независимых секрета.
-// Альтернативные имена намеренно не принимаются: одна переменная не может
-// незаметно стать ключом и access-, и refresh-токенов.
+// JWT_SECRET нужен только для проверки GoTrue JWT в self-hosted Supabase.
+// JWT_REFRESH_SECRET оставлен необязательным для изолированных legacy-тестов;
+// production refresh выполняется исключительно GoTrue.
 const jwtSecretValue = getRequiredEnv("JWT_SECRET");
-const jwtRefreshSecretValue = getRequiredEnv("JWT_REFRESH_SECRET");
-if (jwtSecretValue === jwtRefreshSecretValue) {
-  throw new Error("[auth] JWT_SECRET и JWT_REFRESH_SECRET должны быть разными значениями.");
-}
 const JWT_SECRET = new TextEncoder().encode(jwtSecretValue);
-const JWT_REFRESH_SECRET = new TextEncoder().encode(jwtRefreshSecretValue);
+const jwtRefreshSecretValue = process.env.JWT_REFRESH_SECRET?.trim() || "";
+if (jwtRefreshSecretValue && jwtRefreshSecretValue === jwtSecretValue) {
+  throw new Error("[auth] Legacy JWT_REFRESH_SECRET must not equal JWT_SECRET.");
+}
+const JWT_REFRESH_SECRET = jwtRefreshSecretValue
+  ? new TextEncoder().encode(jwtRefreshSecretValue)
+  : null;
 
 export interface JwtPayload extends JWTPayload {
   userId: string;
