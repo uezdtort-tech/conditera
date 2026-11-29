@@ -73,8 +73,11 @@ export function getSessionTokensFromRequest(request: NextRequest): GoTrueSession
     if (raw.startsWith("base64-")) {
       raw = Buffer.from(raw.slice(7), "base64").toString("utf8");
     }
-    const parsed = JSON.parse(raw) as Partial<GoTrueSessionTokens> | { currentSession?: Partial<GoTrueSessionTokens> };
-    const session = "currentSession" in parsed && parsed.currentSession ? parsed.currentSession : parsed;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const nested = parsed.currentSession;
+    const session = nested && typeof nested === "object"
+      ? nested as Record<string, unknown>
+      : parsed;
     if (typeof session.access_token !== "string" || typeof session.refresh_token !== "string") return null;
     return { access_token: session.access_token, refresh_token: session.refresh_token };
   } catch {
