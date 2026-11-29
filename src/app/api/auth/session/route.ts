@@ -42,34 +42,46 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         payload.email?.split("@")[0] ||
         "Пользователь";
       try {
-        const { data: profile } = await supabaseAdmin
+        const { data: profile, error: profileError } = await supabaseAdmin
           .from("profiles")
-          .select("name, is_blocked")
+          .select("name, is_blocked, deleted_at")
           .eq("id", userId)
           .maybeSingle() as {
-            data: { name: string | null; is_blocked: boolean | null } | null;
-            error: unknown;
+            data: { name: string | null; is_blocked: boolean | null; deleted_at?: string | null } | null;
+            error: { message?: string } | null;
           };
-        if (profile?.name) displayName = profile.name;
-        if (profile?.is_blocked) {
-          // D1: отказ + очистка сессионных cookie (cd_session/cd_refresh) —
-          // без выпуска/продления токенов.
-          const blockedResponse = NextResponse.json(
+
+        // This is an authentication boundary. A session must not survive
+        // when profile, block, or deletion state cannot be established.
+        if (profileError || !profile) {
+          console.error("[auth/session] profile validation failed; clearing session:", profileError?.message || "profile missing");
+          return clearSessionCookies(NextResponse.json(
+            { error: "SESSION_VALIDATION_UNAVAILABLE" },
+            { status: 503 }
+          ));
+        }
+        if (profile.deleted_at) {
+          return clearSessionCookies(NextResponse.json(
+            { error: "ACCOUNT_DELETED" },
+            { status: 403 }
+          ));
+        }
+        if (profile.name) displayName = profile.name;
+        if (profile.is_blocked) {
+          return clearSessionCookies(NextResponse.json(
             { error: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" },
             { status: 403 }
-          );
-          return clearSessionCookies(blockedResponse);
+          ));
         }
       } catch (dbErr) {
-        // профиль недоступен — используем claim/префикс (fail-open на имя;
-        // блокировку при ошибке БД не проверяем — тот же fail-open, что в
-        // getUserFromRequest blocked-check для GET: маршрут — чтение (GET),
-        // R3 разрешает fail-open только для чтения; мутирующие запросы этого
-        // пользователя будут отклонены fail-closed проверкой в auth.ts).
-        console.warn(
-          "[auth/session] profile lookup failed (GET fail-open):",
+        console.error(
+          "[auth/session] profile validation threw; clearing session:",
           dbErr instanceof Error ? dbErr.message : String(dbErr)
         );
+        return clearSessionCookies(NextResponse.json(
+          { error: "SESSION_VALIDATION_UNAVAILABLE" },
+          { status: 503 }
+        ));
       }
       return NextResponse.json({
         user: {
