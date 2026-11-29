@@ -71,7 +71,7 @@ jobs:
           GOTRUE_JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
           GOTRUE_JWT_EXP: 3600
           GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-          GOTRUE_JWT_ADMIN_GROUPS: admin
+          GOTRUE_JWT_ADMIN_GROUPS: "service_role,admin"
           GOTRUE_SMTP_ADMIN_EMAIL: noreply@conditera.test
         ports:
           - 9999:9999
