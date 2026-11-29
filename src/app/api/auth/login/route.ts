@@ -18,7 +18,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseServer, createSupabaseAuthProbeClient } from "@/lib/supabase/server";
 import {
   verifyPassword,
   createAccessToken,
@@ -190,27 +190,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // 5. verifyPassword (bcryptjs cost 10 — src/lib/auth.ts, см. R4).
-    // Переходный период (двойная auth-система): у пользователей, зарегистрированных
-    // через SupabaseAuthModal (GoTrue signInWithSignUp), password_hash в profiles нет —
-    // для них доверяем GoTrue signInWithPassword как источнику истины по паролю.
+    // 5. GoTrue — источник истины для новых учётных записей.
+    // password_hash читается только для постепенного перевода старых аккаунтов.
+    // Проверка через stateless-клиент принципиальна: до прохождения 2FA
+    // нельзя записывать sb-* cookies и выдавать полноценную Supabase-сессию.
     let goTrueAuthed = false;
     let isValid = false;
     if (user.password_hash) {
       isValid = await verifyPassword(password, user.password_hash);
     } else {
       try {
-        const precheck = await getSupabaseServer();
-        const { error: gtPreErr } = await precheck.auth.signInWithPassword({
+        const probe = createSupabaseAuthProbeClient();
+        const { error: gtPreErr } = await probe.auth.signInWithPassword({
           email: emailLower,
           password,
         });
-        if (!gtPreErr) {
-          isValid = true;
-          goTrueAuthed = true;
-        }
+        isValid = !gtPreErr;
       } catch {
-        // GoTrue недоступен — считаем пароль неверным (как и раньше)
+        // GoTrue недоступен — вход запрещён; локальной проверки пароля нет.
       }
     }
     if (!isValid) {
@@ -241,10 +238,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // 7. Без 2FA — выдать токены
 
-    // 7.a GoTrue-сессия (best effort): Supabase SSR API (/api/confectioner/*, дашборды)
-    // читают sb-* cookies через getSession(). Пароли GoTrue и profiles.password_hash
-    // совпадают, т.к. register создаёт пользователя в обоих хранилищах.
-    // Для GoTrue-only пользователей сессия уже получена на шаге 5 (goTrueAuthed).
+    // 7.a Создаём браузерную GoTrue-сессию только ПОСЛЕ успешной 2FA.
+    // Пароль для новых аккаунтов проверен stateless-клиентом на шаге 5.
     if (!goTrueAuthed) {
       try {
         const ssr = await getSupabaseServer();
@@ -268,13 +263,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             /invalid login credentials/i.test(gtErr.message) ||
             /invalid credentials/i.test(gtErr.message)
           ) {
-            // Пользователь зарегистрирован через fallback (cb42589): строка
-            // auth.users существует, но encrypted_password пуст — пароль канонично
-            // хранится в profiles.password_hash (bcrypt), который УЖЕ проверен выше.
-            // Лечим зеркало GoTrue: записываем проверенный пароль в GoTrue (admin API),
-            // после чего sb-* сессия (Supabase-SSR-роуты, Storage-аплоады) работает
-            // и для таких пользователей. Fail-safe: сбой — non-fatal, app-сессия
-            // выдаётся независимо.
+            // Legacy-аккаунт: пароль был проверен по старому profiles.password_hash.
+            // Синхронизируем его в GoTrue, чтобы перевести пользователя на единый
+            // источник аутентификации. При ошибке синхронизации вход остаётся
+            // ограниченным legacy-проверкой до завершения миграции аккаунта.
             const { error: healErr } = await supabaseAdmin.auth.admin
               .updateUserById(user.id, { password });
             if (healErr) {
