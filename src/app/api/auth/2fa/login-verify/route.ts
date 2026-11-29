@@ -26,7 +26,7 @@ import {
 } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
 import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import {
   verifyTotp,
@@ -277,7 +277,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!goTrueTokens) {
       return NextResponse.json({ error: "Не удалось восстановить защищённую сессию. Начните вход заново." }, { status: 401 });
     }
-    const supabase = await getSupabaseServer();
+    const supabase = createSupabaseAuthProbeClient();
     const { data: restoredSession, error: restoreError } = await supabase.auth.setSession(goTrueTokens);
     if (restoreError || restoredSession.user?.id !== user.id || !restoredSession.session) {
       console.error("[2fa/login-verify] GoTrue session restore failed:", restoreError?.message || "session mismatch");
