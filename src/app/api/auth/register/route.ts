@@ -8,15 +8,10 @@
  *   4. Проверка уникальности телефона в profiles (по полю phone)
  *   5. Проверка чёрного списка (email + phone) в blacklist таблице
  *   6. Проверка организации через DaData (если accountType=legal и есть ИНН)
- *   7. Создание пользователя в Supabase Auth (admin.createUser с паролем);
- *      при НЕДОСТУПНОСТИ GoTrue (нет Supabase в окружении, 501-заглушка,
- *      сетевой сбой) — fallback: строка auth.users напрямую через pg-пул
- *      (пароль канонично хранит profiles.password_hash (bcrypt), логин
- *      от GoTrue не зависит) — во ВСЕХ окружениях, включая production.
- *      Исключение: определённые отказы GoTrue НЕ обходятся fallback'ом —
- *      «User already registered» → 409 (дубликат не создаётся; раньше
- *      это давало бесполезный 500 «Ошибка при создании профиля»).
- *   8. Создание записи в profiles (с hash пароля, ролями, accountType, loyaltyLevel)
+ *   7. Создание пользователя исключительно через Supabase Auth (GoTrue).
+ *      При любой недоступности GoTrue регистрация завершается отказом 503:
+ *      прямые INSERT в auth.users и обход Auth запрещены.
+ *   8. Создание записи профиля и назначение ролей.
  *   9. Создание referral записи (реферальный код из имени + id)
  *  10. Генерация access + refresh JWT токенов (через @/lib/auth)
  *  11. Sanitize response (без passwordHash, tfaSecret, lastLoginIp)
@@ -37,7 +32,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { hashPassword, createAccessToken, createRefreshToken } from "@/lib/auth";
+import { createAccessToken, createRefreshToken } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, setSessionRefreshJti, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
@@ -321,50 +316,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    if (authErr) {
-      // Остальные ошибки = недоступность GoTrue (нет Supabase в окружении,
-      // 501-заглушка локального рантайма, сетевой сбой/таймаут — статус
-      // отсутствует, либо статус 5xx). Регистрация НЕ падает: пароль
-      // канонично хранит profiles.password_hash (bcrypt), логин от GoTrue
-      // не зависит. Создаём строку auth.users напрямую — FK
-      // profiles.id → auth.users.id требует её существования. Триггер
-      // on_auth_user_created создаст профиль + роль CUSTOMER (см. 0001_init.sql).
-      // Дальнейшие шаги (profiles/user_roles) остаются fail-closed по факту
-      // ошибки БД: при недоступной БД регистрация вернёт 500 с деталями,
-      // без частично созданного пользователя (компенсации на шагах 8-9).
-      console.error(
-        "[register] supabase auth createUser error (fallback to auth.users stub):",
-        authErrMessage
+    if (authErr || !authData?.user?.id) {
+      // GoTrue — единственный допустимый создатель auth.users. Нельзя
+      // обходить его прямым SQL: такая строка не имеет корректного пароля,
+      // auth-событий и гарантированного жизненного цикла сессии.
+      console.error("[register] Supabase Auth createUser failed:", authErrMessage || "user id missing");
+      return NextResponse.json(
+        { error: "Сервис регистрации временно недоступен. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
       );
     }
 
-    const userId = authData?.user?.id || crypto.randomUUID();
+    const userId = authData.user.id;
 
-    if (authErr) {
-      try {
-        const { getPool } = await import("@/lib/postgrest/pool");
-        await getPool().query(
-          `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-           VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
-           ON CONFLICT (id) DO NOTHING`,
-          [userId, emailLower, JSON.stringify({ name, phone, role: finalRole, accountType })]
-        );
-      } catch (stubErr: any) {
-        console.warn("[register] auth.users stub insert failed (non-fatal):", stubErr?.message);
-      }
-    }
-
-    // 8. Создание записи в profiles.
-    // UPSERT: триггер on_auth_user_created (реальный Supabase или auth.users
-    // stub выше) уже мог создать профиль — обновляем его нашим данными
-    // (password_hash, phone, account_type) вместо дублирования PK.
-    const passwordHash = await hashPassword(password);
+    // 8. Создание профиля. Пароль проверяется GoTrue; profiles.password_hash
+    // больше не создаётся для новых учётных записей.
     const { data: profile, error: profileErr } = await supabaseAdmin
       .from("profiles")
       .upsert({
         id: userId,
         email: emailLower,
-        password_hash: passwordHash,
         name,
         phone,
         account_type: accountType,
