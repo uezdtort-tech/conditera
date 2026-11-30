@@ -223,7 +223,7 @@ export function AuthModal() {
     const loginValue = loginMethod === "email" ? email : phone;
     try {
       // Единый поток входа: POST /api/auth/login — сервер проверяет пароль,
-      // выпускает JWT и ставит httpOnly cookie-сессию (cd_session), которую
+      // получает нативную GoTrue-сессию и ставит стандартную SSR-cookie, которую
       // понимают ВСЕ API через getUserFromRequest() (единый auth-контракт).
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -447,8 +447,7 @@ export function AuthModal() {
         return;
       }
 
-      // Автовход: register не ставит cookie-сессию — логинимся теми же
-      // креденшелами через POST /api/auth/login (он выпускает cd_session/cd_refresh).
+      // Подтверждение email обязательно: register не выдаёт сессию до подтверждения адреса.
       const loginRes = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -498,8 +497,7 @@ export function AuthModal() {
   };
 
   const quickLogin = async (account: (typeof DEMO_ACCOUNTS)[number]) => {
-    // Единый поток: demo-кнопка => реальный POST /api/auth/login
-    // (dev-fallback на сервере выпускает настоящую JWT-сессию)
+    // Demo-аккаунты проходят тот же GoTrue login flow, без локального app-JWT fallback.
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
