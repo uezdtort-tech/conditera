@@ -1977,3 +1977,87 @@ h3, h4 {
   background: #3a2d29;
   color: #f1d8df;
 }
+
+
+/* Final composition overrides for the refreshed public storefront markup */
+.marketplace-home-hero {
+  background: #fbf8f2;
+  color: #302925;
+}
+.marketplace-home-hero > .container {
+  position: relative;
+  z-index: 1;
+}
+.marketplace-home .marketplace-hero-image {
+  width: 100%;
+  max-width: 680px;
+  aspect-ratio: 5 / 4;
+}
+.marketplace-home .marketplace-hero-image > img {
+  display: block;
+  border-radius: 1rem;
+  box-shadow: 0 22px 55px rgba(48, 36, 29, .13);
+}
+.marketplace-home .marketplace-hero-image > div {
+  border-radius: .8rem;
+}
+.marketplace-home .marketplace-trust-points > div {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: .35rem 0;
+  box-shadow: none;
+}
+.marketplace-catalog .marketplace-search-panel {
+  background: #fffdfa;
+  border-color: #e9e0d6;
+  box-shadow: 0 8px 26px rgba(48, 41, 37, .045);
+}
+.marketplace-maker .marketplace-maker-identity {
+  position: relative;
+  align-items: flex-start;
+  border-color: #e9e0d6;
+  box-shadow: 0 12px 34px rgba(48, 41, 37, .07);
+}
+.marketplace-maker .marketplace-maker-identity [data-slot="avatar"] {
+  margin-top: -.1rem;
+}
+.marketplace-maker .marketplace-maker-content > .relative.-mt-14 {
+  margin-top: -3.5rem;
+}
+@media (max-width: 767px) {
+  .marketplace-home-hero > .container {
+    padding-top: 2rem;
+    padding-bottom: 2.75rem;
+  }
+  .marketplace-home-hero .grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+  .marketplace-home-hero h1 {
+    max-width: 13ch;
+    margin-inline: auto;
+    font-size: clamp(2.35rem, 10vw, 3.35rem);
+  }
+  .marketplace-home-hero p {
+    margin-inline: auto;
+    font-size: 1rem;
+  }
+  .marketplace-home .marketplace-hero-image {
+    max-width: none;
+    aspect-ratio: 5 / 4;
+  }
+  .marketplace-home .marketplace-trust-points {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: .15rem;
+  }
+  .marketplace-maker .marketplace-maker-content > .relative.-mt-14 {
+    margin-top: -2rem;
+  }
+  .marketplace-maker .marketplace-maker-identity {
+    flex-direction: column;
+    padding: 1rem;
+  }
+}
