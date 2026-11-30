@@ -58,7 +58,7 @@ bash scripts/ops/backup-supabase-runtime.sh
 
 ## Проверка восстановления на отдельном PG17
 
-Для restore host требуется установленный `age` и приватный identity-файл, соответствующий `BACKUP_AGE_RECIPIENT`. Приватный ключ хранить отдельно от production host, репозитория и S3 bucket; задавать только через `BACKUP_AGE_IDENTITY_FILE`.
+Для restore host требуются `age`, PostgreSQL 17 client (`psql`) и приватный identity-файл, соответствующий `BACKUP_AGE_RECIPIENT`. Приватный ключ хранить отдельно от production host, репозитория и S3 bucket; задавать только через `BACKUP_AGE_IDENTITY_FILE`.
 
 Требуются:
 - `DIRECT_DATABASE_URL` — host-side подключение к исходной БД `conditera` через `127.0.0.1:55432` (Compose публикует PostgreSQL только на loopback);
