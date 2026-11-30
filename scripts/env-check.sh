@@ -261,6 +261,10 @@ check_optional "YOOKASSA_SECRET_KEY" "Secret Key от YooKassa"
 if [ "$MODE_LABEL" = "production" ]; then
   check_required "YOOKASSA_SHOP_ID" "production Shop ID от YooKassa"
   check_required "YOOKASSA_SECRET_KEY" "production Secret Key от YooKassa"
+  YOOKASSA_SECRET=$(get_env "YOOKASSA_SECRET_KEY")
+  if [[ "$YOOKASSA_SECRET" != live_* ]]; then
+    err "YOOKASSA_SECRET_KEY должен быть production live_ ключом"
+  fi
 fi
 echo ""
 
