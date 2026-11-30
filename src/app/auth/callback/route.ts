@@ -87,6 +87,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return redirectWithError(request, "Аккаунт недоступен. Обратитесь в поддержку.");
     }
 
+    // GoTrue меняет email только после прохождения собственного подтверждения.
+    // Синхронизируем профиль по уже подтверждённому пользователю, не раньше.
+    const confirmedEmail = data.user.email?.trim().toLowerCase();
+    if (confirmedEmail && confirmedEmail !== profile.email?.toLowerCase()) {
+      const { error: emailSyncError } = await supabaseAdmin
+        .from("profiles")
+        .update({ email: confirmedEmail })
+        .eq("id", userId);
+      if (emailSyncError) {
+        console.error("[auth/callback] confirmed email profile sync failed:", emailSyncError.message);
+        return redirectWithError(request, "Не удалось обновить профиль после подтверждения email.");
+      }
+    }
+
     const sessionId = readGoTrueSessionId(data.session.access_token);
     if (!sessionId) {
       return redirectWithError(request, "Не удалось подтвердить идентификатор сессии.");
