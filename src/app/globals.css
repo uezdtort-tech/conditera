@@ -1744,3 +1744,90 @@ h3, h4 {
     border-inline: 0;
   }
 }
+
+
+/* Product detail: the order decision is visually clear and stays attached to the item */
+.marketplace-product-info {
+  max-width: 39rem;
+}
+.marketplace-product-info > div:first-child {
+  min-height: 1.5rem;
+}
+.marketplace-product-info h1 {
+  margin-bottom: .65rem;
+}
+.marketplace-product-info > p {
+  max-width: 38rem;
+  color: #71655d;
+  font-size: .98rem;
+  line-height: 1.7;
+}
+.marketplace-product-price {
+  background: #f7f0e8 !important;
+  border: 1px solid #e8dbcf !important;
+  border-radius: .9rem !important;
+}
+.marketplace-product-price label {
+  color: #594b42;
+}
+.marketplace-product-price .font-display.text-2xl {
+  color: #87364a;
+  font-size: clamp(1.7rem, 3vw, 2.15rem);
+  letter-spacing: -.04em;
+}
+.marketplace-product-actions > div:first-child button:first-child {
+  min-height: 3.25rem;
+  border-radius: .65rem;
+  background: #87364a;
+  font-weight: 650;
+  box-shadow: none;
+}
+.marketplace-product-actions > div:first-child button:not(:first-child) {
+  min-width: 3.25rem;
+  border-radius: .65rem;
+}
+.marketplace-product-actions > p {
+  padding: .5rem .75rem;
+  border-radius: .5rem;
+  background: #f7f1e9;
+}
+.marketplace-maker-identity {
+  gap: 1.25rem;
+}
+.marketplace-maker-title h1 {
+  max-width: 18ch;
+}
+.marketplace-maker-meta {
+  row-gap: .55rem;
+}
+.marketplace-maker .marketplace-maker-content > .relative.-mt-16 {
+  margin-bottom: 2rem;
+}
+.marketplace-maker .marketplace-maker-content [role="tabpanel"] {
+  padding-top: .5rem;
+}
+.marketplace-maker .marketplace-maker-content [role="tabpanel"] > .grid > [data-slot="card"] {
+  border-radius: .85rem;
+  border-color: #e9e0d6;
+  box-shadow: none;
+}
+.marketplace-catalog .marketplace-product-card-body {
+  padding: 1rem 1.1rem 1.15rem;
+}
+.marketplace-catalog .marketplace-product-card-body .text-muted-foreground {
+  color: #81746b;
+}
+@media (max-width: 767px) {
+  .marketplace-product-info {
+    max-width: none;
+  }
+  .marketplace-product-price {
+    padding: 1rem !important;
+  }
+  .marketplace-maker-identity {
+    align-items: flex-start;
+  }
+  .marketplace-maker-title h1 {
+    font-size: 1.8rem;
+  }
+}
