@@ -246,7 +246,7 @@ export function HomePage() {
 
               {/* Smart search — ИИ разбирает запрос на фильтры каталога.
                   Обычный путь без ИИ остаётся: каталог + фильтры и кнопка ниже. */}
-              <AiSmartSearch variant="hero" />
+              <div className="marketplace-ai-search"><AiSmartSearch variant="hero" /></div>
 
               <div className="marketplace-hero-actions flex flex-wrap gap-3 justify-center lg:justify-start">
                 {/* Design Revamp V1: главный CTA — переход в каталог */}
@@ -258,35 +258,39 @@ export function HomePage() {
                   Смотреть каталог
                   <ArrowRight className="h-4 w-4 ml-2" />
                 </Button>
-                {/* ZV31-001: CTA из CMS (hero_cta_label + hero_cta_href) */}
+                {/* Дополнительные сценарии сохранены, но не конкурируют с главным действием */}
                 {cmsCta && (
                   <Button
                     size="lg"
+                    variant="outline"
                     onClick={() => openCmsHref(cmsCta.href)}
-                    className="btn-primary-gradient"
+                    className="marketplace-secondary-action"
                   >
                     <Sparkles className="h-4 w-4 mr-2" />
                     {cmsCta.label}
                   </Button>
                 )}
-                <Button
-                  size="lg"
-                  onClick={() => setCakeBuilderOpen(true)}
-                  className="btn-3d-light"
-                >
-                  <Cake className="h-4 w-4 mr-2" />
-                  Собрать торт в конструкторе
-                </Button>
-                <AICakeFinderButton />
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => setHelpOpen(true)}
-                  className="btn-3d-light"
-                >
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Помочь выбрать
-                </Button>
+                <div className="marketplace-hero-secondary-actions">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setCakeBuilderOpen(true)}
+                    className="marketplace-text-action"
+                  >
+                    <Cake className="h-4 w-4 mr-2" />
+                    Собрать торт
+                  </Button>
+                  <AICakeFinderButton />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setHelpOpen(true)}
+                    className="marketplace-text-action"
+                  >
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    Помочь выбрать
+                  </Button>
+                </div>
               </div>
 
               {/* Trust-чипы — стеклянные пилюли (качественные гарантии;
