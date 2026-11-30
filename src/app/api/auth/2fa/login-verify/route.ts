@@ -27,7 +27,7 @@ import {
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
-import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
+import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import {
   verifyTotp,
   decryptSecret,
@@ -76,6 +76,7 @@ async function getUserRoles(userId: string): Promise<string[]> {
  * POST /api/auth/2fa/login-verify — второй шаг логина с 2FA.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  let goTrueTokens: { access_token: string; refresh_token: string } | null = null;
   try {
     const { data: body, error: parseErr } = await safeJsonBody<LoginVerifyRequestBody>(request);
     if (parseErr || !body) {
@@ -273,7 +274,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!tempPayload.encryptedGoTrueSession) {
       return NextResponse.json({ error: "Сессия авторизации не связана с 2FA-проверкой. Начните вход заново." }, { status: 401 });
     }
-    const goTrueTokens = await decryptTfaGoTrueSession(tempPayload.encryptedGoTrueSession);
+    goTrueTokens = await decryptTfaGoTrueSession(tempPayload.encryptedGoTrueSession);
     if (!goTrueTokens) {
       return NextResponse.json({ error: "Не удалось восстановить защищённую сессию. Начните вход заново." }, { status: 401 });
     }
@@ -318,6 +319,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     await createUserSession(user.id, request, "two_factor", claims.session_id);
     return finalResponse;
   } catch (error: any) {
+    if (goTrueTokens) {
+      await revokeUnregisteredGoTrueSession(goTrueTokens);
+      goTrueTokens = null;
+    }
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
     }
