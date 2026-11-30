@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { extractIp } from "@/lib/anti-fraud";
-import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { createClient } from "@supabase/supabase-js";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 
 export type SessionAuthMethod = "password" | "oauth" | "two_factor" | "registration" | "magic_link" | "password_recovery" | "dev";
 
@@ -15,7 +16,11 @@ export async function revokeUnregisteredGoTrueSession(tokens: {
   // persistence rejects its registration. Revoke only this session, never
   // the user's already-active device.
   try {
-    const client = createSupabaseAuthProbeClient();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (!anonKey) return false;
+    const client = createClient(resolveSupabaseServerUrl(), anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
     const { error: restoreError } = await client.auth.setSession(tokens);
     if (restoreError) {
       console.error("[session-registry] rejected-session restore failed:", restoreError.message);
