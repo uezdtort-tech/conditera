@@ -183,6 +183,31 @@ export function AuthModal() {
   const [legalAddress, setLegalAddress] = useState("");
   const [ceoName, setCeoName] = useState("");
 
+  // OAuth callback передаёт 2FA challenge через HttpOnly-cookie.
+  // Забираем одноразовый токен с серверного endpoint, не помещая его в URL.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("twoFactor") !== "1") return;
+    let active = true;
+    fetch("/api/auth/2fa/oauth-challenge", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as { tfaTempToken?: string; error?: string };
+        if (!response.ok || !data.tfaTempToken) {
+          throw new Error(data.error || "OAuth challenge отсутствует или истёк");
+        }
+        if (active) setTfaTempToken(data.tfaTempToken);
+      })
+      .catch((error) => {
+        if (active) toast.error("Не удалось продолжить проверку 2FA", {
+          description: error instanceof Error ? error.message : "Запустите вход заново.",
+        });
+      });
+    return () => { active = false; };
+  }, []);
+
   // Согласия не должны сохраняться между разными открытиями окна авторизации.
   useEffect(() => {
     if (!authModalOpen) {
