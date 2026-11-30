@@ -1911,3 +1911,69 @@ h3, h4 {
     justify-content: center;
   }
 }
+
+
+/* Preserve legibility when the user explicitly selects dark appearance */
+.dark .marketplace-header {
+  background: rgba(37,31,29,.94) !important;
+  border-bottom-color: rgba(255,255,255,.09) !important;
+}
+.dark .marketplace-header .logo-text,
+.dark .marketplace-home h1,
+.dark .marketplace-catalog h1,
+.dark .marketplace-product h1,
+.dark .marketplace-maker h1 {
+  color: #f5eee7;
+}
+.dark .marketplace-header .marketplace-primary-nav button:hover {
+  background: rgba(255,255,255,.08);
+}
+.dark .marketplace-home .hero-scene {
+  background: #28211f;
+  border-color: rgba(255,255,255,.08);
+}
+.dark .marketplace-home .hero-scene p,
+.dark .marketplace-home .marketplace-trust-points > div,
+.dark .marketplace-home .marketplace-hero-secondary-actions button {
+  color: #d3c5bb !important;
+}
+.dark .marketplace-home .marketplace-eyebrow,
+.dark .marketplace-home .hero-scene .glass-pill,
+.dark .marketplace-home .marketplace-ai-search,
+.dark .marketplace-home .marketplace-secondary-action {
+  background: rgba(255,250,244,.07);
+  border-color: rgba(255,255,255,.12);
+  color: #f1e7de;
+}
+.dark .marketplace-home .marketplace-ai-search input {
+  background: #211b19;
+  border-color: #51433c;
+  color: #f5eee7;
+}
+.dark .marketplace-catalog .marketplace-search-panel,
+.dark .marketplace-catalog aside [data-slot="card"],
+.dark .marketplace-product-price {
+  background: #2b2320 !important;
+  border-color: #51423a !important;
+}
+.dark .marketplace-product-card,
+.dark .marketplace-maker-card {
+  background: #28211f !important;
+  border-color: #4a3c35 !important;
+}
+.dark .marketplace-product-card h3,
+.dark .marketplace-maker-card h3 {
+  color: #f5eee7;
+}
+.dark .marketplace-product-info > p,
+.dark .marketplace-product-price label {
+  color: #c9bcb2;
+}
+.dark .marketplace-maker .marketplace-maker-content [role="tablist"] {
+  background: #2b2320;
+  border-color: #51423a;
+}
+.dark .marketplace-maker .marketplace-maker-content [role="tab"][data-state="active"] {
+  background: #3a2d29;
+  color: #f1d8df;
+}
