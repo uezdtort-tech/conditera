@@ -1,49 +1,44 @@
 # RELEASE CHECKLIST — чек-лист публикации Conditera
 
-> Пройдите по пунктам строго сверху вниз. Пункт считается выполненным,
-> только если его результат проверен живьём (команда/URL/скриншот), а не «по памяти».
+> Пункт считается выполненным только после фактического подтверждения на production/staging. Коммит в main не равен deployment.
 
 ## 1. Резервная копия и откат
 
-- [ ] Полный бэкап БД сделан и проверен на восстановимость:
-      `pg_dump -Fc -U postgres postgres > backup-$(date +%F).dump` + тестовое
-      восстановление в чистый контейнер (`pg_restore --list` без ошибок).
-- [ ] Известен предыдущий рабочий образ (SHA-тег в ghcr.io) для отката.
-- [ ] Окно отката: сколько минут нужно на `docker compose up -d web` с
-      предыдущим тегом (миграции аддитивные — старый код совместим).
+- [ ] Заполнены реальные BACKUP_S3_* credentials, BACKUP_AGE_RECIPIENT и отдельный BACKUP_RESTORE_DATABASE_URL (PG17 shadow).
+- [ ] На host установлен age и AWS CLI; private age identity находится только на restore host.
+- [ ] Создан полный encrypted bundle: scripts/ops/backup-supabase-runtime.sh.
+- [ ] Успешно выполнен restore rehearsal: scripts/ops/verify-supabase-runtime-backup.sh; сверены PG17 schema/rows и каждый Storage object.
+- [ ] Предыдущий рабочий image SHA/tag и rollback procedure подтверждены.
+- [ ] Не удалять старые volumes и не выполнять docker compose down -v до окончания окна наблюдения.
 
-## 2. Миграции
+## 2. PostgreSQL 17 и миграции
 
-- [ ] На production-БД применены все миграции до 0039 включительно
-      (ledger `schema_migrations`: `SELECT count(*) FROM schema_migrations;`)
-      строго по плану docs/PRODUCTION_MIGRATION_PLAN.md (последовательность,
-      pre/post-проверки, условия остановки, откат). 0038 НЕ существует на main
-      — пропуск осознанный (PAY-2), искать и применять нечего.
-- [ ] Если БД существовала до внедрения ledger — выполнен baseline
-      (см. docs/DEPLOYMENT.md, раздел «База-лайн существующей БД»).
-- [ ] dry-run migrator-контейнера на копии production-БД прошёл без ошибок.
+- [ ] Production Compose запущен с тремя файлами: docker-compose.yml + docker-compose.supabase.yml + docker-compose.supabase-single-container.yml.
+- [ ] Работает ровно один Supabase PG17 runtime и одна логическая БД conditera; legacy app DB/PgBouncer и legacy multi-container Supabase не активированы.
+- [ ] Все файлы supabase/migrations применены в порядке; ledger совпадает с текущим набором миграций (последняя миграция в main: 0128).
+- [ ] Проверены user_sessions, user_security_events, RLS session guard, fraud_log/ip_hash и роли Supabase.
+- [ ] Восстановление на отдельный PG17 проверено без подключения restore target к production cluster.
 
 ## 3. Переменные окружения (значения НЕ коммитим и НЕ печатаем)
 
-- [ ] Обязательные секреты заданы: `NEXT_PUBLIC_SUPABASE_URL`,
-      `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
-      `JWT_SECRET` (48+ байт), `JWT_REFRESH_SECRET`, `TFA_ENCRYPTION_KEY`
-      (64 hex), `CRON_SECRET`, `POSTGRES_PASSWORD`, `NEXT_PUBLIC_APP_URL`.
-- [ ] `NODE_ENV=production` — в этом режиме нет fallback-ов для секретов.
-- [ ] Внешние интеграции: `YOOKASSA_SHOP_ID`/`YOOKASSA_SECRET_KEY`
-      (тестовый магазин до боевого), `SMTP_*`, `TELEGRAM_BOT_TOKEN`.
-- [ ] В логах при старте нет `[supabase/admin] SUPABASE_SERVICE_ROLE_KEY not set`.
+- [ ] DATABASE_URL → conditera_app на supabase-runtime:5432/conditera.
+- [ ] DIRECT_DATABASE_URL → supabase_admin на 127.0.0.1:55432/conditera; публичного PostgreSQL-порта нет.
+- [ ] POSTGRES_PASSWORD, APP_DATABASE_PASSWORD, JWT_SECRET (совпадает с GOTRUE_JWT_SECRET), TFA_ENCRYPTION_KEY, IP_HASH_SALT.
+- [ ] NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_INTERNAL_URL.
+- [ ] SUPABASE_SECRET_KEY_BASE, PG_META_CRYPTO_KEY, REALTIME_DB_ENC_KEY (16 chars), REALTIME_DB_ENC_KEY_GCM (32 chars).
+- [ ] BACKUP_S3_ENDPOINT/Bucket/credentials, BACKUP_AGE_RECIPIENT, BACKUP_RESTORE_DATABASE_URL.
+- [ ] SMTP, Yandex/VK/Google OAuth, YooKassa production credentials заданы перед включением соответствующих сценариев.
+- [ ] JWT_REFRESH_SECRET не требуется: пользовательские токены выпускает только GoTrue.
+- [ ] bash scripts/env-check.sh production проходит без placeholders и без вывода секретов.
 
-## 4. Сборка и образ
+## 4. Сборка, deployment и визуальная приёмка
 
-- [ ] CI на коммите релиза зелёный (lint → typecheck → unit-тесты → build
-      → Docker build). 2026-09-30: починен Docker-job (мёртвый COPY
-      node_modules/xdg-basedir из Prisma-эпохи ронял сборку web-образа).
-- [ ] Unit-тесты: 751 (744 базовых + 7 негативных IDOR-тестов
-      ai-dialogue-access); миграции 0034–0039 валидированы PGlite-валидаторами
-      (включая verify-release-0039-pglite.ts: RLS, RPC, дедуп refund, 21/21).
-- [ ] Образ собран с `GIT_SHA` и тегом `sha-xxxxxxx`;
-      `GET /api/health` возвращает этот SHA в поле `version`.
+- [ ] Docker build single-container Supabase runtime PG17 завершён успешно.
+- [ ] Compose healthchecks зелёные; Caddy routes /api/auth/v1, /api/rest/v1, Storage и Realtime доступны.
+- [ ] Browser acceptance пройден вручную: регистрация → подтверждение email → вход → TOTP/backup code → OAuth → заказ → YooKassa webhook → производство → передача.
+- [ ] Проверены пользовательский и кондитерский интерфейсы реальным браузером и кликами, не только анализом исходников.
+- [ ] CI/build и тестовые сценарии проверены отдельно. Автоматические тесты в текущей рабочей сессии не запускались.
+- [ ] Production deployment и открытие трафика подтверждены отдельно; коммиты в main сами по себе не считаются deploy.
 
 ## 5. Тестовая оплата (тестовый контур YooKassa)
 
