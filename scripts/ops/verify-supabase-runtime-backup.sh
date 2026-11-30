@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Load the trusted production environment for off-host S3 and shadow-PG credentials.
+ENV_FILE="${CONDItERA_ENV_FILE:-.env.production}"
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+fi
+
 # Verify the two artifacts produced by backup-supabase-runtime.sh:
 # 1) restore the SQL database dump into a separate PostgreSQL cluster and compare
 #    schema/table sets and exact row counts;
