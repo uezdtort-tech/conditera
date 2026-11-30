@@ -18,7 +18,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (userId && sessionId) {
       const revoked = await revokeUserSession(sessionId, userId, "user_logout");
       if (!revoked) {
-        return NextResponse.json({ error: "Не удалось завершить серверную сессию" }, { status: 503 });
+        const failedResponse = NextResponse.json(
+          { error: "Не удалось завершить серверную сессию" },
+          { status: 503 }
+        );
+        return clearSessionCookies(failedResponse);
       }
     }
 
