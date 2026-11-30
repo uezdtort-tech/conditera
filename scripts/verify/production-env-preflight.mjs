@@ -56,7 +56,10 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
     ["VAPID_PUBLIC_KEY", 80], ["VAPID_PRIVATE_KEY", 32],
     ["YANDEX_CLIENT_ID", 1], ["YANDEX_CLIENT_SECRET", 16], ["GOOGLE_CLIENT_ID", 1], ["GOOGLE_CLIENT_SECRET", 16], ["VK_CLIENT_ID", 1], ["VK_CLIENT_SECRET", 16],
     ["LLM_PROVIDER", 1], ["LLM_MODEL", 1], ["LLM_API_BASE", 1],
-    ["APP_DATABASE_PASSWORD", 32], ["BACKUP_DATABASE_PASSWORD", 32], ["SUPABASE_SECRET_KEY_BASE", 32],
+    ["APP_DATABASE_PASSWORD", 32], ["BACKUP_DATABASE_PASSWORD", 32], ["BACKUP_RESTORE_PASSWORD", 32],
+    ["BACKUP_S3_ENDPOINT", 1], ["BACKUP_S3_BUCKET", 3],
+    ["BACKUP_S3_ACCESS_KEY_ID", 1], ["BACKUP_S3_SECRET_ACCESS_KEY", 16],
+    ["SUPABASE_SECRET_KEY_BASE", 32],
     ["PG_META_CRYPTO_KEY", 32], ["REALTIME_DB_ENC_KEY", 16], ["REALTIME_DB_ENC_KEY_GCM", 32],
   ];
   for (const [key, minimumLength] of required) requireValue(key, minimumLength);
@@ -122,6 +125,11 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   checkUrl("NEXT_PUBLIC_APP_URL", "");
   checkUrl("NEXT_PUBLIC_SUPABASE_URL", "/api");
   checkUrl("N8N_WEBHOOK_URL", "/n8n");
+  const backupEndpoint = values.get("BACKUP_S3_ENDPOINT") || "";
+  try {
+    const url = new URL(backupEndpoint);
+    if (url.protocol !== "https:") errors.push("BACKUP_S3_ENDPOINT: production off-host backup endpoint must use HTTPS");
+  } catch { errors.push("BACKUP_S3_ENDPOINT: некорректный HTTPS URL"); }
   const llmBase = values.get("LLM_API_BASE") || "";
   try {
     const url = new URL(llmBase);
