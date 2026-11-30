@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Manual database-only backup of the unified Supabase PostgreSQL 17 runtime.
-# The canonical production backup is src/lib/backup.ts (database + media + off-host S3 + PG17 restore).
-# This helper intentionally omits Storage objects and cluster-global roles.
+# Manual database-only helper for the single-container Supabase PostgreSQL 17 runtime.
+# Canonical production release gate: backup-supabase-runtime.sh (database + Storage + off-host S3 + PG17 restore).
+# This helper intentionally omits Storage objects and is not a production backup release gate.
 
 CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
 DB_NAME="${SUPABASE_DB_NAME:-conditera}"
