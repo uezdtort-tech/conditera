@@ -293,11 +293,14 @@ export function ConfectionerProfilePage() {
           </TabsContent>
 
           <TabsContent value="portfolio" className="mt-6">
+            {confectioner.portfolioImages.length === 0 ? (
+              <Card className="p-8 text-center text-muted-foreground">Портфолио пока не заполнено</Card>
+            ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
               {confectioner.portfolioImages.map((img, i) => (
                 <div
                   key={i}
-                  className="aspect-square rounded-lg overflow-hidden bg-muted group cursor-pointer"
+                  className="aspect-square rounded-xl overflow-hidden bg-muted group"
                 >
                   <img
                     src={img}
@@ -306,6 +309,7 @@ export function ConfectionerProfilePage() {
                 </div>
               ))}
             </div>
+            )}
           </TabsContent>
 
           <TabsContent value="channel" className="mt-6">
