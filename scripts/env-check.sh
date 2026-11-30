@@ -241,6 +241,9 @@ if [ "$MODE_LABEL" = "production" ]; then
   check_required "GOOGLE_OAUTH_REDIRECT" "Google OAuth callback URL"
   check_required "VK_CLIENT_ID" "VK ID OAuth client"
   check_required "VK_OAUTH_REDIRECT" "VK ID OAuth callback URL"
+  [[ "$(get_env "YANDEX_OAUTH_REDIRECT")" == "https://conditera.ru/api/auth/oauth/yandex/callback" ]] || err "YANDEX_OAUTH_REDIRECT должен совпадать с production callback URL"
+  [[ "$(get_env "GOOGLE_OAUTH_REDIRECT")" == "https://conditera.ru/api/auth/oauth/google/callback" ]] || err "GOOGLE_OAUTH_REDIRECT должен совпадать с production callback URL"
+  [[ "$(get_env "VK_OAUTH_REDIRECT")" == "https://conditera.ru/api/auth/oauth/vk/callback" ]] || err "VK_OAUTH_REDIRECT должен совпадать с production callback URL"
 fi
 echo ""
 
