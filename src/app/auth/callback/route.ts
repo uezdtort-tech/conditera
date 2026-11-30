@@ -74,14 +74,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const { data, error } = isSignupToken
       ? await auth.auth.verifyOtp({ token_hash: tokenHash!, type: "signup" })
       : await auth.auth.exchangeCodeForSession(code!);
+    if (data.session) {
+      unregisteredSessionTokens = {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      };
+    }
     if (error || !data.session || !data.user?.id) {
+      if (unregisteredSessionTokens) {
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens);
+        unregisteredSessionTokens = null;
+      }
       console.warn("[auth/callback] code exchange failed:", error?.message ?? "session missing");
       return redirectWithError(request, "Не удалось подтвердить ссылку. Запросите новую.");
     }
-    unregisteredSessionTokens = {
-      access_token: data.session.access_token,
-      refresh_token: data.session.refresh_token,
-    };
 
     const userId = data.user.id;
     const { data: profile, error: profileError } = await supabaseAdmin
@@ -90,6 +96,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profile || profile.deleted_at || profile.is_blocked) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+      unregisteredSessionTokens = null;
       return redirectWithError(request, "Аккаунт недоступен. Обратитесь в поддержку.");
     }
 
@@ -103,12 +111,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         .eq("id", userId);
       if (emailSyncError) {
         console.error("[auth/callback] confirmed email profile sync failed:", emailSyncError.message);
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+        unregisteredSessionTokens = null;
         return redirectWithError(request, "Не удалось обновить профиль после подтверждения email.");
       }
     }
 
     const sessionId = readGoTrueSessionId(data.session.access_token);
     if (!sessionId) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+      unregisteredSessionTokens = null;
       return redirectWithError(request, "Не удалось подтвердить идентификатор сессии.");
     }
 
