@@ -159,7 +159,7 @@ services:
         - >-
           /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0
           /usr/bin/pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-          && wget -q -O /dev/null -T 3 http://127.0.0.1:8000/auth/v1/health
+          && curl -fsS --max-time 3 http://127.0.0.1:8000/auth/v1/health -o /dev/null
       interval: 10s
       timeout: 5s
       retries: 12
