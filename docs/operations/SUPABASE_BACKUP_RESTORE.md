@@ -29,6 +29,15 @@
 
 Host process должен получить секреты из защищённого environment/secret manager. Не выполняйте `source .env.production`: dotenv-файл не является shell-скриптом.
 
+Сгенерируйте age identity на отдельном restore host и не переносите private key на production backup host:
+
+```bash
+age-keygen -o /secure/restore-only/conditera-backup.agekey
+age-keygen -y /secure/restore-only/conditera-backup.agekey
+```
+
+В production environment передаётся только публичный recipient из второй команды. На restore host задаётся путь к private identity через `BACKUP_AGE_IDENTITY_FILE`.
+
 Обязательные переменные:
 - `BACKUP_S3_ENDPOINT` — HTTPS endpoint;
 - `BACKUP_S3_BUCKET`;
