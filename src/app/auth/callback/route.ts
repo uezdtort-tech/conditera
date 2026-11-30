@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { createServerClient } from "@supabase/ssr";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { setSessionCookies, clearSessionCookies } from "@/lib/session-cookies";
 import {
@@ -42,7 +43,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow);
   if (!code) return redirectWithError(request, "Ссылка недействительна или уже использована. Запросите новую.");
 
-  const auth = createSupabaseAuthProbeClient();
+  const supabaseUrl = resolveSupabaseServerUrl();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) {
+    return redirectWithError(request, "Сервис авторизации временно недоступен.");
+  }
+
+  // The PKCE verifier was written by /api/auth/magic-link or
+  // /api/auth/password/reset and is read from the same browser cookie here.
+  const response = NextResponse.redirect(new URL(returnTo, request.url), 302);
+  const auth = createServerClient(supabaseUrl, anonKey, {
+    auth: { flowType: "pkce", autoRefreshToken: false, persistSession: true, detectSessionInUrl: false },
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookies) => {
+        cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+      },
+    },
+  });
+
   try {
     const { data, error } = await auth.auth.exchangeCodeForSession(code);
     if (error || !data.session || !data.user?.id) {
@@ -57,13 +76,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profile || profile.deleted_at || profile.is_blocked) {
-      await auth.auth.signOut({ scope: "local" }).catch(() => undefined);
       return redirectWithError(request, "Аккаунт недоступен. Обратитесь в поддержку.");
     }
 
     const sessionId = readGoTrueSessionId(data.session.access_token);
     if (!sessionId) {
-      await auth.auth.signOut({ scope: "local" }).catch(() => undefined);
       return redirectWithError(request, "Не удалось подтвердить идентификатор сессии.");
     }
 
@@ -81,7 +98,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       sessionId
     );
 
-    const response = NextResponse.redirect(new URL(returnTo, request.url), 302);
     const finalResponse = await setSessionCookies(response, request, {
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
@@ -89,7 +105,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     finalResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
     return finalResponse;
   } catch (error) {
-    await auth.auth.signOut({ scope: "local" }).catch(() => undefined);
     const detail = error instanceof Error ? error.message : String(error);
     if (detail === NEW_DEVICE_LOGIN_BLOCKED) {
       return redirectWithError(request, "Вход с нового устройства заблокирован. Завершите активный сеанс на прежнем устройстве.");
