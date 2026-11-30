@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import { serverLogout } from "@/lib/api-client";
+import { csrfFetch, serverLogout } from "@/lib/api-client";
 import type { Profile, user_role, UserWithRoles } from "@/lib/supabase/types";
 
 // ==================== useAuth — текущий пользователь ====================
@@ -130,7 +130,7 @@ export function useSignIn() {
   const router = useRouter();
   return useMutation({
     mutationFn: async ({ email, password }: SignInInput) => {
-      const response = await fetch("/api/auth/login", {
+      const response = await csrfFetch("/api/auth/login", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -169,7 +169,7 @@ export function useSignUp() {
   const router = useRouter();
   return useMutation({
     mutationFn: async (input: SignUpInput) => {
-      const response = await fetch("/api/auth/register", {
+      const response = await csrfFetch("/api/auth/register", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -195,7 +195,7 @@ export function useSignUp() {
 export function useMagicLink() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const response = await fetch("/api/auth/magic-link", {
+      const response = await csrfFetch("/api/auth/magic-link", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -299,7 +299,7 @@ export function useOAuth() {
 export function useResetPassword() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const response = await fetch("/api/auth/password/reset", {
+      const response = await csrfFetch("/api/auth/password/reset", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -324,7 +324,7 @@ export function useUpdatePassword() {
   const router = useRouter();
   return useMutation({
     mutationFn: async ({ newPassword }: { newPassword: string }) => {
-      const response = await fetch("/api/auth/password/update", {
+      const response = await csrfFetch("/api/auth/password/update", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
