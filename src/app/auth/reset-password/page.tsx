@@ -11,6 +11,7 @@ import { Footer } from "@/components/layout/footer";
 import { Lock, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { useUpdatePassword } from "@/lib/supabase/use-auth";
 
 export default function ResetPasswordPage(): React.JSX.Element {
   const router = useRouter();
@@ -18,6 +19,7 @@ export default function ResetPasswordPage(): React.JSX.Element {
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(false);
   const [isSuccess, setIsSuccess] = React.useState(false);
+  const updatePassword = useUpdatePassword();
 
   React.useEffect(() => {
     // Проверяем, что у нас есть access_token от reset password ссылки
@@ -46,27 +48,16 @@ export default function ResetPasswordPage(): React.JSX.Element {
     }
 
     setIsLoading(true);
-    try {
-      const { error } = await supabaseBrowser.auth.updateUser({
-        password,
-      });
-      if (error) throw error;
-
-      setIsSuccess(true);
-      toast.success("Пароль изменён", {
-        description: "Теперь вы можете войти с новым паролем.",
-      });
-
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 2000);
-    } catch (error) {
-      toast.error("Ошибка смены пароля", {
-        description: (error as Error).message,
-      });
-    } finally {
-      setIsLoading(false);
-    }
+    updatePassword.mutate(
+      { newPassword: password },
+      {
+        onSuccess: () => {
+          setIsSuccess(true);
+          setTimeout(() => router.push("/dashboard"), 2000);
+        },
+        onSettled: () => setIsLoading(false),
+      }
+    );
   };
 
   return (
