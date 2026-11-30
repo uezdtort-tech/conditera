@@ -1,16 +1,12 @@
 /**
- * POST /api/profile/email — смена email с подтверждением пароля.
- *
- * Тело: { newEmail: string, password: string }
- *
- * Локальный рантайм (без Docker/GoTrue/SMTP): пароль проверяется против
- * profiles.password_hash (bcrypt), email обновляется в profiles сразу.
- * Письмо-подтверждение не отправляется (SMTP не настроен) — сообщение
- * честно об этом информирует. Уникальность email гарантируется проверкой
- * перед обновлением (в БД — UNIQUE constraint как страховка).
+ * POST /api/profile/email — запрос подтверждённой смены email через Supabase Auth.
+ * До подтверждения нового адреса профиль не переключается на него.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { getUserFromRequest, verifyPassword } from "@/lib/auth";
+import { createServerClient } from "@supabase/ssr";
+import { getUserFromRequest } from "@/lib/auth";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { resolveSupabaseServerUrl, SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -18,76 +14,78 @@ export const runtime = "nodejs";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  // Auth: единый контракт (Bearer + cookie cd_session)
   const user = await getUserFromRequest(request);
-  if (!user) {
-    return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
+
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!anonKey || !user.email) {
+    return NextResponse.json({ error: "Сервис смены email временно недоступен" }, { status: 503 });
   }
 
   try {
-    const body = await request.json();
-    const { newEmail, password } = body as { newEmail?: string; password?: string };
-
-    if (!newEmail || !password) {
+    const body = await request.json().catch(() => ({}));
+    const { newEmail, password } = body as { newEmail?: unknown; password?: unknown };
+    if (typeof newEmail !== "string" || typeof password !== "string" || !newEmail.trim() || !password) {
       return NextResponse.json({ error: "Укажите новый email и текущий пароль" }, { status: 400 });
     }
-    if (!EMAIL_RE.test(newEmail)) {
+
+    const normalizedEmail = newEmail.trim().toLowerCase();
+    if (normalizedEmail.length > 254 || !EMAIL_RE.test(normalizedEmail)) {
       return NextResponse.json({ error: "Некорректный email" }, { status: 400 });
     }
-    if (newEmail.toLowerCase() === (user.email ?? "").toLowerCase()) {
+    if (normalizedEmail === user.email.toLowerCase()) {
       return NextResponse.json({ error: "Новый email совпадает с текущим" }, { status: 400 });
     }
 
-    // Шаг 1. Проверяем пароль против profiles.password_hash (bcrypt).
-    const { data: row, error: fetchError } = await supabaseAdmin
-      .from("profiles")
-      .select("email, password_hash")
-      .eq("id", user.id)
-      .single();
-
-    if (fetchError || !row) {
-      return NextResponse.json({ error: "Профиль не найден" }, { status: 404 });
-    }
-    if (!row.password_hash) {
-      return NextResponse.json(
-        { error: "Пароль для аккаунта не задан. Используйте вход через провайдера." },
-        { status: 409 }
-      );
-    }
-    const passwordOk = await verifyPassword(password, row.password_hash);
-    if (!passwordOk) {
-      return NextResponse.json({ error: "Пароль неверен" }, { status: 403 });
-    }
-
-    // Шаг 2. Проверяем уникальность нового email.
     const { data: existing } = await supabaseAdmin
       .from("profiles")
       .select("id")
-      .eq("email", newEmail.toLowerCase())
+      .eq("email", normalizedEmail)
       .neq("id", user.id)
       .maybeSingle();
     if (existing) {
       return NextResponse.json({ error: "Этот email уже используется другим аккаунтом" }, { status: 409 });
     }
 
-    // Шаг 3. Обновляем profiles.email. В локальном рантайме (без SMTP)
-    // письмо-подтверждение не отправляется — смена применяется сразу.
-    const { error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .update({ email: newEmail.toLowerCase() })
-      .eq("id", user.id);
-
-    if (profileError) {
-      console.error("[profile/email] profile update error:", profileError.message);
-      return NextResponse.json({ error: "Не удалось сменить email", detail: profileError.message }, { status: 500 });
+    const probe = createSupabaseAuthProbeClient();
+    const { error: verifyError } = await probe.auth.signInWithPassword({
+      email: user.email,
+      password,
+    });
+    if (verifyError) {
+      return NextResponse.json({ error: "Текущий пароль неверен" }, { status: 403 });
     }
 
-    return NextResponse.json({
+    // Запрос отправляется от имени текущей GoTrue-сессии: Supabase применяет
+    // собственный процесс подтверждения адреса, а не меняет auth.users напрямую.
+    const response = NextResponse.json({
       success: true,
-      message: "Email обновлён. Подтверждающее письмо не отправляется в локальном режиме (SMTP не настроен).",
+      confirmationRequired: true,
+      message: "Проверьте почту и подтвердите новый адрес. До подтверждения текущий email остаётся активным.",
     });
-  } catch (error: any) {
-    console.error("[profile/email] exception:", error?.message);
-    return NextResponse.json({ error: "Внутренняя ошибка" }, { status: 500 });
+    const supabase = createServerClient(resolveSupabaseServerUrl(), anonKey, {
+      cookieOptions: {
+        name: SUPABASE_COOKIE_NAME,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+      },
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (cookiesToSet) => {
+          cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        },
+      },
+    });
+
+    const { error } = await supabase.auth.updateUser({ email: normalizedEmail });
+    if (error) {
+      console.warn("[profile/email] GoTrue update rejected:", error.message);
+      return NextResponse.json({ error: "Не удалось запросить смену email. Проверьте адрес и повторите попытку." }, { status: 400 });
+    }
+    return response;
+  } catch (error) {
+    console.error("[profile/email] update failed:", error instanceof Error ? error.message : String(error));
+    return NextResponse.json({ error: "Внутренняя ошибка при смене email" }, { status: 503 });
   }
 }
