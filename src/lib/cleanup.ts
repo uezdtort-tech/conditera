@@ -124,7 +124,7 @@ export async function runFullCleanup(): Promise<{
 }
 
 /**
- * Delete old order_fraud_logs entries (>30 days).
+ * Delete old fraud_log entries (>30 days).
  */
 export async function cleanupOldFraudLogs(daysOld: number): Promise<CleanupResult> {
   const startTime = Date.now();
@@ -132,7 +132,7 @@ export async function cleanupOldFraudLogs(daysOld: number): Promise<CleanupResul
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - daysOld);
 
-    const { count, error } = await deleteAndCount("order_fraud_logs", (q) =>
+    const { count, error } = await deleteAndCount("fraud_log", (q) =>
       q.lt("created_at", cutoff.toISOString())
     );
 
