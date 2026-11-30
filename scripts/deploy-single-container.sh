@@ -93,7 +93,7 @@ def read_env(path):
 app = read_env(sys.argv[1])
 runtime = read_env(sys.argv[2])
 required_app = [
-    "POSTGRES_PASSWORD", "JWT_SECRET", "JWT_REFRESH_SECRET", "TFA_ENCRYPTION_KEY",
+    "POSTGRES_PASSWORD", "JWT_SECRET", "TFA_ENCRYPTION_KEY",
     "CRON_SECRET", "BOT_SECRET", "IP_HASH_SALT", "MEILI_MASTER_KEY",
     "N8N_WEBHOOK_SECRET",
     "SMTP_HOST", "SMTP_PORT", "SMTP_FROM", "SMTP_USER", "SMTP_PASSWORD",
@@ -127,7 +127,7 @@ for key in required_runtime:
     elif "CHANGE_ME" in value or value.startswith("stub_"):
         errors.append(f".env.supabase-runtime: {key} still contains a placeholder")
 
-for key in ("POSTGRES_PASSWORD", "JWT_SECRET", "JWT_REFRESH_SECRET", "CRON_SECRET",
+for key in ("POSTGRES_PASSWORD", "JWT_SECRET", "CRON_SECRET",
             "BOT_SECRET", "MEILI_MASTER_KEY", "N8N_WEBHOOK_SECRET"):
     value = app.get(key, "")
     if value and len(value) < 32:
@@ -142,15 +142,13 @@ weak_jwt_values = {
     "ci-refresh-secret-which-is-not-used-for-real-auth",
     "0123456789abcdef" * 4,
 }
-for key in ("JWT_SECRET", "JWT_REFRESH_SECRET"):
+for key in ("JWT_SECRET",):
     value = app.get(key, "")
     if value and not re.fullmatch(r"[0-9a-fA-F]{64}", value):
         errors.append(f".env.production: {key} must be a 64-character random hexadecimal secret")
     elif value in weak_jwt_values:
         errors.append(f".env.production: {key} is a known demo/test secret and must be rotated")
 
-if app.get("JWT_SECRET") == app.get("JWT_REFRESH_SECRET"):
-    errors.append("JWT_REFRESH_SECRET must be different from JWT_SECRET")
 tfa_key = app.get("TFA_ENCRYPTION_KEY", "")
 if tfa_key and (len(tfa_key) != 64 or not re.fullmatch(r"[0-9a-fA-F]{64}", tfa_key)):
     errors.append("TFA_ENCRYPTION_KEY must be 64 hexadecimal characters")
@@ -266,6 +264,7 @@ validate_compose() {
   compose config --format json > "$rendered"
   "$PYTHON_BIN" - "$rendered" <<'PY'
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -285,13 +284,28 @@ legacy_services = {
     "supabase-imgproxy", "supabase-meta", "supabase-studio",
     "supabase-analytics", "supabase-vector",
 }
-enabled_legacy = sorted(legacy_services.intersection(services))
-if enabled_legacy:
-    raise SystemExit("Legacy split database/Supabase services must not be active: " + ", ".join(enabled_legacy))
+legacy_profile_by_service = {
+    "db": "legacy-app-db", "pgbouncer": "legacy-app-db", "migrator": "legacy-app-db",
+    **{name: "legacy-supabase" for name in legacy_services if name not in {"db", "pgbouncer", "migrator"}},
+}
+active_profiles = {
+    profile.strip()
+    for profile in os.environ.get("COMPOSE_PROFILES", "").split(",")
+    if profile.strip()
+}
+for name in sorted(legacy_services.intersection(services)):
+    expected_profile = legacy_profile_by_service[name]
+    configured_profiles = set(services[name].get("profiles", []))
+    if expected_profile not in configured_profiles:
+        raise SystemExit(f"Legacy service {name} must be isolated behind profile {expected_profile}")
+    if expected_profile in active_profiles:
+        raise SystemExit(f"Legacy profile {expected_profile} must remain disabled in production")
 
 for name in ("web", "meilisearch"):
-    if services[name].get("ports"):
-        raise SystemExit(f"{name} must not publish host ports; Caddy is the only public web entry point")
+    for port in services[name].get("ports", []):
+        host_ip = port.get("host_ip") or "0.0.0.0"
+        if host_ip not in ("127.0.0.1", "::1"):
+            raise SystemExit(f"{name} may only bind to loopback; Caddy is the only public web entry point")
 
 web_environment = services["web"].get("environment", {})
 if isinstance(web_environment, list):
