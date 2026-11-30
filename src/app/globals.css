@@ -2117,3 +2117,49 @@ h3, h4 {
     font-size: 1.85rem;
   }
 }
+
+
+/* Homepage maker discovery: real storefront cards first, invitation cards second */
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) {
+  min-height: 17rem;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 1.5rem;
+  text-align: left;
+  border: 1px solid #e9e0d6;
+  border-radius: 1rem;
+  background: #fffdfa;
+  box-shadow: 0 8px 26px rgba(48,41,37,.045);
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .bg-pattern,
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .decor-ring {
+  display: none;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .relative.z-10 {
+  width: 100%;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .relative.z-10 > div:first-child {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0 0 .75rem;
+  border-radius: .75rem;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) h3 {
+  font-size: 1.2rem;
+  letter-spacing: -.02em;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) p {
+  max-width: 28ch;
+  font-size: .875rem;
+  margin-inline: 0;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2):hover {
+  transform: translateY(-2px);
+  border-color: #c9a7a5;
+  box-shadow: 0 14px 34px rgba(48,41,37,.08);
+}
+@media (max-width: 639px) {
+  .marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) {
+    min-height: 14rem;
+  }
+}
