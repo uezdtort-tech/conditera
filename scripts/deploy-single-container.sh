@@ -315,6 +315,8 @@ if isinstance(web_environment, list):
     )
 if web_environment.get("SMTP_TLS_REJECT_UNAUTHORIZED", "").lower() not in ("true", "1", "yes"):
     raise SystemExit("Production SMTP must verify TLS certificates (SMTP_TLS_REJECT_UNAUTHORIZED=true)")
+if web_environment.get("CONDITERA_UNIFIED_DATABASE") != "true":
+    raise SystemExit("Negotiated custom orders require CONDITERA_UNIFIED_DATABASE=true on the unified PG17 runtime")
 if web_environment.get("BACKUP_DIR") != "/app/backups":
     raise SystemExit("Production backups must use the persistent /app/backups mount")
 backup_mounts = [
