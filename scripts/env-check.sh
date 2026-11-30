@@ -192,6 +192,9 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [[ ! "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
     err "BACKUP_AGE_RECIPIENT должен быть корректным age public recipient"
   fi
+  if ! command -v age >/dev/null 2>&1; then
+    err "Для client-side backup encryption установите age на production Docker host"
+  fi
   RESTORE_DB_URL=$(get_env "BACKUP_RESTORE_DATABASE_URL")
   if [[ -n "$DB_URL" && "$RESTORE_DB_URL" == "$DB_URL" ]]; then
     err "BACKUP_RESTORE_DATABASE_URL не может указывать на production DATABASE_URL"
