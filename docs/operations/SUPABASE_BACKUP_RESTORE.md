@@ -15,9 +15,9 @@
 
 `scripts/ops/backup-supabase-runtime.sh` создаёт полный комплект из:
 
-- `database.sql.gz` — логический PG17 dump базы `conditera`;
-- `storage-objects.tar.gz` — архив фактического Docker volume Supabase Storage;
-- `manifest.txt` — версии PostgreSQL/pg_dump, число таблиц, размеры и SHA-256.
+- `database.sql.gz.age` — age-зашифрованный логический PG17 dump базы `conditera`;
+- `storage-objects.tar.gz.age` — age-зашифрованный архив фактического Docker volume Supabase Storage;
+- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256.
 
 Скрипт проверяет gzip/tar, формирует комплект атомарно и отправляет все три файла в отдельный S3-compatible bucket. Перед сообщением об успехе он проверяет удалённый manifest и наличие каждого артефакта в bucket.
 
