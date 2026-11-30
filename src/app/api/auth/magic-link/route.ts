@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { createServerClient } from "@supabase/ssr";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/server";
 import { checkFraudLimit, getClientIP } from "@/lib/anti-fraud";
 
 export const runtime = "nodejs";
@@ -25,7 +26,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     redirectTo.searchParams.set("flow", "magic");
     redirectTo.searchParams.set("returnTo", returnTo);
 
-    const auth = createSupabaseAuthProbeClient();
+    const response = NextResponse.json({
+      ok: true,
+      message: "Если аккаунт существует, письмо со ссылкой для входа отправлено.",
+    });
+    const supabaseUrl = resolveSupabaseServerUrl();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !anonKey) throw new Error("Supabase URL/anon key is not configured");
+
+    // Persist the PKCE verifier in the response cookie so the callback can
+    // exchange the one-time code on the same browser without exposing tokens.
+    const auth = createServerClient(supabaseUrl, anonKey, {
+      auth: { flowType: "pkce", autoRefreshToken: false, persistSession: true, detectSessionInUrl: false },
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (cookies) => {
+          cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        },
+      },
+    });
     const { error } = await auth.auth.signInWithOtp({
       email,
       options: {
@@ -37,11 +56,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // Do not disclose whether the address is registered.
       console.warn("[auth/magic-link] request was not accepted:", error.message);
     }
-
-    return NextResponse.json({
-      ok: true,
-      message: "Если аккаунт существует, письмо со ссылкой для входа отправлено.",
-    });
+    return response;
   } catch (error) {
     console.error("[auth/magic-link] failed:", error);
     return NextResponse.json({ error: "Не удалось отправить ссылку. Попробуйте позже." }, { status: 503 });
