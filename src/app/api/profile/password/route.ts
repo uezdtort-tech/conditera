@@ -1,82 +1,65 @@
 /**
- * PATCH /api/profile/password — смена пароля.
+ * PATCH /api/profile/password — смена пароля в Supabase Auth.
  *
- * Тело: { oldPassword: string, newPassword: string }
- * newPassword: мин. 8 символов, макс. 128.
- *
- * Локальный рантайм (без Docker/GoTrue): пароль хранится в
- * profiles.password_hash (bcrypt, см. src/lib/auth.ts hashPassword).
- * Проверяем старый пароль bcrypt.compare, новый — bcrypt.hash(10).
- * GoTrue-путь (supabase.auth.updateUser) удалён — он недоступен без
- * Docker-стека и ломал бы единый auth-контракт.
+ * Проверяем текущий пароль через изолированный GoTrue probe без выдачи
+ * дополнительной браузерной сессии, затем обновляем пароль в Auth и
+ * отзываем все остальные зарегистрированные устройства.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { getUserFromRequest, hashPassword, verifyPassword } from "@/lib/auth";
+import { getUserFromRequest } from "@/lib/auth";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { revokeAllUserSessions } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
 
 export async function PATCH(request: NextRequest): Promise<NextResponse> {
-  // Auth: единый контракт (Bearer + cookie cd_session)
   const user = await getUserFromRequest(request);
   if (!user) {
     return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
   }
 
   try {
-    const body = await request.json();
-    const { oldPassword, newPassword } = body as { oldPassword?: string; newPassword?: string };
+    const body = await request.json().catch(() => ({}));
+    const { oldPassword, newPassword } = body as { oldPassword?: unknown; newPassword?: unknown };
 
-    if (!oldPassword || !newPassword) {
+    if (typeof oldPassword !== "string" || typeof newPassword !== "string" || !oldPassword || !newPassword) {
       return NextResponse.json({ error: "Укажите старый и новый пароль" }, { status: 400 });
     }
-
-    if (newPassword.length < 8) {
-      return NextResponse.json({ error: "Новый пароль должен быть не менее 8 символов" }, { status: 400 });
-    }
-    if (newPassword.length > 128) {
-      return NextResponse.json({ error: "Новый пароль слишком длинный (макс. 128 символов)" }, { status: 400 });
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return NextResponse.json({ error: "Новый пароль должен содержать от 8 до 128 символов" }, { status: 400 });
     }
     if (oldPassword === newPassword) {
       return NextResponse.json({ error: "Новый пароль должен отличаться от старого" }, { status: 400 });
     }
-
-    // Шаг 1. Проверяем старый пароль против profiles.password_hash (bcrypt).
-    const { data: row, error: fetchError } = await supabaseAdmin
-      .from("profiles")
-      .select("password_hash")
-      .eq("id", user.id)
-      .single();
-
-    if (fetchError || !row) {
-      return NextResponse.json({ error: "Профиль не найден" }, { status: 404 });
+    if (!user.email || !user.sessionId) {
+      return NextResponse.json({ error: "Не удалось подтвердить текущую сессию" }, { status: 401 });
     }
-    if (!row.password_hash) {
-      // Аккаунт создан через внешний провайдер без локального пароля.
-      return NextResponse.json(
-        { error: "Пароль для аккаунта не задан. Используйте вход через провайдера." },
-        { status: 409 }
-      );
-    }
-    const oldOk = await verifyPassword(oldPassword, row.password_hash);
-    if (!oldOk) {
+
+    // Не создаём постоянную GoTrue-сессию и не перезаписываем cookie при проверке.
+    const probe = createSupabaseAuthProbeClient();
+    const { error: verifyError } = await probe.auth.signInWithPassword({
+      email: user.email,
+      password: oldPassword,
+    });
+    if (verifyError) {
       return NextResponse.json({ error: "Старый пароль неверен" }, { status: 403 });
     }
 
-    // Шаг 2. Хешируем и сохраняем новый пароль.
-    const newHash = await hashPassword(newPassword);
-    const { error: updateError } = await supabaseAdmin
-      .from("profiles")
-      .update({ password_hash: newHash })
-      .eq("id", user.id);
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+      password: newPassword,
+    });
     if (updateError) {
-      console.error("[profile/password] update error:", updateError.message);
-      return NextResponse.json({ error: "Не удалось сменить пароль", detail: updateError.message }, { status: 500 });
+      console.error("[profile/password] GoTrue update failed:", updateError.message);
+      return NextResponse.json({ error: "Не удалось сменить пароль" }, { status: 503 });
     }
 
+    // Текущая сессия сохраняется; все другие устройства теряют доступ через
+    // session registry и restrictive RLS guard, даже если их JWT ещё не истёк.
+    await revokeAllUserSessions(user.id, user.sessionId, "password_changed");
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error("[profile/password] exception:", error?.message);
-    return NextResponse.json({ error: "Внутренняя ошибка" }, { status: 500 });
+  } catch (error) {
+    console.error("[profile/password] update failed:", error instanceof Error ? error.message : String(error));
+    return NextResponse.json({ error: "Внутренняя ошибка при смене пароля" }, { status: 503 });
   }
 }
