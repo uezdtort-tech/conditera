@@ -6,11 +6,11 @@ set -Eeuo pipefail
 # Atomic database + Supabase Storage file-volume backup.
 # Database roles/cluster globals are intentionally NOT included; restore requires
 # a bootstrapped Supabase PG cluster with the project's roles and extensions.
-CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-db}"
+CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
 DB_NAME="${SUPABASE_DB_NAME:-conditera}"
 DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
-STORAGE_CONTAINER="${SUPABASE_STORAGE_CONTAINER:-conditera-supabase-storage}"
-STORAGE_MOUNT="${SUPABASE_STORAGE_MOUNT:-/mnt/storage}"
+STORAGE_CONTAINER="${SUPABASE_STORAGE_CONTAINER:-conditera-supabase-runtime}"
+STORAGE_MOUNT="${SUPABASE_STORAGE_MOUNT:-/opt/supabase/services/storage/var/lib/storage}"
 STORAGE_VOLUME=""
 if [[ -n "${SUPABASE_STORAGE_VOLUME:-}" ]]; then
   STORAGE_VOLUME="$SUPABASE_STORAGE_VOLUME"
@@ -43,7 +43,7 @@ docker inspect "$STORAGE_CONTAINER" >/dev/null 2>&1 || fail "Storage container n
 if [[ -z "$STORAGE_VOLUME" ]]; then
   STORAGE_VOLUME="$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"${STORAGE_MOUNT}\"}}{{.Name}}{{end}}{{end}}" "$STORAGE_CONTAINER")"
 fi
-[[ -n "$STORAGE_VOLUME" ]] || fail "cannot resolve volume mounted at /mnt/storage"
+[[ -n "$STORAGE_VOLUME" ]] || fail "cannot resolve volume mounted at /opt/supabase/services/storage/var/lib/storage"
 docker volume inspect "$STORAGE_VOLUME" >/dev/null 2>&1 || fail "Storage volume not found: $STORAGE_VOLUME"
 
 mkdir -p "$BACKUP_DIR"
