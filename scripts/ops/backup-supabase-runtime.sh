@@ -142,6 +142,11 @@ else
     || fail "off-host S3 upload failed"
   AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "${REMOTE_URI}manifest.txt" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
     || fail "remote manifest verification failed"
+  REMOTE_OBJECTS="$(AWS_DEFAULT_REGION="$S3_REGION" aws s3 ls "$REMOTE_URI" --recursive --only-show-errors "${S3_ARGS[@]}")" \
+    || fail "cannot list uploaded S3 backup objects"
+  for artifact in database.sql.gz storage-objects.tar.gz manifest.txt; do
+    grep -Fq "$artifact" <<< "$REMOTE_OBJECTS" || fail "uploaded S3 backup is missing $artifact"
+  done
   echo "off_host_backup=$REMOTE_URI"
 fi
 trap - EXIT
