@@ -39,7 +39,7 @@ export async function GET(
       );
     }
 
-    // RFQ и quote media находятся в Supabase PG15 control plane.
+    // RFQ и quote media находятся в единой базе Supabase PostgreSQL 17.
     const { data: orderSource, error: sourceError } = await supabaseAdmin
       .from("orders")
       .select("source_quote_id")
