@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
-import { checkFraudLimit, getClientIP } from "@/lib/anti-fraud";
+import { checkFraudLimit } from "@/lib/anti-fraud";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Укажите корректный email" }, { status: 400 });
     }
 
-    const limit = await checkFraudLimit("login", getClientIP(request));
+    const limit = await checkFraudLimit(request, "login");
     if (!limit.allowed) {
       return NextResponse.json({ error: "Слишком много попыток. Попробуйте позже." }, { status: 429 });
     }
