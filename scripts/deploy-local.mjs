@@ -9,7 +9,7 @@
  *
  * Шаги (каждый пишется в журнал через scripts/lib/agent-log.mjs):
  *   env    — наличие .env.local и обязательных ключей DATABASE_URL,
- *            JWT_SECRET, JWT_REFRESH_SECRET. Значения НЕ печатаются и НЕ
+ *            JWT_SECRET (GoTrue). Значения НЕ печатаются и НЕ
  *            логируются — только факт наличия и длина (≥ 16 = норма);
  *            отсутствие файла/ключа = FAIL.
  *   db     — статус embedded PostgreSQL: `node scripts/db/runtime.mjs status`
@@ -42,7 +42,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(require.resolve("./deploy-local.mjs")), "..");
 
 const ENV_LOCAL = path.join(ROOT, ".env.local");
-const REQUIRED_KEYS = ["DATABASE_URL", "JWT_SECRET", "JWT_REFRESH_SECRET"];
+const REQUIRED_KEYS = ["DATABASE_URL", "JWT_SECRET"];
 const MIN_SECRET_LENGTH = 16;
 const HEALTH_URL = "http://127.0.0.1:3000/api/health";
 const HEALTH_TIMEOUT_MS = 3000;
