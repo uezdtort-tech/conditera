@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SignJWT } from "jose";
 
 type QueryResult = {
   data: unknown;
@@ -12,6 +13,8 @@ const mocked = vi.hoisted(() => ({
   from: vi.fn(),
 }));
 
+vi.mock("@/lib/session-registry", () => ({ isUserSessionActive: vi.fn(async () => true) }));
+
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
     from: mocked.from,
@@ -22,7 +25,6 @@ let auth: typeof import("@/lib/auth");
 
 beforeAll(async () => {
   process.env.JWT_SECRET = "unit-test-jwt-secret-at-least-32-characters";
-  process.env.JWT_REFRESH_SECRET = "unit-test-refresh-secret-at-least-32-characters";
 
   mocked.from.mockImplementation(() => {
     const result = mocked.results.shift() ?? { data: null, error: null };
@@ -47,17 +49,70 @@ describe("getUserFromRequest — серверная проверка актуа�
   const userId = "11111111-1111-4111-8111-111111111111";
 
   async function requestWithToken() {
-    const token = await auth.createAccessToken({
-      userId,
+    const token = await new SignJWT({
+      sub: userId,
+      session_id: "22222222-2222-4222-8222-222222222222",
+      role: "authenticated",
       email: "stale-token@example.test",
       name: "Устаревшее имя",
       roles: ["SUPER_ADMIN"],
       accountType: "legal",
-    });
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
     return new Request("https://conditera.test/api/private", {
       headers: { Authorization: `Bearer ${token}` },
     });
   }
+
+  it("не принимает cookie другого Supabase project", async () => {
+    const token = await new SignJWT({
+      sub: userId,
+      session_id: "22222222-2222-4222-8222-222222222222",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
+    const request = new Request("https://conditera.test/api/private", {
+      headers: {
+        cookie: `sb-another-project-auth-token=${encodeURIComponent(JSON.stringify({
+          access_token: token,
+          refresh_token: "unused",
+        }))}`,
+      },
+    });
+
+    await expect(auth.getUserFromRequest(request)).resolves.toBeNull();
+    expect(mocked.from).not.toHaveBeenCalled();
+  });
+
+  it("отклоняет legacy app-JWT без GoTrue session_id до обращения к БД", async () => {
+    const legacyToken = await new SignJWT({
+      userId,
+      sid: "legacy-session",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(userId)
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
+    const request = new Request("https://conditera.test/api/private", {
+      headers: { Authorization: `Bearer ${legacyToken}` },
+    });
+
+    await expect(auth.getUserFromRequest(request)).resolves.toBeNull();
+    expect(mocked.from).not.toHaveBeenCalled();
+  });
 
   it("возвращает профиль и роли из БД, игнорируя устаревшие claims JWT", async () => {
     mocked.results.push(
