@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Load the trusted production environment for off-host S3 and shadow-PG credentials.
+ENV_FILE="${CONDItERA_ENV_FILE:-.env.production}"
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+fi
+
 # Atomic database + Supabase Storage file-volume backup.
 # Database roles/cluster globals are intentionally NOT included; restore requires
 # a bootstrapped Supabase PG cluster with the project's roles and extensions.
