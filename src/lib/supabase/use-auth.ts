@@ -129,11 +129,16 @@ export function useSignIn() {
   const router = useRouter();
   return useMutation({
     mutationFn: async ({ email, password }: SignInInput) => {
-      const { data, error } = await supabaseBrowser.auth.signInWithPassword({
-        email,
-        password,
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
       });
-      if (error) throw error;
+      const data = await response.json().catch(() => ({})) as { error?: string; tfaRequired?: boolean; user?: unknown };
+      if (!response.ok) throw new Error(data.error || "Не удалось войти");
+      if (data.tfaRequired) throw new Error("Для аккаунта включена 2FA. Завершите вход через основную форму авторизации.");
+      if (!data.user) throw new Error("Сервер не вернул пользователя");
       return data;
     },
     onSuccess: () => {
@@ -154,23 +159,23 @@ interface SignUpInput {
   password: string;
   name: string;
   phone?: string;
+  consentPd: boolean;
+  consentTerms: boolean;
+  consentOffer: boolean;
 }
 
 export function useSignUp() {
   const router = useRouter();
   return useMutation({
-    mutationFn: async ({ email, password, name, phone }: SignUpInput) => {
-      const { data, error } = await supabaseBrowser.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            name,
-            phone,
-          },
-        },
+    mutationFn: async (input: SignUpInput) => {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
       });
-      if (error) throw error;
+      const data = await response.json().catch(() => ({})) as { error?: string; needsConfirmation?: boolean };
+      if (!response.ok) throw new Error(data.error || "Не удалось зарегистрироваться");
       return data;
     },
     onSuccess: (_data, variables) => {
@@ -189,13 +194,14 @@ export function useSignUp() {
 export function useMagicLink() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const { error } = await supabaseBrowser.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
+      const response = await fetch("/api/auth/magic-link", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
       });
-      if (error) throw error;
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Не удалось отправить ссылку");
     },
     onSuccess: (_data, email) => {
       toast.success("Письмо отправлено!", {
@@ -213,8 +219,12 @@ export function useSignOut() {
   const router = useRouter();
   return useMutation({
     mutationFn: async () => {
-      const { error } = await supabaseBrowser.auth.signOut();
-      if (error) throw error;
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Не удалось завершить сессию");
     },
     onSuccess: () => {
       toast.success("Вы вышли из системы");
@@ -291,10 +301,14 @@ export function useOAuth() {
 export function useResetPassword() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const { error } = await supabaseBrowser.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/reset-password`,
+      const response = await fetch("/api/auth/password/reset", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
       });
-      if (error) throw error;
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Не удалось отправить ссылку");
     },
     onSuccess: (_data, email) => {
       toast.success("Письмо отправлено", {
@@ -312,10 +326,14 @@ export function useUpdatePassword() {
   const router = useRouter();
   return useMutation({
     mutationFn: async ({ newPassword }: { newPassword: string }) => {
-      const { error } = await supabaseBrowser.auth.updateUser({
-        password: newPassword,
+      const response = await fetch("/api/auth/password/update", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword }),
       });
-      if (error) throw error;
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Не удалось изменить пароль");
     },
     onSuccess: () => {
       toast.success("Пароль изменён", {
