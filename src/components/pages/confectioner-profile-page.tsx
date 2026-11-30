@@ -132,7 +132,7 @@ export function ConfectionerProfilePage() {
       <div className="marketplace-maker-content container mx-auto px-4">
         {/* Profile header */}
         <div className="relative -mt-16 mb-6">
-          <div className="flex flex-col sm:flex-row gap-4 items-start">
+          <div className="marketplace-maker-identity flex flex-col sm:flex-row gap-4 items-start">
             <Avatar className="h-24 w-24 sm:h-32 sm:w-32 border-4 border-background shadow-lg shrink-0">
               <AvatarImage src={confectioner.avatar} alt={confectioner.businessName} />
               <AvatarFallback className="text-2xl">
@@ -141,7 +141,7 @@ export function ConfectionerProfilePage() {
             </Avatar>
 
             <div className="flex-1 pt-2 sm:pt-16">
-              <div className="flex flex-wrap items-center gap-2 mb-2">
+              <div className="marketplace-maker-title flex flex-wrap items-center gap-2 mb-2">
                 <h1 className="font-display text-2xl sm:text-3xl font-bold">
                   {confectioner.businessName}
                 </h1>
@@ -158,7 +158,7 @@ export function ConfectionerProfilePage() {
                 <Badge variant="outline">{tariff.name}</Badge>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-3">
+              <div className="marketplace-maker-meta flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-3">
                 <span className="flex items-center gap-1">
                   <MapPin className="h-4 w-4" />
                   {confectioner.city}
