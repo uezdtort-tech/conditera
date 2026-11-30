@@ -39,9 +39,15 @@ function redirectWithError(request: NextRequest, message: string): NextResponse 
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const code = request.nextUrl.searchParams.get("code");
-  const flow = request.nextUrl.searchParams.get("flow") === "recovery" ? "recovery" : "magic";
+  const tokenHash = request.nextUrl.searchParams.get("token_hash");
+  const flowValue = request.nextUrl.searchParams.get("flow");
+  const flow = flowValue === "recovery" ? "recovery" : flowValue === "signup" ? "signup" : "magic";
+  const otpType = request.nextUrl.searchParams.get("type");
   const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow);
-  if (!code) return redirectWithError(request, "Ссылка недействительна или уже использована. Запросите новую.");
+  const isSignupToken = flow === "signup" && Boolean(tokenHash) && otpType === "signup";
+  if (!code && !isSignupToken) {
+    return redirectWithError(request, "Ссылка недействительна или уже использована. Запросите новую.");
+  }
 
   const supabaseUrl = resolveSupabaseServerUrl();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -63,7 +69,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   });
 
   try {
-    const { data, error } = await auth.auth.exchangeCodeForSession(code);
+    const { data, error } = isSignupToken
+      ? await auth.auth.verifyOtp({ token_hash: tokenHash!, type: "signup" })
+      : await auth.auth.exchangeCodeForSession(code!);
     if (error || !data.session || !data.user?.id) {
       console.warn("[auth/callback] code exchange failed:", error?.message ?? "session missing");
       return redirectWithError(request, "Не удалось подтвердить ссылку. Запросите новую.");
@@ -72,7 +80,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const userId = data.user.id;
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("profiles")
-      .select("id, is_blocked, deleted_at")
+      .select("id, email, name, is_blocked, deleted_at")
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profile || profile.deleted_at || profile.is_blocked) {
@@ -91,18 +99,28 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       await revokeAllUserSessions(userId, undefined, "password_recovery");
     }
 
-    await createUserSession(
-      userId,
-      request,
-      flow === "recovery" ? "password_recovery" : "magic_link",
-      sessionId
-    );
+    const authMethod = flow === "recovery"
+      ? "password_recovery"
+      : flow === "signup"
+        ? "registration"
+        : "magic_link";
+    await createUserSession(userId, request, authMethod, sessionId);
 
     const finalResponse = await setSessionCookies(response, request, {
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
     });
     finalResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (flow === "signup") {
+      import("@/lib/email")
+        .then(({ sendTemplateEmail }) => sendTemplateEmail("welcome", {
+          to: profile.email,
+          toName: profile.name || undefined,
+          userId,
+          params: { name: profile.name || "Пользователь", email: profile.email },
+        }))
+        .catch((welcomeError) => console.warn("[auth/callback] welcome email failed:", welcomeError));
+    }
     return finalResponse;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
