@@ -112,17 +112,17 @@ export function ConfectionerProfilePage() {
   return (
     <div className="marketplace-maker">
       {/* Cover */}
-      <div className="marketplace-maker-hero relative h-64 sm:h-[30rem] bg-gradient-to-br from-primary/20 via-accent to-primary/10 overflow-hidden">
+      <div className="marketplace-maker-hero relative h-56 sm:h-[26rem] bg-muted overflow-hidden">
         {confectioner.cover && (
           <img
             src={confectioner.cover}
             alt=""
-            className="w-full h-full object-cover opacity-70" loading="lazy" decoding="async" />
+            className="w-full h-full object-cover" loading="lazy" decoding="async" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10" />
         <button
           onClick={() => navigate("confectioners")}
-          className="absolute top-4 left-4 bg-background/80 backdrop-blur px-3 py-1.5 rounded-md text-sm hover:bg-background"
+          className="absolute top-4 left-4 bg-background/95 border border-border px-3 py-2 rounded-lg text-sm shadow-sm hover:bg-background"
         >
           <ChevronLeft className="h-4 w-4 inline mr-1" />
           Назад
@@ -131,9 +131,9 @@ export function ConfectionerProfilePage() {
 
       <div className="marketplace-maker-content container mx-auto px-4">
         {/* Profile header */}
-        <div className="relative -mt-16 mb-6">
-          <div className="marketplace-maker-identity flex flex-col sm:flex-row gap-4 items-start">
-            <Avatar className="h-24 w-24 sm:h-32 sm:w-32 border-4 border-background shadow-lg shrink-0">
+        <div className="relative -mt-14 mb-8">
+          <div className="marketplace-maker-identity flex flex-col sm:flex-row gap-5 items-start bg-background rounded-2xl border border-border/70 p-4 sm:p-6 shadow-sm">
+            <Avatar className="h-24 w-24 sm:h-32 sm:w-32 border-4 border-background shadow-md shrink-0">
               <AvatarImage src={confectioner.avatar} alt={confectioner.businessName} />
               <AvatarFallback className="text-2xl">
                 {confectioner.businessName.slice(0, 2)}
@@ -262,7 +262,7 @@ export function ConfectionerProfilePage() {
 
         {/* Tabs */}
         <Tabs defaultValue="products">
-          <TabsList className="flex-wrap h-auto">
+          <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl bg-muted/70 p-1">
             <TabsTrigger value="products">Товары ({productsList.length})</TabsTrigger>
             <TabsTrigger value="portfolio">Портфолио</TabsTrigger>
             <TabsTrigger value="channel">Канал ({posts.length})</TabsTrigger>
@@ -284,7 +284,7 @@ export function ConfectionerProfilePage() {
                 У кондитера пока нет товаров в каталоге
               </Card>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
                 {productsList.map((p) => (
                   <ProductCard key={p.id} product={p} />
                 ))}
@@ -293,7 +293,7 @@ export function ConfectionerProfilePage() {
           </TabsContent>
 
           <TabsContent value="portfolio" className="mt-6">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
               {confectioner.portfolioImages.map((img, i) => (
                 <div
                   key={i}
