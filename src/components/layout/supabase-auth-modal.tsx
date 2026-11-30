@@ -150,7 +150,7 @@ export function SupabaseAuthModal({
   };
 
   const handleOAuth = (provider: "google" | "yandex" | "vk"): void => {
-    if (mode === "register" && (!agreeToTerms || !agreeToPrivacy)) {
+    if (mode === "register" && (!agreeToTerms || !agreeToPrivacy || !agreeToOffer)) {
       toast.error("Для регистрации через соцсеть подтвердите пользовательское соглашение и обработку персональных данных");
       return;
     }
@@ -158,6 +158,7 @@ export function SupabaseAuthModal({
       provider,
       consentPd: mode === "register" && agreeToPrivacy,
       consentTerms: mode === "register" && agreeToTerms,
+      consentOffer: mode === "register" && agreeToOffer,
     });
   };
 
