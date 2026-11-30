@@ -233,6 +233,15 @@ check_optional "GOOGLE_CLIENT_ID" "Google OAuth — кнопка «Войти ч
 check_optional "GOOGLE_OAUTH_REDIRECT" "Google OAuth — redirect URI"
 check_optional "VK_CLIENT_ID" "VK OAuth — кнопка «Войти через VK»"
 check_optional "VK_OAUTH_REDIRECT" "VK OAuth — redirect URI"
+if [ "$MODE_LABEL" = "production" ]; then
+  check_required "YANDEX_CLIENT_ID" "Yandex ID OAuth client"
+  check_required "YANDEX_OAUTH_REDIRECT" "Yandex OAuth callback URL"
+  check_required "GOOGLE_CLIENT_ID" "Google OAuth client"
+  check_required "GOOGLE_CLIENT_SECRET" "Google OAuth client secret"
+  check_required "GOOGLE_OAUTH_REDIRECT" "Google OAuth callback URL"
+  check_required "VK_CLIENT_ID" "VK ID OAuth client"
+  check_required "VK_OAUTH_REDIRECT" "VK ID OAuth callback URL"
+fi
 echo ""
 
 # ===== Telegram =====
@@ -246,6 +255,10 @@ echo ""
 echo -e "${BOLD}[YOOKASSA — платежи]${NC}"
 check_optional "YOOKASSA_SHOP_ID" "Shop ID от YooKassa"
 check_optional "YOOKASSA_SECRET_KEY" "Secret Key от YooKassa"
+if [ "$MODE_LABEL" = "production" ]; then
+  check_required "YOOKASSA_SHOP_ID" "production Shop ID от YooKassa"
+  check_required "YOOKASSA_SECRET_KEY" "production Secret Key от YooKassa"
+fi
 echo ""
 
 # ===== SMTP =====
@@ -255,6 +268,13 @@ check_required "SMTP_FROM" "адрес отправителя"
 if [ "$MODE_LABEL" = "production" ]; then
   check_required "SMTP_PORT" "порт SMTP"
   check_required "SMTP_SECURE" "true для 465, false для 587"
+  check_required "SMTP_USER" "SMTP authentication user"
+  check_required "SMTP_PASSWORD" "SMTP authentication password"
+  check_required "SMTP_TLS_REJECT_UNAUTHORIZED" "SMTP TLS certificate verification"
+  SMTP_TLS_VERIFY=$(get_env "SMTP_TLS_REJECT_UNAUTHORIZED")
+  if [[ "$SMTP_TLS_VERIFY" != "true" ]]; then
+    err "SMTP_TLS_REJECT_UNAUTHORIZED должен быть true в production"
+  fi
 fi
 echo ""
 
