@@ -1,124 +1,85 @@
 /**
- * POST /api/auth/refresh — обновить access token по refresh token.
- *
- * Логика:
- *   1. Получить refreshToken из тела запроса
- *   2. verifyRefreshToken — проверка подписи и срока действия
- *   3. Найти пользователя по payload.userId в profiles
- *   4. Проверить is_blocked (если заблокирован — отказать)
- *   5. Получить роли пользователя из user_roles
- *   6. Создать новый access token через createAccessToken
- *
- * Auth: PUBLIC endpoint (используется для обновления сессии)
- *
- * Соответствует таблицам: profiles, user_roles
+ * POST /api/auth/refresh — refresh исключительно через Supabase GoTrue.
+ * Никакие app-JWT и собственные refresh-JTI больше не выпускаются.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { verifyRefreshToken, createAccessToken } from "@/lib/auth";
-import {
-  REFRESH_COOKIE,
-  clearSessionCookies,
-} from "@/lib/session-cookies";
+import { isUserSessionActive } from "@/lib/session-registry";
+import { setSessionCookies, clearSessionCookies, getSessionTokensFromRequest } from "@/lib/session-cookies";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { enforceRateLimit, getClientIP } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
-interface RefreshRequestBody {
-  refreshToken?: string;
-}
+interface RefreshRequestBody { refreshToken?: string; }
 
-/**
- * POST /api/auth/refresh — обновить access token.
- */
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    // Rate-limit: защита от перебора refresh-токенов (10/min с IP)
     const ip = getClientIP(request);
     const blocked = await enforceRateLimit(request, `auth-refresh:${ip}`, 10, 60_000);
     if (blocked) return blocked;
 
-    // Тело может быть пустым (браузерный поток) — тогда refresh-токен
-    // берём из httpOnly cookie cd_refresh (кладут login/register-2FA).
-    const { data: refreshBody } = await safeJsonBody<RefreshRequestBody>(request);
-    const bodyToken =
-      typeof refreshBody?.refreshToken === "string" ? refreshBody.refreshToken.trim() : "";
-    const cookieToken = request.cookies.get(REFRESH_COOKIE)?.value?.trim() || "";
-    const refreshToken = bodyToken || cookieToken;
-
+    const { data: body } = await safeJsonBody<RefreshRequestBody>(request);
+    const storedTokens = getSessionTokensFromRequest(request);
+    const refreshToken = (typeof body?.refreshToken === "string" ? body.refreshToken.trim() : "")
+      || storedTokens?.refresh_token || "";
     if (!refreshToken) {
-      return NextResponse.json(
-        { error: "Refresh token обязателен (тело или cookie cd_refresh)" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "GoTrue refresh token обязателен" }, { status: 400 });
     }
 
-    // 1. Verify refresh token signature + expiration
-    const payload = await verifyRefreshToken(refreshToken);
-    if (!payload) {
-      return NextResponse.json(
-        { error: "Недействительный refresh token" },
-        { status: 401 }
-      );
+    const url = process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (!url || !anonKey) {
+      return NextResponse.json({ error: "Сервис авторизации временно недоступен" }, { status: 503 });
     }
 
-    // 2. Найти пользователя
-    const { data: user, error } = await supabaseAdmin
-      .from("profiles")
-      .select("id, email, name, is_blocked, account_type, deleted_at")
-      .eq("id", payload.userId)
-      .maybeSingle();
-
-    if (error || !user) {
-      return NextResponse.json(
-        { error: "Пользователь не найден" },
-        { status: 403 }
-      );
-    }
-
-    if (user.deleted_at) {
-      return NextResponse.json({ error: "Аккаунт удалён" }, { status: 403 });
-    }
-
-    if (user.is_blocked) {
-      // ZV33-8d FIX A (D1): единый контракт блокировки + очистка сессионных
-      // cookie — браузер не может бесконечно пересобирать сессию по
-      // cd_refresh (раньше возвращался 403 с другим телом, но cookie жили).
-      const blockedResponse = NextResponse.json(
-        { error: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" },
-        { status: 403 }
-      );
-      return clearSessionCookies(blockedResponse);
-    }
-
-    // 3. Получить активные роли пользователя
-    const { data: rolesData, error: rolesError } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("is_active", true);
-    if (rolesError) {
-      console.error("[auth/refresh] active role lookup failed; refusing token refresh:", rolesError.message);
-      return NextResponse.json({ error: "Не удалось проверить права доступа" }, { status: 503 });
-    }
-    const roles = (rolesData || []).map((r: any) => r.role as string);
-
-    // 4. Создать новый access token
-    const newAccessToken = await createAccessToken({
-      userId: user.id,
-      email: user.email,
-      name: user.name || user.email?.split("@")[0] || "Пользователь",
-      roles,
-      accountType: user.account_type,
+    const client = createClient(url, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
+    const { data, error } = await client.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (error || !data.session || !data.user) {
+      const response = clearSessionCookies(NextResponse.json(
+        { error: "Сессия истекла или отозвана. Войдите снова." }, { status: 401 }
+      ));
+      return response;
+    }
 
-    return NextResponse.json({ accessToken: newAccessToken });
-  } catch (error: any) {
-    console.error("Refresh error:", error?.message);
-    return NextResponse.json(
-      { error: "Внутренняя ошибка сервера", detail: error?.message },
-      { status: 500 }
-    );
+    const claimsPart = data.session.access_token.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
+    if (!claims.session_id || claims.sub !== data.user.id ||
+        !(await isUserSessionActive(claims.session_id, data.user.id))) {
+      return clearSessionCookies(NextResponse.json(
+        { error: "Сессия завершена или отозвана. Войдите снова." }, { status: 401 }
+      ));
+    }
+
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("id, is_blocked, deleted_at")
+      .eq("id", data.user.id)
+      .maybeSingle();
+    if (profileError || !profile) {
+      return NextResponse.json({ error: "Не удалось проверить профиль" }, { status: 503 });
+    }
+    if (profile.deleted_at || profile.is_blocked) {
+      return clearSessionCookies(NextResponse.json(
+        { error: profile.deleted_at ? "ACCOUNT_DELETED" : "ACCOUNT_BLOCKED" }, { status: 403 }
+      ));
+    }
+
+    const response = NextResponse.json({
+      accessToken: data.session.access_token,
+      expiresAt: data.session.expires_at,
+    });
+    return await setSessionCookies(response, request, {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    });
+  } catch (error) {
+    console.error("[auth/refresh] GoTrue refresh failed:", error instanceof Error ? error.message : String(error));
+    return NextResponse.json({ error: "Не удалось обновить сессию" }, { status: 503 });
   }
 }
