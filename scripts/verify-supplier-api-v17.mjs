@@ -105,7 +105,7 @@ async function main() {
   // Локальная dev-БД: снимаем лимиты, исчерпанные предыдущими тестовыми
   // прогонами (записи anti-fraud от наших же тестов, продуктовых данных нет).
   const cleared = await seedPool.query(
-    "DELETE FROM order_fraud_logs WHERE created_at > NOW() - INTERVAL '1 hour' AND action IN ('login','register')"
+    "DELETE FROM public.fraud_log WHERE created_at > NOW() - INTERVAL '1 hour' AND event_type IN ('login','register')"
   );
   if (cleared.rowCount > 0) console.log(`(anti-fraud test logs cleared: ${cleared.rowCount})`);
 
