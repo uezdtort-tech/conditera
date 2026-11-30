@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { serverLogout } from "@/lib/api-client";
 import type { Profile, user_role, UserWithRoles } from "@/lib/supabase/types";
 
 // ==================== useAuth — текущий пользователь ====================
@@ -219,12 +220,7 @@ export function useSignOut() {
   const router = useRouter();
   return useMutation({
     mutationFn: async () => {
-      const response = await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      const data = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) throw new Error(data.error || "Не удалось завершить сессию");
+      await serverLogout();
     },
     onSuccess: () => {
       toast.success("Вы вышли из системы");
