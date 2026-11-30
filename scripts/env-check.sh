@@ -183,6 +183,11 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [[ -n "$DB_URL" && "$RESTORE_DB_URL" == "$DB_URL" ]]; then
     err "BACKUP_RESTORE_DATABASE_URL не может указывать на production DATABASE_URL"
   fi
+  SOURCE_HOST=$(printf '%s' "$DIRECT_DB_URL" | sed -E 's#^[^:]+://[^@]*@([^:/?]+).*#\1#')
+  RESTORE_HOST=$(printf '%s' "$RESTORE_DB_URL" | sed -E 's#^[^:]+://[^@]*@([^:/?]+).*#\1#')
+  if [[ -n "$SOURCE_HOST" && "$SOURCE_HOST" == "$RESTORE_HOST" ]]; then
+    err "BACKUP_RESTORE_DATABASE_URL должен указывать на отдельный PostgreSQL cluster, не на тот же host"
+  fi
 fi
 echo ""
 
