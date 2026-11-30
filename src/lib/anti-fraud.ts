@@ -15,7 +15,7 @@
  *  - review: не более 10 отзывов в час с IP (защита от накруток)
  *
  * Храним SHA-256 hash IP (не raw IP — для GDPR/152-ФЗ).
- * Логи старее 24 часов удаляет /api/cron/cleanup.
+ * Логи антифрода хранятся до 30 дней и удаляются /api/cron/cleanup.
  *
  * Также: детект подозрительной активности — один пользователь делает заказы
  * с 5+ разных IP за 24 часа → флаг risk.
@@ -48,7 +48,11 @@ export const LIMITS: Record<FraudAction, RateLimitConfig> = {
  * Соль в env позволяет обнулить хэши при смене (право на забвение).
  */
 export function hashIp(ip: string): string {
-  const salt = process.env.IP_HASH_SALT || "conditera-ip-salt";
+  const configuredSalt = process.env.IP_HASH_SALT?.trim();
+  if (!configuredSalt && process.env.NODE_ENV === "production") {
+    throw new Error("IP_HASH_SALT is required in production anti-fraud");
+  }
+  const salt = configuredSalt || "conditera-development-only-ip-salt";
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
 }
 
@@ -121,13 +125,17 @@ export async function checkFraudLimit(
   // Прежний порядок (count → insert) при N конкурентных запросах позволял
   // всем пройти до первой записи — лимит занижался. Теперь каждая попытка
   // даёт ровно одну запись: гонка не размывает счётчик.
-  const { error: logErr } = await supabaseAdmin.from("order_fraud_logs").insert({
-    ip_hash: ipHash,
-    device_fp: deviceFp || null,
-    user_id: userId || null,
-    action,
-    created_at: new Date().toISOString(),
-  });
+  const { data: logEntry, error: logErr } = await supabaseAdmin
+    .from("fraud_log")
+    .insert({
+      ip_hash: ipHash,
+      fingerprint: deviceFp || null,
+      user_id: userId || null,
+      event_type: action,
+      created_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
 
   if (logErr) {
     console.warn("[anti-fraud] log insert failed:", logErr.message);
@@ -142,10 +150,10 @@ export async function checkFraudLimit(
 
   // Считаем попытки за последний час (включая только что записанную)
   const { count, error } = await supabaseAdmin
-    .from("order_fraud_logs")
+    .from("fraud_log")
     .select("id", { count: "exact", head: true })
     .eq("ip_hash", ipHash)
-    .eq("action", action)
+    .eq("event_type", action)
     .gte("created_at", hourAgoIso);
 
   if (error) {
@@ -160,8 +168,17 @@ export async function checkFraudLimit(
 
   const recentCount = count || 0;
   const resetAt = now + 60 * 60 * 1000;
+  const markBlocked = async (rule: string) => {
+    if (!logEntry?.id) return;
+    const { error: markError } = await supabaseAdmin
+      .from("fraud_log")
+      .update({ is_blocked: true, risk_score: 100, triggered_rules: [rule] })
+      .eq("id", logEntry.id);
+    if (markError) console.warn("[anti-fraud] blocked-event update failed:", markError.message);
+  };
 
   if (recentCount > config.maxPerHour) {
+    await markBlocked("RATE_LIMIT_HOURLY");
     // Отклонённая попытка остаётся в логе: окно расходуется и на отказы —
     // осознанный strict-режим против брутфорса/масс-регистрации.
     return {
@@ -178,10 +195,10 @@ export async function checkFraudLimit(
   // мог держать ровно maxPerHour попыток каждый час = до 24*maxPerHour в сутки.
   const dayAgoIso = new Date(now - 24 * 60 * 60 * 1000).toISOString();
   const { count: dayCount, error: dayErr } = await supabaseAdmin
-    .from("order_fraud_logs")
+    .from("fraud_log")
     .select("id", { count: "exact", head: true })
     .eq("ip_hash", ipHash)
-    .eq("action", action)
+    .eq("event_type", action)
     .gte("created_at", dayAgoIso);
 
   if (dayErr) {
@@ -195,6 +212,7 @@ export async function checkFraudLimit(
   }
 
   if ((dayCount || 0) > config.maxPerDay) {
+    await markBlocked("RATE_LIMIT_DAILY");
     return {
       allowed: false,
       reason: `Превышен суточный лимит ${action} (${config.maxPerDay}/24ч с вашего IP). Попробуйте позже.`,
@@ -225,10 +243,11 @@ export async function detectSuspiciousActivity(userId: string): Promise<{
   // Для оптимизации используем raw SQL через RPC, если есть.
   // Здесь берём только ip_hash — небольшой объём данных.
   const { data, error } = await supabaseAdmin
-    .from("order_fraud_logs")
+    .from("fraud_log")
     .select("ip_hash")
     .eq("user_id", userId)
-    .eq("action", "order_create")
+    .eq("event_type", "order_create")
+    .not("ip_hash", "is", null)
     .gte("created_at", dayAgoIso);
 
   if (error) {
@@ -258,9 +277,10 @@ export async function listSuspiciousUsers(limit: number = 50): Promise<
   const dayAgoIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   const { data, error } = await supabaseAdmin
-    .from("order_fraud_logs")
+    .from("fraud_log")
     .select("user_id, ip_hash")
-    .eq("action", "order_create")
+    .eq("event_type", "order_create")
+    .not("ip_hash", "is", null)
     .gte("created_at", dayAgoIso)
     .not("user_id", "is", null)
     .limit(1000); // safety cap — за день может быть много логов
