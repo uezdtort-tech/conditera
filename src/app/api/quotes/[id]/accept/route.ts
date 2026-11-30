@@ -164,6 +164,27 @@ export async function POST(
     metadata: { confirmation_url: paymentUrl, source: "accepted_quote", quote_id: quoteId },
   });
   if (ledgerError) {
+    // Concurrent retries use the same YooKassa Idempotence-Key and can receive
+    // the same provider payment ID. Re-read that exact row before returning a
+    // failure; never attach a payment belonging to another order.
+    if (ledgerError.code === "23505") {
+      const { data: racedPayment, error: racedLookupError } = await supabaseAdmin
+        .from("payments")
+        .select("order_id, amount, metadata")
+        .eq("yookassa_payment_id", paymentId)
+        .maybeSingle();
+      const racedUrl = (racedPayment?.metadata as { confirmation_url?: string } | null)?.confirmation_url;
+      if (!racedLookupError && racedPayment?.order_id === row.order_id &&
+          Number(racedPayment.amount) === Number(row.amount_rub) && racedUrl === paymentUrl) {
+        return NextResponse.json({
+          orderId: row.order_id,
+          orderNumber: row.order_number,
+          total: Number(row.amount_rub),
+          paymentUrl: racedUrl,
+          isStub: !isYookassaConfigured(),
+        });
+      }
+    }
     console.error("[quote-accept] payment ledger insert failed:", ledgerError.message);
     return NextResponse.json({
       error: "Не удалось зафиксировать платёж. Повторите попытку.",
