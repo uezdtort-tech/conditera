@@ -17,6 +17,7 @@ services:
     profiles: !override []
     environment: !override
       - APP_VERSION=${WEB_TAG:-dev}
+      - CONDITERA_UNIFIED_DATABASE=true
       - DATABASE_URL=postgresql://conditera_app:${APP_DATABASE_PASSWORD:?APP_DATABASE_PASSWORD required}@supabase-runtime:5432/conditera?schema=public
       - DIRECT_DATABASE_URL=postgresql://conditera_app:${APP_DATABASE_PASSWORD:?APP_DATABASE_PASSWORD required}@supabase-runtime:5432/conditera?schema=public
       - BACKUP_DATABASE_URL=postgresql://conditera_backup:${BACKUP_DATABASE_PASSWORD:?BACKUP_DATABASE_PASSWORD required}@supabase-runtime:5432/conditera
