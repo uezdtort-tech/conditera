@@ -42,10 +42,10 @@ export function ConfectionerCard({ confectioner }: { confectioner: Confectioner 
   return (
     <Card
       onClick={() => navigate("confectioner-profile", { id: confectioner.id })}
-      className="card-hover group cursor-pointer overflow-hidden p-0"
+      className="marketplace-maker-card card-hover group cursor-pointer overflow-hidden rounded-xl border-border/70 bg-card p-0 shadow-none"
     >
       {/* Cover */}
-      <div className="relative h-24 bg-gradient-to-br from-primary/10 via-accent to-primary/5 overflow-hidden">
+      <div className="marketplace-maker-cover relative h-36 sm:h-40 bg-gradient-to-br from-primary/10 via-accent to-primary/5 overflow-hidden">
         {confectioner.cover && (
           <img
             src={confectioner.cover}
@@ -69,7 +69,7 @@ export function ConfectionerCard({ confectioner }: { confectioner: Confectioner 
         )}
       </div>
 
-      <div className="px-4 pb-4 -mt-10 space-y-3">
+      <div className="px-5 pb-5 -mt-9 space-y-3.5">
         {/* Avatar */}
         <div className="flex items-end justify-between">
           <Avatar className="h-16 w-16 border-4 border-card shadow-sm">
