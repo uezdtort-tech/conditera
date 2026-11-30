@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { resolveSupabaseServerUrl } from "@/lib/supabase/server";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { checkFraudLimit, getClientIP } from "@/lib/anti-fraud";
 
 export const runtime = "nodejs";
