@@ -276,6 +276,23 @@ export const EMAIL_TEMPLATES = {
     `, "Добро пожаловать"),
   }),
 
+  // === Подтверждение email ===
+  email_confirmation: (params: {
+    name: string;
+    email: string;
+    confirmationUrl: string;
+  }): EmailTemplate => ({
+    subject: "Подтвердите email — «Уездный кондитер»",
+    text: `Здравствуйте, ${params.name}!\n\nЧтобы завершить регистрацию в «Уездном кондитере», подтвердите адрес ${params.email} по ссылке:\n${params.confirmationUrl}\n\nСсылка одноразовая и действует ограниченное время. Если вы не регистрировались, проигнорируйте это письмо.\n\nКоманда «Уездного кондитера»`,
+    html: renderLayout(`
+      <h2>Подтвердите ваш email</h2>
+      <p>Здравствуйте, ${params.name}!</p>
+      <p>Чтобы завершить регистрацию в «Уездном кондитере», подтвердите адрес <strong>${params.email}</strong>.</p>
+      <a href="${params.confirmationUrl}" class="button">Подтвердить email</a>
+      <p style="color:#999;font-size:14px;">Ссылка одноразовая и действует ограниченное время. Если вы не регистрировались, проигнорируйте это письмо.</p>
+    `, "Подтверждение email"),
+  }),
+
   // === Новый заказ (клиенту) ===
   order_created: (params: {
     orderNumber: string
