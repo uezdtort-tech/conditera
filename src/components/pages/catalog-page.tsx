@@ -790,7 +790,7 @@ export function CatalogPage() {
         <div aria-busy={isInitialLoading || undefined}>
           {isInitialLoading ? (
             <div
-              className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-5"
+              className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
               role="status"
               aria-label="Загрузка каталога"
             >
@@ -853,7 +853,7 @@ export function CatalogPage() {
               </Button>
             </Card>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
               {filtered.map((p) => (
                 <ProductCard
                   key={p.id}
