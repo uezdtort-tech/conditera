@@ -110,9 +110,9 @@ export function ConfectionerProfilePage() {
       : null;
 
   return (
-    <div>
+    <div className="marketplace-maker">
       {/* Cover */}
-      <div className="relative h-48 sm:h-64 bg-gradient-to-br from-primary/20 via-accent to-primary/10 overflow-hidden">
+      <div className="marketplace-maker-hero relative h-64 sm:h-[30rem] bg-gradient-to-br from-primary/20 via-accent to-primary/10 overflow-hidden">
         {confectioner.cover && (
           <img
             src={confectioner.cover}
@@ -129,7 +129,7 @@ export function ConfectionerProfilePage() {
         </button>
       </div>
 
-      <div className="container mx-auto px-4">
+      <div className="marketplace-maker-content container mx-auto px-4">
         {/* Profile header */}
         <div className="relative -mt-16 mb-6">
           <div className="flex flex-col sm:flex-row gap-4 items-start">
