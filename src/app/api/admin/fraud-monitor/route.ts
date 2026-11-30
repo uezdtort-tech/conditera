@@ -11,7 +11,7 @@
  * Auth: только ADMIN / SUPER_ADMIN
  *
  * Соответствует таблицам:
- *  - fraud_log (или order_fraud_log) — события антифрод-системы
+ *  - fraud_log — единый журнал антифрод-системы
  *  - через @/lib/anti-fraud: listSuspiciousUsers
  */
 import { NextRequest, NextResponse } from "next/server";
