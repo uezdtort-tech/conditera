@@ -8,6 +8,7 @@ import {
   revokeAllUserSessions,
   NEW_DEVICE_LOGIN_BLOCKED,
   SESSION_POLICY_UNAVAILABLE,
+  revokeUnregisteredGoTrueSession,
 } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
@@ -68,6 +69,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     },
   });
 
+  let unregisteredSessionTokens: { access_token: string; refresh_token: string } | null = null;
   try {
     const { data, error } = isSignupToken
       ? await auth.auth.verifyOtp({ token_hash: tokenHash!, type: "signup" })
@@ -76,6 +78,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       console.warn("[auth/callback] code exchange failed:", error?.message ?? "session missing");
       return redirectWithError(request, "Не удалось подтвердить ссылку. Запросите новую.");
     }
+    unregisteredSessionTokens = {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    };
 
     const userId = data.user.id;
     const { data: profile, error: profileError } = await supabaseAdmin
@@ -119,6 +125,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         ? "registration"
         : "magic_link";
     await createUserSession(userId, request, authMethod, sessionId);
+    unregisteredSessionTokens = null;
 
     const finalResponse = await setSessionCookies(response, request, {
       access_token: data.session.access_token,
@@ -137,6 +144,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     return finalResponse;
   } catch (error) {
+    if (unregisteredSessionTokens) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens);
+      unregisteredSessionTokens = null;
+    }
     const detail = error instanceof Error ? error.message : String(error);
     if (detail === NEW_DEVICE_LOGIN_BLOCKED) {
       return redirectWithError(request, "Вход с нового устройства заблокирован. Завершите активный сеанс на прежнем устройстве.");
