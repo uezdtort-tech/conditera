@@ -244,11 +244,12 @@ interface OAuthInput {
   provider: OAuthProvider;
   consentPd?: boolean;
   consentTerms?: boolean;
+  consentOffer?: boolean;
 }
 
 export function useOAuth() {
   return useMutation({
-    mutationFn: async ({ provider, consentPd = false, consentTerms = false }: OAuthInput) => {
+    mutationFn: async ({ provider, consentPd = false, consentTerms = false, consentOffer = false }: OAuthInput) => {
       // Conditera uses its own server-side OAuth adapters for Yandex, VK ID
       // and Google. Supabase GoTrue does not expose all three providers with
       // the same contract; passing "yandex"/"vk" to signInWithOAuth is invalid.
@@ -288,6 +289,7 @@ export function useOAuth() {
       startUrl.searchParams.set("returnTo", returnTo);
       if (consentPd) startUrl.searchParams.set("consentPd", "1");
       if (consentTerms) startUrl.searchParams.set("consentTerms", "1");
+      if (consentOffer) startUrl.searchParams.set("consentOffer", "1");
       window.location.assign(startUrl.toString());
       return { provider };
     },
