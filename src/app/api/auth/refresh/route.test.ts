@@ -1,29 +1,24 @@
-/**
- * route.test.ts — ZV33-8d FIX A (D1): POST /api/auth/refresh не продлевает
- * сессию заблокированного пользователя и чистит сессионные cookie.
- *
- * Лочит:
- *   • blocked profile → 403 {"error":"ACCOUNT_BLOCKED","message":"Аккаунт
- *     заблокирован"} + cd_session/cd_refresh очищены (Max-Age=0), НОВЫЙ токен
- *     НЕ выпускается;
- *   • активный профиль → 200 { accessToken } (роли из user_roles, is_active).
- */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const USER_ID = "11111111-1111-4111-8111-111111111106";
-const REFRESH_TOKEN = "test-refresh-fixture-token";
+const SESSION_ID = "22222222-2222-4222-8222-222222222206";
+const REFRESH_TOKEN = "native-gotrue-refresh-token";
+const ACCESS_TOKEN = [
+  "eyJhbGciOiJIUzI1NiJ9",
+  Buffer.from(JSON.stringify({ sub: USER_ID, session_id: SESSION_ID })).toString("base64url"),
+  "test-signature",
+].join(".");
 
 type Row = Record<string, unknown>;
-
 let profile: Row | null = {
   id: USER_ID,
   email: "customer@demo.ru",
   name: "Ольга Демо",
   is_blocked: false,
+  deleted_at: null,
   account_type: "B2C",
 };
-let roles: string[] = ["CUSTOMER"];
 
 vi.mock("@/lib/rate-limit", () => ({
   enforceRateLimit: vi.fn(async () => null),
@@ -33,22 +28,46 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/http-helpers", () => ({
   safeJsonBody: vi.fn(async (req: Request) => {
     const text = await req.text();
-    try {
-      return { data: JSON.parse(text) };
-    } catch {
-      return { data: null };
-    }
+    try { return { data: JSON.parse(text) }; }
+    catch { return { data: null }; }
   }),
 }));
 
-vi.mock("@/lib/auth", () => ({
-  verifyRefreshToken: vi.fn(async (token: string) =>
-    token === REFRESH_TOKEN ? { userId: USER_ID } : null
-  ),
-  createAccessToken: vi.fn(async (payload: { userId: string; roles: string[] }) => {
-    expect(payload.userId).toBe(USER_ID);
-    return "new-access-token";
+vi.mock("@/lib/session-registry", () => ({
+  isUserSessionActive: vi.fn(async () => true),
+}));
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (_url: string, _key: string, options: { cookies: { setAll: (cookies: Array<{ name: string; value: string; options?: Record<string, unknown> }>) => void } }) => ({
+    auth: {
+      setSession: async (tokens: { access_token: string; refresh_token: string }) => {
+        options.cookies.setAll([{
+          name: "sb-conditera-auth-token",
+          value: JSON.stringify(tokens),
+          options: { path: "/", httpOnly: true },
+        }]);
+        return { data: { session: tokens }, error: null };
+      },
+    },
   }),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: vi.fn(() => ({
+    auth: {
+      refreshSession: vi.fn(async () => ({
+        data: {
+          user: { id: USER_ID },
+          session: {
+            access_token: ACCESS_TOKEN,
+            refresh_token: "rotated-native-refresh-token",
+            expires_at: 1_900_000_000,
+          },
+        },
+        error: null,
+      })),
+    },
+  })),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -59,21 +78,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       Object.assign(api, {
         select: chain,
         eq: chain,
-        maybeSingle: () =>
-          Promise.resolve({
-            data: table === "profiles" ? profile : null,
-            error: null,
-          }),
-        then: (
-          onFulfilled: (v: { data: unknown; error: null }) => unknown,
-          onRejected?: (e: unknown) => unknown
-        ) =>
-          Promise.resolve({
-            data: table === "user_roles" ? roles.map((role) => ({ role })) : [],
-            error: null,
-          }).then(onFulfilled, onRejected),
-        catch: (onRejected: (e: unknown) => unknown) =>
-          Promise.resolve({ data: [], error: null }).catch(onRejected),
+        maybeSingle: () => Promise.resolve({ data: table === "profiles" ? profile : null, error: null }),
       });
       return api;
     },
@@ -92,41 +97,39 @@ function refreshReq(): Promise<Response> {
 }
 
 beforeEach(() => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
   profile = {
     id: USER_ID,
     email: "customer@demo.ru",
     name: "Ольга Демо",
     is_blocked: false,
+    deleted_at: null,
     account_type: "B2C",
   };
-  roles = ["CUSTOMER"];
 });
 
-describe("POST /api/auth/refresh — ZV33-8d FIX A (D1)", () => {
-  it("заблокированный профиль → 403 ACCOUNT_BLOCKED, токен НЕ выпущен, cookie очищены", async () => {
+describe("POST /api/auth/refresh — GoTrue refresh + device registry", () => {
+  it("заблокированный профиль → 403 ACCOUNT_BLOCKED и cookie очищены", async () => {
     profile = { ...profile!, is_blocked: true };
     const res = await refreshReq();
     expect(res.status).toBe(403);
-    const body = (await res.json()) as {
-      error: string;
-      message: string;
-      accessToken?: string;
-    };
+    const body = await res.json() as { error: string };
     expect(body.error).toBe("ACCOUNT_BLOCKED");
-    expect(body.message).toBe("Аккаунт заблокирован");
-    expect(body.accessToken).toBeUndefined();
 
     const setCookies = res.headers.getSetCookie();
-    expect(setCookies.some((c) => c.startsWith("cd_session=;") && c.includes("Max-Age=0"))).toBe(true);
-    expect(setCookies.some((c) => c.startsWith("cd_refresh=;") && c.includes("Max-Age=0"))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith("sb-conditera-auth-token=;") && c.includes("Max-Age=0"))).toBe(true);
   });
 
-  it("активный профиль → 200 { accessToken } с ролями из user_roles", async () => {
-    roles = ["CUSTOMER", "CONFECTIONER"];
+  it("активный профиль → возвращает токены, выпущенные GoTrue", async () => {
     const res = await refreshReq();
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { accessToken: string };
-    expect(body.accessToken).toBe("new-access-token");
-    expect(res.headers.getSetCookie()).toHaveLength(0);
+    const body = await res.json() as { accessToken: string; refreshToken?: string; expiresAt: number };
+    expect(body.accessToken).toBe(ACCESS_TOKEN);
+    expect(body.refreshToken).toBeUndefined();
+    expect(body.expiresAt).toBe(1_900_000_000);
+    const setCookies = res.headers.getSetCookie();
+    expect(setCookies.some((cookie) => cookie.startsWith("sb-conditera-auth-token="))).toBe(true);
+    expect(setCookies.some((cookie) => cookie.includes("rotated-native-refresh-token"))).toBe(true);
   });
 });
