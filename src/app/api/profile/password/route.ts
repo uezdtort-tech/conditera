@@ -45,6 +45,11 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     if (verifyError) {
       return NextResponse.json({ error: "Старый пароль неверен" }, { status: 403 });
     }
+    const { error: probeSignOutError } = await probe.auth.signOut({ scope: "local" });
+    if (probeSignOutError) {
+      console.error("[profile/password] temporary GoTrue probe cleanup failed:", probeSignOutError.message);
+      return NextResponse.json({ error: "Не удалось безопасно завершить проверочную сессию" }, { status: 503 });
+    }
 
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
