@@ -4,11 +4,11 @@ set -Eeuo pipefail
 # Atomic database + Supabase Storage file-volume backup.
 # Database roles/cluster globals are intentionally NOT included; restore requires
 # a bootstrapped Supabase PG cluster with the project's roles and extensions.
-CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
+CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-db}"
 DB_NAME="${SUPABASE_DB_NAME:-conditera}"
 DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
-STORAGE_CONTAINER="${SUPABASE_STORAGE_CONTAINER:-$CONTAINER}"
-STORAGE_MOUNT="${SUPABASE_STORAGE_MOUNT:-/opt/supabase/services/storage/var/lib/storage}"
+STORAGE_CONTAINER="${SUPABASE_STORAGE_CONTAINER:-conditera-supabase-storage}"
+STORAGE_MOUNT="${SUPABASE_STORAGE_MOUNT:-/mnt/storage}"
 STORAGE_VOLUME=""
 if [[ -n "${SUPABASE_STORAGE_VOLUME:-}" ]]; then
   STORAGE_VOLUME="$SUPABASE_STORAGE_VOLUME"
@@ -120,6 +120,27 @@ database_acl=NOT_INCLUDED
 EOF
 chmod 600 "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
 mv "$TMP_DIR" "$FINAL_DIR"
+
+# A local Docker volume is not an off-host backup. Production runs must upload
+# the complete bundle to independent S3-compatible storage before reporting success.
+S3_BUCKET="${BACKUP_S3_BUCKET:-}"
+S3_PREFIX="${BACKUP_S3_PREFIX:-conditera/supabase}"
+S3_ENDPOINT="${AWS_ENDPOINT_URL:-}"
+if [[ -z "$S3_BUCKET" ]]; then
+  [[ "${BACKUP_ALLOW_LOCAL_ONLY:-false}" == "true" ]] || fail "BACKUP_S3_BUCKET is required; set BACKUP_ALLOW_LOCAL_ONLY=true only for an explicitly local development backup"
+  echo "WARNING: local-only backup explicitly allowed; this is NOT an off-host production backup." >&2
+else
+  command -v aws >/dev/null 2>&1 || fail "AWS CLI is required for off-host backup upload"
+  S3_ARGS=()
+  [[ -z "$S3_ENDPOINT" ]] || S3_ARGS+=(--endpoint-url "$S3_ENDPOINT")
+  REMOTE_URI="s3://$S3_BUCKET/$S3_PREFIX/$BASENAME/"
+  echo "Uploading complete database + Storage bundle to $REMOTE_URI"
+  AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}" aws s3 cp "$FINAL_DIR/" "$REMOTE_URI" --recursive --only-show-errors "${S3_ARGS[@]}" \
+    || fail "off-host S3 upload failed"
+  AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}" aws s3 cp "${REMOTE_URI}manifest.txt" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
+    || fail "remote manifest verification failed"
+  echo "off_host_backup=$REMOTE_URI"
+fi
 trap - EXIT
 
 echo "SUPABASE-RUNTIME-BACKUP: CREATED"
