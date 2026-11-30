@@ -82,7 +82,7 @@ weak_jwt_values = {
     "0123456789abcdef" * 4,
 }
 invalid_jwt_keys = {
-    key for key in ("JWT_SECRET", "JWT_REFRESH_SECRET")
+    key for key in ("JWT_SECRET",)
     if not re.fullmatch(r"[0-9a-fA-F]{64}", existing_app.get(key, ""))
        or existing_app.get(key, "") in weak_jwt_values
 }
@@ -90,13 +90,13 @@ invalid_jwt_keys = {
 app_generated = {
     "POSTGRES_PASSWORD": random_hex(32),
     "JWT_SECRET": random_hex(32),
-    "JWT_REFRESH_SECRET": random_hex(32),
     "TFA_ENCRYPTION_KEY": random_hex(32),
     "CRON_SECRET": random_hex(32),
     "BOT_SECRET": random_hex(32),
     "TELEGRAM_WEBHOOK_SECRET": random_hex(32),
     "N8N_WEBHOOK_SECRET": random_hex(32),
     "IP_HASH_SALT": random_hex(32),
+    "BACKUP_RESTORE_PASSWORD": random_hex(32),
     "MEILI_MASTER_KEY": random_hex(32),
     "ENCRYPTOR_KEY": random_hex(32),
     "SECRET_KEY_BASE": random_hex(32),
@@ -170,8 +170,11 @@ n8n_key_file.chmod(0o644)
 required_external = [
     ("SMTP_USER", app), ("SMTP_PASSWORD", app),
     ("YANDEX_CLIENT_ID", app), ("YANDEX_CLIENT_SECRET", app),
-    ("VK_CLIENT_ID", app), ("YOOKASSA_SHOP_ID", app),
+    ("GOOGLE_CLIENT_ID", app), ("GOOGLE_CLIENT_SECRET", app),
+    ("VK_CLIENT_ID", app), ("VK_CLIENT_SECRET", app), ("YOOKASSA_SHOP_ID", app),
     ("YOOKASSA_SECRET_KEY", app), ("TELEGRAM_BOT_TOKEN", app),
+    ("BACKUP_S3_ENDPOINT", app), ("BACKUP_S3_BUCKET", app),
+    ("BACKUP_S3_ACCESS_KEY_ID", app), ("BACKUP_S3_SECRET_ACCESS_KEY", app),
     ("TELEGRAM_CHANNEL_ID", app),
     ("NEXT_PUBLIC_SUPPORT_EMAIL", app), ("NEXT_PUBLIC_PRIVACY_EMAIL", app),
     ("CONTACT_NOTIFICATION_EMAIL", app), ("NEXT_PUBLIC_LEGAL_NAME", app),
