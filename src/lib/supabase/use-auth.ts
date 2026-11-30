@@ -180,8 +180,8 @@ export function useSignUp() {
       return data;
     },
     onSuccess: (_data, variables) => {
-      toast.success("Регистрация успешна!", {
-        description: `Добро пожаловать, ${variables.name}! Проверьте почту для подтверждения.`,
+      toast.success("Регистрация почти завершена", {
+        description: `Проверьте почту и подтвердите адрес, указанный для ${variables.name}.`,
       });
       router.refresh();
     },
