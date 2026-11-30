@@ -213,6 +213,9 @@ export function AuthModal() {
     if (!authModalOpen) {
       setOauthConsentPd(false);
       setOauthConsentTerms(false);
+      setTfaTempToken(null);
+      setTfaCode("");
+      setTfaBackupCode("");
       oauthLaunchRef.current = false;
       setOauthStarting(false);
     }
