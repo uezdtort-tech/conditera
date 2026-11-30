@@ -78,7 +78,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
 
-    const { error } = await supabase.auth.updateUser({ email: normalizedEmail });
+    const emailRedirectTo = new URL("/auth/callback?flow=magic&returnTo=/dashboard", request.url).toString();
+    const { error } = await supabase.auth.updateUser(
+      { email: normalizedEmail },
+      { emailRedirectTo },
+    );
     if (error) {
       console.warn("[profile/email] GoTrue update rejected:", error.message);
       return NextResponse.json({ error: "Не удалось запросить смену email. Проверьте адрес и повторите попытку." }, { status: 400 });
