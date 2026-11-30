@@ -36,6 +36,7 @@ Host process должен получить секреты из защищённ�
 - `BACKUP_S3_ACCESS_KEY_ID`;
 - `BACKUP_S3_SECRET_ACCESS_KEY`;
 - `BACKUP_S3_PREFIX`;
+- `BACKUP_AGE_RECIPIENT` — публичный age recipient; private identity не хранится на production backup host;
 - `SUPABASE_BACKUP_DIR` (необязательно, по умолчанию `/var/backups/conditera/supabase`).
 
 Запуск на Docker-хосте:
@@ -47,6 +48,8 @@ bash scripts/ops/backup-supabase-runtime.sh
 Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются. Порт `55432` привязан только к `127.0.0.1`, публичного PostgreSQL-порта нет. Внутри web-контейнера приложение подключается к `supabase-runtime:5432`, а не к loopback.
 
 ## Проверка восстановления на отдельном PG17
+
+Для restore host требуется установленный `age` и приватный identity-файл, соответствующий `BACKUP_AGE_RECIPIENT`. Приватный ключ хранить отдельно от production host, репозитория и S3 bucket; задавать только через `BACKUP_AGE_IDENTITY_FILE`.
 
 Требуются:
 - `DIRECT_DATABASE_URL` — host-side подключение к исходной БД `conditera` через `127.0.0.1:55432` (Compose публикует PostgreSQL только на loopback);
@@ -62,7 +65,7 @@ bash scripts/ops/verify-supabase-runtime-backup.sh \
 ```
 
 Проверка:
-1. сверяет SHA-256 manifest и целостность gzip/tar;
+1. скачивает encrypted bundle (или использует локальный encrypted bundle), расшифровывает его приватным age identity и сверяет SHA-256 manifest и целостность gzip/tar;
 2. восстанавливает SQL dump во временную БД с префиксом `conditera_restore_verify_` на отдельном PG17;
 3. сравнивает набор пользовательских таблиц и точные количества строк с источником;
 4. распаковывает Storage архив во временный Docker volume;
@@ -73,7 +76,7 @@ bash scripts/ops/verify-supabase-runtime-backup.sh \
 
 ## Production release gate
 
-Production backup/restore не считается готовым, пока владелец не предоставил реальные S3 credentials и отдельный PG17 shadow endpoint и не выполнен успешный restore rehearsal.
+Production backup/restore не считается готовым, пока владелец не предоставил реальные S3 credentials, age recipient/private restore identity и отдельный PG17 shadow endpoint и не выполнен успешный restore rehearsal.
 
 До переключения production traffic необходимо сверить Auth users, profiles, роли, миграционный ledger, заказы, payments/refunds, RLS, функции и реальные Storage objects, а также пройти регистрацию, OAuth, checkout, webhook, возвраты, загрузку/скачивание медиа и Realtime.
 
