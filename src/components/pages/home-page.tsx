@@ -248,7 +248,7 @@ export function HomePage() {
                   Обычный путь без ИИ остаётся: каталог + фильтры и кнопка ниже. */}
               <AiSmartSearch variant="hero" />
 
-              <div className="flex flex-wrap gap-3 justify-center lg:justify-start">
+              <div className="marketplace-hero-actions flex flex-wrap gap-3 justify-center lg:justify-start">
                 {/* Design Revamp V1: главный CTA — переход в каталог */}
                 <Button
                   size="lg"
@@ -291,7 +291,7 @@ export function HomePage() {
 
               {/* Trust-чипы — стеклянные пилюли (качественные гарантии;
                   числовые счётчики — в ленте ниже) */}
-              <div className="flex flex-wrap gap-2.5 justify-center lg:justify-start pt-2 text-sm">
+              <div className="marketplace-trust-points flex flex-wrap gap-2.5 justify-center lg:justify-start pt-2 text-sm">
                 <div className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-2 text-xs sm:text-sm">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                   <span><strong className="font-semibold">Эскроу-защита</strong> 24 часа</span>
