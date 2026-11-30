@@ -1,20 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { verifyAccessToken, type JwtPayload } from "@/lib/auth";
-import {
-  SESSION_COOKIE,
-  clearSessionCookies,
-} from "@/lib/session-cookies";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { resolveSupabaseServerUrl, SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
+
+import { clearSessionCookies } from "@/lib/session-cookies";
+import { isUserSessionActive } from "@/lib/session-registry";
+
 
 /**
  * GET /api/auth/session — проверка текущей сессии (единый контракт).
  *
- * Источники (по порядку):
- *   1. App-сессия: cookie cd_session (выпускают /api/auth/login и
- *      /api/auth/2fa/login-verify). Возвращаем user + accessToken —
- *      accessToken нужен клиенту для socket.io handshake чата.
- *   2. Supabase GoTrue-сессия (sb-* cookies) — как раньше.
+ * Единственный источник — нативная Supabase GoTrue-сессия в стандартной SSR-cookie.
+ * Возвращаем accessToken для socket.io handshake чата; refresh token остаётся в стандартной Supabase SSR-cookie.
  *
  * ZV33-8d FIX A (D1): заблокированный пользователь (profiles.is_blocked)
  * больше НЕ получает 200 + свежий accessToken — 403 {"error":"ACCOUNT_BLOCKED"}
@@ -27,67 +23,22 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
  *   - 403 { error: "ACCOUNT_BLOCKED" } + cookie очищены, если заблокирован
  */
 
+function clearAllAuthCookies(response: NextResponse, _request: NextRequest): NextResponse {
+  // clearSessionCookies removes the base Supabase cookie, all supported chunks,
+  // and legacy app cookies with a consistent Max-Age=0 contract.
+  return clearSessionCookies(response);
+}
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  // === 1. App-сессия (cd_session) ===
-  const appToken = request.cookies.get(SESSION_COOKIE)?.value;
-  if (appToken) {
-    const payload = (await verifyAccessToken(appToken)) as JwtPayload | null;
-    const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
-    if (payload && userId) {
-      // display-name + блокировка: профиль — источник истины (ZV33-8d FIX A).
-      // is_blocked нужен ДО выпуска/подтверждения сессии: заблокированный
-      // пользователь не должен получать 200 + accessToken.
-      let displayName =
-        (payload as { name?: string }).name ||
-        payload.email?.split("@")[0] ||
-        "Пользователь";
-      try {
-        const { data: profile } = await supabaseAdmin
-          .from("profiles")
-          .select("name, is_blocked")
-          .eq("id", userId)
-          .maybeSingle() as {
-            data: { name: string | null; is_blocked: boolean | null } | null;
-            error: unknown;
-          };
-        if (profile?.name) displayName = profile.name;
-        if (profile?.is_blocked) {
-          // D1: отказ + очистка сессионных cookie (cd_session/cd_refresh) —
-          // без выпуска/продления токенов.
-          const blockedResponse = NextResponse.json(
-            { error: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" },
-            { status: 403 }
-          );
-          return clearSessionCookies(blockedResponse);
-        }
-      } catch (dbErr) {
-        // профиль недоступен — используем claim/префикс (fail-open на имя;
-        // блокировку при ошибке БД не проверяем — тот же fail-open, что в
-        // getUserFromRequest blocked-check для GET: маршрут — чтение (GET),
-        // R3 разрешает fail-open только для чтения; мутирующие запросы этого
-        // пользователя будут отклонены fail-closed проверкой в auth.ts).
-        console.warn(
-          "[auth/session] profile lookup failed (GET fail-open):",
-          dbErr instanceof Error ? dbErr.message : String(dbErr)
-        );
-      }
-      return NextResponse.json({
-        user: {
-          id: userId,
-          email: payload.email || "",
-          name: displayName,
-          roles: payload.roles || [],
-          accountType: payload.accountType || "",
-        },
-        accessToken: appToken,
-        sessionMode: "app",
-        expires: null,
-      });
-    }
+  // Единственный поддерживаемый источник сессии — стандартная Supabase SSR-cookie.
+  // Legacy cd_session/cd_refresh удаляются и не принимаются как самостоятельная авторизация.
+  const hasGoTrueCookie = request.cookies.getAll().some(({ name }) => name.startsWith("sb-"));
+  if ((request.cookies.has("cd_session") || request.cookies.has("cd_refresh")) && !hasGoTrueCookie) {
+    return clearSessionCookies(NextResponse.json({ user: null }, { status: 200 }));
   }
 
   // === 2. Supabase GoTrue-сессия ===
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = resolveSupabaseServerUrl();
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
@@ -97,6 +48,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.json({});
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: { name: SUPABASE_COOKIE_NAME, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -116,11 +68,42 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ user: null }, { status: 200 });
     }
 
+    const { data: authSession } = await supabase.auth.getSession();
+    const accessToken = authSession.session?.access_token;
+    if (!accessToken) {
+      return clearAllAuthCookies(NextResponse.json({ user: null }, { status: 200 }), request);
+    }
+    const claimsPart = accessToken.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
+    if (!claims.session_id || claims.sub !== user.id ||
+        !(await isUserSessionActive(claims.session_id, user.id))) {
+      return clearAllAuthCookies(NextResponse.json({ user: null }, { status: 200 }), request);
+    }
+
     // Загрузить profile + roles
     const [profileRes, rolesRes] = await Promise.all([
       supabase.from("profiles").select("*").eq("id", user.id).single(),
       supabase.from("user_roles").select("role, is_active").eq("user_id", user.id).eq("is_active", true),
     ]);
+
+    // GoTrue identity is not sufficient: profile and active roles must both
+    // be available before the browser receives an authenticated user object.
+    if (profileRes.error || !profileRes.data || rolesRes.error) {
+      console.error("[auth/session] GoTrue profile/roles validation failed:", {
+        profile: profileRes.error?.message || (!profileRes.data ? "profile missing" : null),
+        roles: rolesRes.error?.message || null,
+      });
+      return clearAllAuthCookies(NextResponse.json(
+        { error: "SESSION_VALIDATION_UNAVAILABLE" },
+        { status: 503 }
+      ), request);
+    }
+    if (profileRes.data.deleted_at) {
+      return clearAllAuthCookies(NextResponse.json(
+        { error: "ACCOUNT_DELETED" },
+        { status: 403 }
+      ), request);
+    }
 
     // ZV33-8d FIX A: заблокированный через GoTrue-сессию — тот же контракт 403
     if (profileRes.data?.is_blocked) {
@@ -128,10 +111,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         { error: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" },
         { status: 403 }
       );
-      return clearSessionCookies(blockedResponse);
+      return clearAllAuthCookies(blockedResponse, request);
     }
 
-    return NextResponse.json({
+    const finalResponse = NextResponse.json({
       user: {
         id: user.id,
         email: user.email,
@@ -140,8 +123,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         roles: (rolesRes.data || []).map((r) => r.role),
       },
       profile: profileRes.data,
-      expires: null,
+      accessToken,
+      sessionMode: "gotrue",
+      expires: authSession.session?.expires_at ? authSession.session.expires_at * 1000 : null,
     });
+    // Preserve any cookie refresh performed by @supabase/ssr during getUser/getSession.
+    for (const cookie of response.headers.getSetCookie()) {
+      finalResponse.headers.append("Set-Cookie", cookie);
+    }
+    return finalResponse;
   } catch (e) {
     return NextResponse.json(
       { error: (e as Error).message },
