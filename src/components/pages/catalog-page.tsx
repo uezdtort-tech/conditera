@@ -629,7 +629,7 @@ export function CatalogPage() {
 
       {/* Search bar — P2 §20: на мобильном поиск сверху на всю ширину,
           сортировка и фильтры — второй строкой */}
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="marketplace-search-panel flex flex-wrap items-center gap-3 mb-7 rounded-2xl border border-border/70 bg-card p-3 sm:p-4 shadow-sm">
         <div className="relative w-full sm:w-auto sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -660,8 +660,9 @@ export function CatalogPage() {
         </Select>
         <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
           <SheetTrigger asChild>
-            <Button variant="outline" className="lg:hidden shrink-0">
-              <SlidersHorizontal className="h-4 w-4" />
+            <Button variant="outline" className="lg:hidden shrink-0 h-11 px-4">
+              <SlidersHorizontal className="h-4 w-4 mr-2" />
+              Фильтры
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="w-80 p-4 overflow-y-auto">
