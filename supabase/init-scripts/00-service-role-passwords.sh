@@ -7,6 +7,8 @@ set -Eeuo pipefail
 : "${POSTGRES_DB:?POSTGRES_DB is required}"
 : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
 
+export PGPASSWORD="$POSTGRES_PASSWORD"
+# docker-entrypoint runs init scripts against its temporary socket-only server.
 PSQL=(psql -X -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB")
 
 for role in authenticator pgbouncer supabase_auth_admin supabase_functions_admin supabase_storage_admin; do
