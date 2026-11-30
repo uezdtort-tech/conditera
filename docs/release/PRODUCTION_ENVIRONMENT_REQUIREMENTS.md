@@ -48,18 +48,18 @@ Runtime backup/restore scripts:
 
 Наличие скриптов не означает, что внешняя копия уже существует. Пока реальные S3 credentials и shadow PG17 не подключены и restore rehearsal не выполнен, backup/restore release gate остаётся **не пройден**.
 
-## 4. Условные интеграции
+## 4. Интеграции первого релиза и дополнительные сервисы
 
 | Переменная | Когда нужна |
 |---|---|
-| YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET | Yandex ID OAuth |
-| VK_CLIENT_ID, VK_CLIENT_SECRET | VK ID OAuth |
-| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google OAuth |
-| YOOKASSA_SHOP_ID, YOOKASSA_SECRET_KEY | production checkout/webhooks/refunds |
-| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM | email confirmation, magic links, password recovery |
-| N8N_WEBHOOK_BASE_URL, N8N_WEBHOOK_SECRET | automation |
-| TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET | Telegram bot/webhooks |
-| VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY | web push |
+| YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET (если confidential client) | **Обязателен:** Yandex ID OAuth |
+| VK_CLIENT_ID, VK_CLIENT_SECRET (если требуется приложением VK ID) | **Обязателен:** VK ID OAuth |
+| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | **Обязателен:** Google OAuth |
+| YOOKASSA_SHOP_ID, YOOKASSA_SECRET_KEY с префиксом live_ | **Обязателен:** paid checkout/webhooks/refunds |
+| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM | **Обязателен:** email confirmation, magic links, password recovery |
+| N8N_WEBHOOK_BASE_URL, N8N_WEBHOOK_SECRET | Дополнительно: automation |
+| TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET | Дополнительно: Telegram bot/webhooks |
+| VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY | Дополнительно: web push |
 
 OAuth callback URLs:
 - /api/auth/oauth/yandex/callback
