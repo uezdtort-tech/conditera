@@ -1831,3 +1831,83 @@ h3, h4 {
     font-size: 1.8rem;
   }
 }
+
+
+/* Home hero: one dominant action, secondary paths remain available but quiet */
+.marketplace-home .marketplace-ai-search {
+  max-width: 39rem;
+  padding: .8rem;
+  border: 1px solid rgba(91,67,54,.13);
+  border-radius: .85rem;
+  background: rgba(255,253,249,.78);
+  box-shadow: 0 10px 28px rgba(62,43,33,.055);
+}
+.marketplace-home .marketplace-ai-search form {
+  max-width: none;
+  gap: .55rem;
+}
+.marketplace-home .marketplace-ai-search input {
+  min-height: 3.1rem;
+  border-color: #e5d9ce;
+  border-radius: .55rem;
+  background: #fffdfa;
+  color: #302925;
+  box-shadow: none;
+}
+.marketplace-home .marketplace-ai-search form button {
+  min-height: 3.1rem;
+  border-radius: .55rem;
+  background: #87364a;
+  box-shadow: none;
+}
+.marketplace-home .marketplace-ai-search form + div button {
+  border-color: transparent;
+  background: rgba(135,54,74,.06);
+  color: #76505a;
+}
+.marketplace-home .marketplace-hero-actions {
+  gap: .75rem 1rem;
+}
+.marketplace-home .marketplace-hero-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  width: 100%;
+}
+.marketplace-home .marketplace-hero-secondary-actions button {
+  min-height: 2.4rem;
+  padding-inline: .5rem;
+  border: 0 !important;
+  background: transparent !important;
+  color: #6b5b51 !important;
+  box-shadow: none !important;
+  font-size: .82rem;
+}
+.marketplace-home .marketplace-hero-secondary-actions button:hover {
+  color: #87364a !important;
+  background: rgba(135,54,74,.06) !important;
+}
+.marketplace-home .marketplace-secondary-action {
+  min-height: 3.1rem;
+  border-color: rgba(91,67,54,.18);
+  border-radius: .6rem;
+  background: rgba(255,255,255,.72);
+  color: #51443c;
+  box-shadow: none;
+}
+@media (max-width: 767px) {
+  .marketplace-home .marketplace-ai-search {
+    padding: .55rem;
+    border-radius: .75rem;
+  }
+  .marketplace-home .marketplace-ai-search form {
+    flex-direction: column;
+  }
+  .marketplace-home .marketplace-ai-search form button {
+    width: 100%;
+  }
+  .marketplace-home .marketplace-hero-secondary-actions {
+    justify-content: center;
+  }
+}
