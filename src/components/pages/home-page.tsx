@@ -333,12 +333,6 @@ export function HomePage() {
                     </div>
                   </div>
                 </div>
-                <div
-                  className="hidden"
-                  aria-hidden="true"
-                >
-
-                </div>
               </div>
             </motion.div>
           </div>
