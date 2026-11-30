@@ -44,12 +44,12 @@ Host process должен получить секреты из защищённ�
 bash scripts/ops/backup-supabase-runtime.sh
 ```
 
-Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются.
+Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются. Порт `55432` привязан только к `127.0.0.1`, публичного PostgreSQL-порта нет. Внутри web-контейнера приложение подключается к `supabase-runtime:5432`, а не к loopback.
 
 ## Проверка восстановления на отдельном PG17
 
 Требуются:
-- `DIRECT_DATABASE_URL` — прямое подключение к исходной БД `conditera` в `supabase-runtime`;
+- `DIRECT_DATABASE_URL` — host-side подключение к исходной БД `conditera` через `127.0.0.1:55432` (Compose публикует PostgreSQL только на loopback);
 - `BACKUP_RESTORE_DATABASE_URL` — административное подключение к отдельному PostgreSQL 17 shadow-кластеру, не к production-кластеру;
 - S3 credentials или локальная директория с ранее скачанным backup bundle.
 
