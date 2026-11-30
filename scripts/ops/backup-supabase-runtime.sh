@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 # Load the trusted production environment for off-host S3 and shadow-PG credentials.
-ENV_FILE="${CONDItERA_ENV_FILE:-.env.production}"
+ENV_FILE="${CONDITERA_ENV_FILE:-.env.production}"
 if [[ -f "$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1090
