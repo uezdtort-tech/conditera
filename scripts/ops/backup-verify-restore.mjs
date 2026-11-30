@@ -73,6 +73,44 @@ async function sha256File(filepath) {
   return hash.digest("hex");
 }
 
+async function verifySupabaseRuntimeManifest(sqlBackupPath) {
+  const manifestPath = join(dirname(sqlBackupPath), "manifest.txt");
+  if (!existsSync(manifestPath)) throw new Error("Supabase runtime backup manifest is missing: " + manifestPath);
+  const values = new Map(
+    readFileSync(manifestPath, "utf8")
+      .split(/\r?\n/)
+      .filter((line) => line.includes("="))
+      .map((line) => {
+        const index = line.indexOf("=");
+        return [line.slice(0, index), line.slice(index + 1)];
+      })
+  );
+  if (values.get("database") !== "conditera" || values.get("format") !== "postgresql-plain-sql-gzip+supabase-storage-tar-gzip") {
+    throw new Error("Unsupported Supabase runtime backup manifest");
+  }
+  if (!String(values.get("postgres_server_version") || "").startsWith("17.")) {
+    throw new Error("Supabase runtime backup source is not PostgreSQL 17");
+  }
+  const databaseName = values.get("database_dump");
+  const storageName = values.get("storage_archive");
+  if (databaseName !== basename(sqlBackupPath) || storageName !== "storage-objects.tar.gz") {
+    throw new Error("Supabase runtime manifest artifact names do not match the backup bundle");
+  }
+  const databasePath = join(dirname(sqlBackupPath), databaseName);
+  const storagePath = join(dirname(sqlBackupPath), storageName);
+  if (!existsSync(storagePath)) throw new Error("Supabase Storage archive is missing: " + storagePath);
+  const expectedDatabaseSha = values.get("database_dump_sha256");
+  const expectedStorageSha = values.get("storage_archive_sha256");
+  if (!/^[a-f0-9]{64}$/.test(expectedDatabaseSha || "") || !/^[a-f0-9]{64}$/.test(expectedStorageSha || "")) {
+    throw new Error("Supabase runtime manifest contains invalid SHA-256 values");
+  }
+  const actualDatabaseSha = await sha256File(databasePath);
+  const actualStorageSha = await sha256File(storagePath);
+  if (actualDatabaseSha !== expectedDatabaseSha) throw new Error("Supabase PostgreSQL dump checksum mismatch");
+  if (actualStorageSha !== expectedStorageSha) throw new Error("Supabase Storage archive checksum mismatch");
+  check("Supabase runtime manifest covers PG17 database + Storage", true, "database and Storage SHA-256 verified");
+}
+
 async function verifyFullArtifactManifest(sqlBackupPath) {
   const filename = basename(sqlBackupPath);
   const match = filename.match(/^(backup-.+)\.sql\.gz$/);
@@ -363,7 +401,11 @@ async function main() {
   check("backup file available for verification", true, backupPath);
 
   if (backupPath.endsWith(".sql.gz")) {
-    await verifyFullArtifactManifest(backupPath);
+    if (basename(backupPath) === "database.sql.gz" && existsSync(join(dirname(backupPath), "manifest.txt"))) {
+      await verifySupabaseRuntimeManifest(backupPath);
+    } else {
+      await verifyFullArtifactManifest(backupPath);
+    }
     await verifySqlBackup(backupPath);
   } else if (backupPath.endsWith(".json.gz")) {
     verificationLevel = "PARTIAL";
