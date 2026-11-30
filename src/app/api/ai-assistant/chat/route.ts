@@ -117,7 +117,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (body.role_context && !allowedRoleContexts.includes(body.role_context)) {
       return NextResponse.json({ error: "Нельзя использовать контекст чужой роли" }, { status: 403 });
     }
-    const roleContext: user_role =
+    let roleContext: user_role =
       body.role_context ??
       (allowedRoleContexts.includes("CUSTOMER") ? "CUSTOMER" : allowedRoleContexts[0]);
 
@@ -143,12 +143,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           { status: 403 }
         );
       }
-      if (conv.role_context !== roleContext) {
+      const storedRoleContext = conv.role_context as user_role;
+      if (!allowedRoleContexts.includes(storedRoleContext)) {
+        return NextResponse.json(
+          { error: "Для этой роли больше нет доступа к диалогу" },
+          { status: 403 }
+        );
+      }
+      if (body.role_context && body.role_context !== storedRoleContext) {
         return NextResponse.json(
           { error: "Контекст роли диалога нельзя изменить после его создания" },
           { status: 409 }
         );
       }
+      roleContext = storedRoleContext;
       if (conv.is_archived) {
         // Unarchive при новом сообщении
         await supabaseAdmin
