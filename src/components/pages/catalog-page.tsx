@@ -612,11 +612,12 @@ export function CatalogPage() {
   );
 
   return (
-    <div className="container mx-auto px-4 py-6 lg:py-10">
+    <div className="marketplace-catalog container mx-auto px-4 py-8 lg:py-12">
       <Breadcrumbs items={[{ label: "Каталог" }]} />
       {/* Header */}
-      <div className="mb-6">
-        <h1 className="fade-up font-display text-2xl lg:text-3xl font-bold mb-2">
+      <div className="marketplace-catalog-heading mb-8">
+        <p className="marketplace-kicker mb-2">ВИТРИНА АВТОРСКИХ ДЕСЕРТОВ</p>
+        <h1 className="fade-up font-display text-3xl lg:text-5xl font-bold mb-3">
           Каталог кондитерских изделий
         </h1>
         <p className="text-muted-foreground">
@@ -722,7 +723,7 @@ export function CatalogPage() {
       </div>
 
       {/* P2 §5: «Помочь выбрать» — рядом с уточнением через ИИ; обычный путь не спрятан */}
-      <Card className="p-3 mb-4 border-primary/20">
+      <Card className="marketplace-search-panel p-4 mb-5 border-border/70">
         <div className="flex flex-col sm:flex-row items-stretch gap-2">
           <div className="flex-1 min-w-0">
             <AiSmartSearch variant="compact" onApplyFilters={applyAiFilters} />
