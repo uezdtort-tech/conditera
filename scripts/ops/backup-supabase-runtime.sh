@@ -51,35 +51,28 @@ chmod 700 "$BACKUP_DIR"
 [[ ! -e "$FINAL_DIR" ]] || fail "backup destination already exists: $FINAL_DIR"
 mkdir -m 700 "$TMP_DIR"
 
+PG_CHROOT=(docker exec "$CONTAINER" /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0)
 SERVER_VERSION="$(
-  docker exec "$CONTAINER" sh -c '
-    export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
-    exec psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$1" -d "$2" -Atqc "SHOW server_version"
-  ' sh "$DB_USER" "$DB_NAME"
+  "${PG_CHROOT[@]}" /usr/bin/psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" -Atqc "SHOW server_version"
 )" || fail "cannot query PostgreSQL over TCP/password authentication"
 
-PG_DUMP_VERSION="$(docker exec "$CONTAINER" pg_dump --version)" || fail "pg_dump is unavailable"
-PSQL_VERSION="$(docker exec "$CONTAINER" psql --version)" || fail "psql is unavailable"
+PG_DUMP_VERSION="$("${PG_CHROOT[@]}" /usr/bin/pg_dump --version)" || fail "pg_dump is unavailable in the PostgreSQL image rootfs"
+PSQL_VERSION="$("${PG_CHROOT[@]}" /usr/bin/psql --version)" || fail "psql is unavailable in the PostgreSQL image rootfs"
 [[ "${SERVER_VERSION%%.*}" == "17" ]] || fail "expected PostgreSQL 17 source, found $SERVER_VERSION"
 [[ "$(printf '%s' "$PG_DUMP_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
   || fail "pg_dump client must be PostgreSQL 17: $PG_DUMP_VERSION"
 [[ "$(printf '%s' "$PSQL_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
   || fail "psql client must be PostgreSQL 17: $PSQL_VERSION"
 TABLE_COUNT="$(
-  docker exec "$CONTAINER" sh -c '
-    export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
-    exec psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$1" -d "$2" -Atqc       "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = current_schema()"
-  ' sh "$DB_USER" "$DB_NAME"
+  "${PG_CHROOT[@]}" /usr/bin/psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" -Atqc \
+    "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = current_schema()"
 )" || fail "cannot count user tables"
 
 DB_FILE="$TMP_DIR/database.sql.gz"
 STORAGE_FILE="$TMP_DIR/storage-objects.tar.gz"
 
 echo "Creating PostgreSQL logical dump over TCP: $DB_NAME@$CONTAINER"
-if ! docker exec "$CONTAINER" sh -c '
-  export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
-  exec pg_dump -h 127.0.0.1 --username="$1" --dbname="$2" --no-owner --no-privileges --format=plain
-' sh "$DB_USER" "$DB_NAME" | gzip -c > "$DB_FILE"; then
+if ! "${PG_CHROOT[@]}" /usr/bin/pg_dump -h 127.0.0.1 --username="$DB_USER" --dbname="$DB_NAME" --no-owner --no-privileges --format=plain | gzip -c > "$DB_FILE"; then
   fail "database pg_dump pipeline failed"
 fi
 gzip -t "$DB_FILE" || fail "database dump gzip integrity check failed"
