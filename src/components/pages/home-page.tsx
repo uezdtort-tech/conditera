@@ -193,9 +193,9 @@ export function HomePage() {
   };
 
   return (
-    <div className="space-y-20 pb-12">
+    <div className="marketplace-home space-y-16 pb-16">
       {/* ===== HERO (Design Revamp V2: пастильная редакционная сцена) ===== */}
-      <section className="relative overflow-hidden hero-scene">
+      <section className="relative overflow-hidden hero-scene marketplace-home-hero">
         {/* Лёгкое бумажное зерно поверх сцены */}
         <div className="absolute inset-0 grain-overlay" aria-hidden="true" />
         {/* Декоративные кольца-«печатки» */}
@@ -209,7 +209,7 @@ export function HomePage() {
               transition={{ duration: 0.5 }}
               className="space-y-6 text-center lg:text-left"
             >
-              <span className="inline-flex items-center gap-2 glass-pill rounded-full px-4 py-1.5 text-xs font-semibold text-foreground">
+              <span className="marketplace-eyebrow inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold text-foreground">
                 <span className="relative flex h-2 w-2" aria-hidden="true">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-60" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
@@ -314,7 +314,7 @@ export function HomePage() {
               transition={{ duration: 0.5, delay: 0.2 }}
               className="relative mt-2 lg:mt-0"
             >
-              <div className="relative aspect-square max-w-md mx-auto lg:max-w-none lg:aspect-[4/3.2]">
+              <div className="marketplace-hero-image relative aspect-square max-w-md mx-auto lg:max-w-none lg:aspect-[4/3.2]">
                 <div className="absolute inset-0 rounded-full bg-gradient-to-br from-primary/25 to-accent/70 blur-3xl" />
                 <Image
                   src="https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800"
