@@ -22,7 +22,7 @@ STORAGE_VOLUME=""
 if [[ -n "${SUPABASE_STORAGE_VOLUME:-}" ]]; then
   STORAGE_VOLUME="$SUPABASE_STORAGE_VOLUME"
 fi
-RESTORE_VOLUME="conditera_storage_restore_verify_$"
+RESTORE_VOLUME="conditera_storage_restore_verify_$$"
 TMP_DIR="$(mktemp -d)"
 BACKUP_PATH="$BACKUP_DIR/$BACKUP_NAME"
 MANIFEST="$TMP_DIR/manifest.txt"
