@@ -51,7 +51,7 @@ chmod 700 "$BACKUP_DIR"
 [[ ! -e "$FINAL_DIR" ]] || fail "backup destination already exists: $FINAL_DIR"
 mkdir -m 700 "$TMP_DIR"
 
-PG_CHROOT=(docker exec "$CONTAINER" /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0)
+PG_CHROOT=(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"; exec /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0' sh)
 SERVER_VERSION="$(
   "${PG_CHROOT[@]}" /usr/bin/psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" -Atqc "SHOW server_version"
 )" || fail "cannot query PostgreSQL over TCP/password authentication"
