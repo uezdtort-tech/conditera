@@ -76,7 +76,7 @@ is_filled() {
   if [[ "$val" == stub_* ]]; then
     return 1
   fi
-  if [[ "$val" == CHANGE_ME* ]]; then
+  if [[ "$val" == *CHANGE_ME* ]]; then
     return 1
   fi
   return 0
