@@ -18,8 +18,8 @@ BACKUP_DIR="${1:-${SUPABASE_BACKUP_DIR:-/var/backups/conditera/supabase}}"
 BACKUP_NAME="${2:?Usage: verify-supabase-runtime-backup.sh BACKUP_DIR BACKUP_NAME}"
 BACKUP_PATH="$BACKUP_DIR/$BACKUP_NAME"
 MANIFEST="$BACKUP_PATH/manifest.txt"
-STORAGE_CONTAINER="${SUPABASE_STORAGE_CONTAINER:-conditera-supabase-storage}"
-STORAGE_MOUNT="${SUPABASE_STORAGE_MOUNT:-/mnt/storage}"
+STORAGE_CONTAINER="${SUPABASE_STORAGE_CONTAINER:-conditera-supabase-runtime}"
+STORAGE_MOUNT="${SUPABASE_STORAGE_MOUNT:-/opt/supabase/services/storage/var/lib/storage}"
 STORAGE_VOLUME=""
 if [[ -n "${SUPABASE_STORAGE_VOLUME:-}" ]]; then
   STORAGE_VOLUME="$SUPABASE_STORAGE_VOLUME"
@@ -79,7 +79,7 @@ docker inspect "$STORAGE_CONTAINER" >/dev/null 2>&1 || fail "Storage container n
 if [[ -z "$STORAGE_VOLUME" ]]; then
   STORAGE_VOLUME="$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"${STORAGE_MOUNT}\"}}{{.Name}}{{end}}{{end}}" "$STORAGE_CONTAINER")"
 fi
-[[ -n "$STORAGE_VOLUME" ]] || fail "cannot resolve volume mounted at /mnt/storage"
+[[ -n "$STORAGE_VOLUME" ]] || fail "cannot resolve volume mounted at /opt/supabase/services/storage/var/lib/storage"
 docker volume inspect "$STORAGE_VOLUME" >/dev/null 2>&1 || fail "source Storage volume not found: $STORAGE_VOLUME"
 docker volume create "$RESTORE_VOLUME" >/dev/null
 docker run --rm \
