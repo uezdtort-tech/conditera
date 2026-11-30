@@ -165,8 +165,8 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [[ "$DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
     err "DATABASE_URL должен подключаться к единому supabase-runtime:5432/conditera"
   fi
-  if [[ "$DIRECT_DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
-    err "DIRECT_DATABASE_URL должен подключаться к тому же PG17 runtime/database conditera"
+  if [[ "$DIRECT_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
+    err "DIRECT_DATABASE_URL должен использовать loopback-only PG17 port 55432 для host-side backup verification"
   fi
   REALTIME_KEY=$(get_env "REALTIME_DB_ENC_KEY")
   REALTIME_GCM_KEY=$(get_env "REALTIME_DB_ENC_KEY_GCM")
