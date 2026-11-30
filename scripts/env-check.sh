@@ -137,6 +137,7 @@ check_required "NEXT_PUBLIC_SUPABASE_ANON_KEY" "Anon key (клиент, RLS)"
 check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, обход RLS)"
 if [ "$MODE_LABEL" = "production" ]; then
   check_required "POSTGRES_PASSWORD" "пароль PostgreSQL для self-hosted"
+  check_required "IP_HASH_SALT" "секретная соль для хэширования IP антифродом"
 fi
 echo ""
 
@@ -149,7 +150,7 @@ echo ""
 
 # ===== Auth / Security =====
 echo -e "${BOLD}[AUTH / SECURITY]${NC}"
-check_required "JWT_SECRET" "секрет для подписи JWT (мин. 32 символа)"
+check_required "JWT_SECRET" "секрет подписи GoTrue JWT (совпадает с GOTRUE_JWT_SECRET, мин. 32 символа)"
 check_required "TFA_ENCRYPTION_KEY" "ключ шифрования 2FA backup codes"
 check_required "CRON_SECRET" "секрет для cron-задач"
 JWT=$(get_env "JWT_SECRET")
