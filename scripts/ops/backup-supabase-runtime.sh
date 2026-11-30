@@ -57,6 +57,12 @@ SERVER_VERSION="$(
 )" || fail "cannot query PostgreSQL over TCP/password authentication"
 
 PG_DUMP_VERSION="$(docker exec "$CONTAINER" pg_dump --version)" || fail "pg_dump is unavailable"
+PSQL_VERSION="$(docker exec "$CONTAINER" psql --version)" || fail "psql is unavailable"
+[[ "${SERVER_VERSION%%.*}" == "17" ]] || fail "expected PostgreSQL 17 source, found $SERVER_VERSION"
+[[ "$(printf '%s' "$PG_DUMP_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
+  || fail "pg_dump client must be PostgreSQL 17: $PG_DUMP_VERSION"
+[[ "$(printf '%s' "$PSQL_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
+  || fail "psql client must be PostgreSQL 17: $PSQL_VERSION"
 TABLE_COUNT="$(
   docker exec "$CONTAINER" sh -c '
     export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
