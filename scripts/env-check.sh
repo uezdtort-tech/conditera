@@ -138,6 +138,11 @@ check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, об�
 if [ "$MODE_LABEL" = "production" ]; then
   check_required "POSTGRES_PASSWORD" "пароль PostgreSQL для self-hosted"
   check_required "IP_HASH_SALT" "секретная соль для хэширования IP антифродом"
+  check_required "BACKUP_S3_ENDPOINT" "HTTPS endpoint внешнего S3-compatible хранилища"
+  check_required "BACKUP_S3_BUCKET" "bucket внешних резервных копий"
+  check_required "BACKUP_S3_ACCESS_KEY_ID" "ключ доступа к внешнему S3"
+  check_required "BACKUP_S3_SECRET_ACCESS_KEY" "секретный ключ внешнего S3"
+  check_required "BACKUP_RESTORE_DATABASE_URL" "отдельный PostgreSQL 17 shadow-кластер для проверки восстановления"
 fi
 echo ""
 
