@@ -23,6 +23,58 @@ import { toast } from "sonner";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { Profile, user_role, UserWithRoles } from "@/lib/supabase/types";
 
+async function authApiPost<T>(path: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const csrfResponse = await fetch("/api/csrf-token", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  const csrfData = await csrfResponse.json().catch(() => ({})) as { token?: string };
+  if (!csrfResponse.ok || !csrfData.token) {
+    throw new Error("Не удалось подготовить защищённый запрос. Обновите страницу.");
+  }
+
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      "x-csrf-token": csrfData.token,
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(typeof data.error === "string" ? data.error : "Запрос авторизации не выполнен");
+  }
+  return data as T;
+}
+
+async function syncBrowserSession(): Promise<void> {
+  const { data, error } = await supabaseBrowser.auth.getSession();
+  if (error || !data.session) {
+    throw new Error("Сервер создал сессию, но браузер не смог её прочитать. Обновите страницу.");
+  }
+  const { error: setError } = await supabaseBrowser.auth.setSession({
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+  });
+  if (setError) throw setError;
+}
+
+interface AuthApiUser {
+  id: string;
+  email: string;
+}
+
+interface SignInResult {
+  user?: AuthApiUser;
+  tfaRequired?: boolean;
+  tfaTempToken?: string;
+}
+
 // ==================== useAuth — текущий пользователь ====================
 export function useAuth() {
   const [state, setState] = React.useState<{
@@ -128,15 +180,14 @@ interface SignInInput {
 export function useSignIn() {
   const router = useRouter();
   return useMutation({
-    mutationFn: async ({ email, password }: SignInInput) => {
-      const { data, error } = await supabaseBrowser.auth.signInWithPassword({
-        email,
-        password,
-      });
-      if (error) throw error;
+    mutationFn: async ({ email, password }: SignInInput): Promise<SignInResult> => {
+      const data = await authApiPost<SignInResult>("/api/auth/login", { email, password });
+      if (data.tfaRequired) return data;
+      await syncBrowserSession();
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (data.tfaRequired) return;
       toast.success("Добро пожаловать!", {
         description: "Вы успешно вошли в систему.",
       });
@@ -153,29 +204,25 @@ interface SignUpInput {
   email: string;
   password: string;
   name: string;
-  phone?: string;
+  phone: string;
+  consentPd: boolean;
+  consentTerms: boolean;
+  consentOffer: boolean;
+  consentMarketing?: boolean;
 }
 
 export function useSignUp() {
   const router = useRouter();
   return useMutation({
-    mutationFn: async ({ email, password, name, phone }: SignUpInput) => {
-      const { data, error } = await supabaseBrowser.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            name,
-            phone,
-          },
-        },
-      });
-      if (error) throw error;
-      return data;
+    mutationFn: async (input: SignUpInput) => {
+      return authApiPost<{ needsConfirmation: boolean; message?: string; user?: AuthApiUser }>(
+        "/api/auth/register",
+        input as unknown as Record<string, unknown>
+      );
     },
-    onSuccess: (_data, variables) => {
-      toast.success("Регистрация успешна!", {
-        description: `Добро пожаловать, ${variables.name}! Проверьте почту для подтверждения.`,
+    onSuccess: (data, variables) => {
+      toast.success("Регистрация завершена", {
+        description: data.message || `Проверьте почту ${variables.email} и подтвердите адрес перед входом.`,
       });
       router.refresh();
     },
@@ -189,13 +236,10 @@ export function useSignUp() {
 export function useMagicLink() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const { error } = await supabaseBrowser.auth.signInWithOtp({
+      await authApiPost("/api/auth/magic-link", {
         email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
+        returnTo: "/dashboard",
       });
-      if (error) throw error;
     },
     onSuccess: (_data, email) => {
       toast.success("Письмо отправлено!", {
@@ -208,13 +252,43 @@ export function useMagicLink() {
   });
 }
 
+// ==================== useVerifyTwoFactorLogin ====================
+interface VerifyTwoFactorInput {
+  tfaTempToken: string;
+  code?: string;
+  backupCode?: string;
+}
+
+export function useVerifyTwoFactorLogin() {
+  const router = useRouter();
+  return useMutation({
+    mutationFn: async (input: VerifyTwoFactorInput) => {
+      const data = await authApiPost<{ accessToken: string }>("/api/auth/2fa/login-verify", input);
+      await syncBrowserSession();
+      return data;
+    },
+    onSuccess: () => {
+      toast.success("Добро пожаловать!", {
+        description: "Второй фактор подтверждён.",
+      });
+      router.refresh();
+    },
+    onError: (error: { message?: string }) => {
+      toast.error("Не удалось подтвердить вход", { description: error.message });
+    },
+  });
+}
+
 // ==================== useSignOut ====================
 export function useSignOut() {
   const router = useRouter();
   return useMutation({
     mutationFn: async () => {
-      const { error } = await supabaseBrowser.auth.signOut();
-      if (error) throw error;
+      await authApiPost("/api/auth/logout");
+      // Сервер уже отозвал GoTrue session_id и очистил SSR-cookie.
+      // Локальный signOut синхронизирует состояние SDK и уведомляет подписчиков.
+      const { error } = await supabaseBrowser.auth.signOut({ scope: "local" });
+      if (error) console.warn("[useSignOut] local SDK cleanup failed:", error.message);
     },
     onSuccess: () => {
       toast.success("Вы вышли из системы");
@@ -234,11 +308,12 @@ interface OAuthInput {
   provider: OAuthProvider;
   consentPd?: boolean;
   consentTerms?: boolean;
+  consentOffer?: boolean;
 }
 
 export function useOAuth() {
   return useMutation({
-    mutationFn: async ({ provider, consentPd = false, consentTerms = false }: OAuthInput) => {
+    mutationFn: async ({ provider, consentPd = false, consentTerms = false, consentOffer = false }: OAuthInput) => {
       // Conditera uses its own server-side OAuth adapters for Yandex, VK ID
       // and Google. Supabase GoTrue does not expose all three providers with
       // the same contract; passing "yandex"/"vk" to signInWithOAuth is invalid.
@@ -278,6 +353,7 @@ export function useOAuth() {
       startUrl.searchParams.set("returnTo", returnTo);
       if (consentPd) startUrl.searchParams.set("consentPd", "1");
       if (consentTerms) startUrl.searchParams.set("consentTerms", "1");
+      if (consentOffer) startUrl.searchParams.set("consentOffer", "1");
       window.location.assign(startUrl.toString());
       return { provider };
     },
@@ -291,10 +367,7 @@ export function useOAuth() {
 export function useResetPassword() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const { error } = await supabaseBrowser.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/reset-password`,
-      });
-      if (error) throw error;
+      await authApiPost("/api/auth/password/reset", { email });
     },
     onSuccess: (_data, email) => {
       toast.success("Письмо отправлено", {
@@ -312,16 +385,13 @@ export function useUpdatePassword() {
   const router = useRouter();
   return useMutation({
     mutationFn: async ({ newPassword }: { newPassword: string }) => {
-      const { error } = await supabaseBrowser.auth.updateUser({
-        password: newPassword,
-      });
-      if (error) throw error;
+      await authApiPost("/api/auth/password/update", { newPassword });
     },
     onSuccess: () => {
       toast.success("Пароль изменён", {
-        description: "Теперь вы можете войти с новым паролем.",
+        description: "Новый пароль сохранён.",
       });
-      router.push("/dashboard");
+      router.refresh();
     },
     onError: (error: { message?: string }) => {
       toast.error("Ошибка смены пароля", { description: error.message });
