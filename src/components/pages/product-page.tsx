@@ -449,8 +449,8 @@ export function ProductPage() {
   // показываем только реальные счётчики из БД и честное пустое состояние
 
   return (
-    <div className="container mx-auto px-4 py-6 lg:py-10">
-      {/* Breadcrumbs */}
+    <div className="marketplace-product container mx-auto px-4 py-8 lg:py-12">
+      {/* Breadcrumbs */>
       <Breadcrumbs
         items={[
           { label: "Каталог", view: "catalog" },
@@ -462,7 +462,7 @@ export function ProductPage() {
       {/* Sticky add to cart */}
       <StickyAddToCart product={product} finalPrice={finalPrice} onAddToCart={handleAddToCart} />
 
-      <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
+      <div className="marketplace-product-layout grid lg:grid-cols-2 gap-8 lg:gap-14">
         {/* Галерея (approved-медиа 0052 + legacy-фото) / 3D-AR превью */}
         <div className="space-y-3 min-w-0">
           {product.modelUrl && product.arEnabled ? (
