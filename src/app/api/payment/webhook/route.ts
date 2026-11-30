@@ -166,12 +166,15 @@ async function verifyEventWithProvider(
   const res = await getPaymentStatus(providerPaymentId);
   if (!res.success || !res.payment) return { ok: false };
   if (res.payment.status !== expectedStatus) return { ok: true, skip: "provider_mismatch" };
-  if (wireKop !== null) {
-    const providerKop = res.payment.amount?.value
-      ? Math.round(Number(res.payment.amount.value) * 100)
-      : null;
-    if (providerKop !== null && providerKop !== wireKop) return { ok: true, skip: "provider_mismatch" };
+  // The provider re-fetch is authoritative. Missing webhook amount/currency or
+  // a malformed provider amount is not accepted as a weaker verification path.
+  if (!object.amount || object.amount.currency !== "RUB" || wireKop === null || wireKop <= 0) {
+    return { ok: false };
   }
+  if (!res.payment.amount || res.payment.amount.currency !== "RUB") return { ok: false };
+  const providerKop = wireAmountToKop(res.payment.amount);
+  if (providerKop === null || providerKop <= 0) return { ok: false };
+  if (providerKop !== wireKop) return { ok: true, skip: "provider_mismatch" };
   return { ok: true };
 }
 
