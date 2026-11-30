@@ -131,7 +131,8 @@ echo ""
 
 # ===== Database & Supabase =====
 echo -e "${BOLD}[DATABASE]${NC}"
-check_required "DATABASE_URL" "URL подключения к PostgreSQL"
+check_required "DATABASE_URL" "URL подключения приложения к PostgreSQL"
+check_required "DIRECT_DATABASE_URL" "прямой URL того же PG17 для backup/restore"
 check_required "NEXT_PUBLIC_SUPABASE_URL" "URL Kong/Supabase (клиент)"
 check_required "NEXT_PUBLIC_SUPABASE_ANON_KEY" "Anon key (клиент, RLS)"
 check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, обход RLS)"
