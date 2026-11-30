@@ -140,7 +140,7 @@ export function ConfectionerProfilePage() {
               </AvatarFallback>
             </Avatar>
 
-            <div className="flex-1 pt-2 sm:pt-16">
+            <div className="flex-1 min-w-0 pt-0 sm:pt-2">
               <div className="marketplace-maker-title flex flex-wrap items-center gap-2 mb-2">
                 <h1 className="font-display text-2xl sm:text-3xl font-bold">
                   {confectioner.businessName}
