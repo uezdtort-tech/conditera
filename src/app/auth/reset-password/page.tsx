@@ -10,7 +10,6 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Lock, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabaseBrowser } from "@/lib/supabase/browser";
 
 export default function ResetPasswordPage(): React.JSX.Element {
   const router = useRouter();
@@ -22,8 +21,9 @@ export default function ResetPasswordPage(): React.JSX.Element {
   React.useEffect(() => {
     // Проверяем, что у нас есть access_token от reset password ссылки
     const checkSession = async (): Promise<void> => {
-      const { data: { session } } = await supabaseBrowser.auth.getSession();
-      if (!session) {
+      const response = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
+      const sessionData = response.ok ? await response.json().catch(() => ({})) : {};
+      if (!sessionData?.user?.id) {
         // Нет сессии — значит пользователь не кликнул по ссылке из email
         toast.error("Ссылка недействительна", {
           description: "Запросите новую ссылку для сброса пароля",
@@ -47,10 +47,14 @@ export default function ResetPasswordPage(): React.JSX.Element {
 
     setIsLoading(true);
     try {
-      const { error } = await supabaseBrowser.auth.updateUser({
-        password,
+      const response = await fetch("/api/auth/password/update", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: password }),
       });
-      if (error) throw error;
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Не удалось изменить пароль");
 
       setIsSuccess(true);
       toast.success("Пароль изменён", {
