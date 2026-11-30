@@ -114,6 +114,16 @@ database_roles=NOT_INCLUDED
 database_acl=NOT_INCLUDED
 EOF
 chmod 600 "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+
+# Encrypt every artifact before persistent storage or off-host upload. The
+# private age identity is never required on the production backup host.
+: "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
+command -v age >/dev/null 2>&1 || fail "age is required for client-side backup encryption"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/database.sql.gz.age" "$DB_FILE" || fail "database dump encryption failed"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-objects.tar.gz.age" "$STORAGE_FILE" || fail "Storage archive encryption failed"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/manifest.txt.age" "$TMP_DIR/manifest.txt" || fail "manifest encryption failed"
+rm -f "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+chmod 600 "$TMP_DIR/"*.age
 mv "$TMP_DIR" "$FINAL_DIR"
 
 # A local Docker volume is not an off-host backup. Production runs must upload
@@ -135,11 +145,11 @@ else
   echo "Uploading complete database + Storage bundle to $REMOTE_URI"
   AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "$FINAL_DIR/" "$REMOTE_URI" --recursive --only-show-errors "${S3_ARGS[@]}" \
     || fail "off-host S3 upload failed"
-  AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "${REMOTE_URI}manifest.txt" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
+  AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "${REMOTE_URI}manifest.txt.age" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
     || fail "remote manifest verification failed"
   REMOTE_OBJECTS="$(AWS_DEFAULT_REGION="$S3_REGION" aws s3 ls "$REMOTE_URI" --recursive "${S3_ARGS[@]}")" \
     || fail "cannot list uploaded S3 backup objects"
-  for artifact in database.sql.gz storage-objects.tar.gz manifest.txt; do
+  for artifact in database.sql.gz.age storage-objects.tar.gz.age manifest.txt.age; do
     grep -Fq "$artifact" <<< "$REMOTE_OBJECTS" || fail "uploaded S3 backup is missing $artifact"
   done
   echo "off_host_backup=$REMOTE_URI"
