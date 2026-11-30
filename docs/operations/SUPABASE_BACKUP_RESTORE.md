@@ -2,14 +2,14 @@
 
 ## Каноническая конфигурация текущего Compose
 
-- PostgreSQL container: `conditera-supabase-db`.
-- Storage container: `conditera-supabase-storage`.
+- Runtime container: `conditera-supabase-runtime` (PostgreSQL + Supabase services in one container).
+- Storage volume: `supabase_runtime_storage_data` inside the runtime container.
 - Рабочая БД: `conditera`.
 - Административная роль: `supabase_admin`.
 - PostgreSQL: 17.x.
-- Storage volume определяется по mount point `/mnt/storage`; имя volume не нужно угадывать.
+- Storage volume определяется по mount point `/opt/supabase/services/storage/var/lib/storage`; имя volume не нужно угадывать.
 
-Этот документ относится к фактическому `docker-compose.supabase.yml`. Он не предполагает несуществующий монолитный контейнер `conditera-supabase-runtime`.
+Этот документ относится к `docker-compose.supabase-single-container.yml` + `Dockerfile.supabase-runtime-poc`; legacy multi-container Supabase services должны оставаться выключенными.
 
 ## Состав резервной копии
 
@@ -44,12 +44,12 @@ Host process должен получить секреты из защищённ�
 bash scripts/ops/backup-supabase-runtime.sh
 ```
 
-Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/mnt/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются.
+Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются.
 
 ## Проверка восстановления на отдельном PG17
 
 Требуются:
-- `DIRECT_DATABASE_URL` — прямое подключение к исходной БД `conditera`;
+- `DIRECT_DATABASE_URL` — прямое подключение к исходной БД `conditera` в `supabase-runtime`;
 - `BACKUP_RESTORE_DATABASE_URL` — административное подключение к отдельному PostgreSQL 17 shadow-кластеру, не к production-кластеру;
 - S3 credentials или локальная директория с ранее скачанным backup bundle.
 
