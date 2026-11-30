@@ -159,7 +159,7 @@ if [[ "$DB_URL" == file:* ]]; then
   err "DATABASE_URL начинается с 'file:' — prisma.config.ts отклонит. Замените на postgresql://"
 fi
 
-if [ "$MODE" = "production" ]; then
+if [ "$MODE_LABEL" = "production" ]; then
   DB_URL=$(get_env "DATABASE_URL")
   DIRECT_DB_URL=$(get_env "DIRECT_DATABASE_URL")
   if [[ "$DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
@@ -174,7 +174,7 @@ if [ "$MODE" = "production" ]; then
   if [ ${#REALTIME_GCM_KEY} -ne 32 ]; then err "REALTIME_DB_ENC_KEY_GCM должен содержать ровно 32 символа"; fi
 fi
 
-if [ "$MODE" = "production" ]; then
+if [ "$MODE_LABEL" = "production" ]; then
   S3_ENDPOINT=$(get_env "BACKUP_S3_ENDPOINT")
   if [[ ! "$S3_ENDPOINT" =~ ^https://[^[:space:]]+$ ]]; then
     err "BACKUP_S3_ENDPOINT должен быть корректным HTTPS URL внешнего S3"
