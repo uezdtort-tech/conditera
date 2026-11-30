@@ -545,7 +545,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const confirmationEmail = await sendTemplateEmail("email_confirmation", {
       to: emailLower,
       toName: name,
-      userId,
       params: {
         name,
         email: emailLower,
