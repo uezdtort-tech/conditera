@@ -536,7 +536,7 @@ function handleAutoReply(roomId: string, userMessage: string, _userId: string, a
 
 // ===== Аутентификация (middleware) — проверка JWT из handshake.auth.token =====
 // До этого любой мог передать handshake.auth.userId и выдать себя за любого.
-// Теперь требуется валидный JWT access-token, подписанный тем же JWT_SECRET,
+// Теперь требуется валидный GoTrue access-token, подписанный тем же JWT_SECRET,
 // что и Next.js. userId/roles берём из payload — нельзя подделать.
 io.use(async (socket, next) => {
   try {
@@ -550,13 +550,15 @@ io.use(async (socket, next) => {
       algorithms: ["HS256"],
     });
 
-    if (!payload.userId) {
-      return next(new Error("auth: invalid token (no userId)"));
-    }
-
-    // Временный токен второго фактора не может открыть чат.
-    if ((payload as any).tfa_pending) {
-      return next(new Error("auth: TFA pending token cannot be used for chat"));
+    // GoTrue is the sole access-token issuer: identity is "sub", not the
+    // legacy Conditera app-JWT "userId" claim. Require the registered session
+    // claim before making the authoritative Next API check.
+    if (
+      typeof payload.sub !== "string" ||
+      typeof payload.session_id !== "string" ||
+      payload.role !== "authenticated"
+    ) {
+      return next(new Error("auth: invalid GoTrue session token"));
     }
 
     // Повторная серверная проверка через Next API — JWT claims могут быть
@@ -578,7 +580,7 @@ io.use(async (socket, next) => {
       } | null;
     };
     const currentUser = validation.user;
-    if (!currentUser?.id || currentUser.id !== payload.userId) {
+    if (!currentUser?.id || currentUser.id !== payload.sub) {
       return next(new Error("auth: unauthorized"));
     }
 
