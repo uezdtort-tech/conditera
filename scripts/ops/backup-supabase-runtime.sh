@@ -145,7 +145,7 @@ else
   echo "Uploading complete database + Storage bundle to $REMOTE_URI"
   AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "$FINAL_DIR/" "$REMOTE_URI" --recursive --only-show-errors "${S3_ARGS[@]}" \
     || fail "off-host S3 upload failed"
-  AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "${REMOTE_URI}manifest.txt.age" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
+  AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "${REMOTE_URI}manifest.txt.age" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt.age" \
     || fail "remote manifest verification failed"
   REMOTE_OBJECTS="$(AWS_DEFAULT_REGION="$S3_REGION" aws s3 ls "$REMOTE_URI" --recursive "${S3_ARGS[@]}")" \
     || fail "cannot list uploaded S3 backup objects"
