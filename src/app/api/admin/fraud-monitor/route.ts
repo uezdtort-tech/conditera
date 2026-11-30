@@ -11,7 +11,7 @@
  * Auth: только ADMIN / SUPER_ADMIN
  *
  * Соответствует таблицам:
- *  - fraud_log (или order_fraud_log) — события антифрод-системы
+ *  - fraud_log — единый журнал антифрод-системы
  *  - через @/lib/anti-fraud: listSuspiciousUsers
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -27,10 +27,12 @@ const MAX_EVENTS_RETURN = 50;
 
 interface FraudLogEntry {
   id: string;
-  ip_address: string;
+  ip_hash: string | null;
   user_id: string | null;
   event_type: string;
   fingerprint: string | null;
+  is_blocked: boolean;
+  triggered_rules: string[] | null;
   created_at: string;
 }
 
@@ -64,7 +66,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // 2. Получить все fraud_log события за 24 часа
     const { data: fraudLogs, error: logsErr } = await supabaseAdmin
       .from("fraud_log")
-      .select("id, ip_address, user_id, event_type, fingerprint, created_at")
+      .select("id, ip_hash, user_id, event_type, fingerprint, is_blocked, triggered_rules, created_at")
       .gte("created_at", dayAgoIso)
       .order("created_at", { ascending: false })
       .limit(MAX_EVENTS_RETURN * 5);  // больше данных для агрегации
@@ -82,8 +84,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Агрегация по IP (top-30)
     const ipCountMap = new Map<string, number>();
     for (const log of logs) {
-      if (!log.ip_address) continue;
-      ipCountMap.set(log.ip_address, (ipCountMap.get(log.ip_address) || 0) + 1);
+      if (!log.ip_hash) continue;
+      ipCountMap.set(log.ip_hash, (ipCountMap.get(log.ip_hash) || 0) + 1);
     }
     const topIps = Array.from(ipCountMap.entries())
       .sort((a, b) => b[1] - a[1])
@@ -106,10 +108,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Последние 50 events
     const recentEvents = logs.slice(0, MAX_EVENTS_RETURN).map((e) => ({
       id: e.id,
-      ip_hash: (e.ip_address || "").slice(0, 12) + "…",
+      ip_hash: (e.ip_hash || "").slice(0, 12) + "…",
       user_id: e.user_id,
       action: e.event_type,
       device_fp: e.fingerprint,
+      is_blocked: e.is_blocked,
+      triggered_rules: e.triggered_rules ?? [],
       created_at: e.created_at,
     }));
 
