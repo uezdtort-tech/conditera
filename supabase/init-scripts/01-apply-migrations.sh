@@ -43,8 +43,8 @@ echo "=== Миграции «Уездный кондитер» (ledger, fail-fas
 echo "host=${PGHOST:-local-socket} user=${PSQL_USER} db=${PSQL_DB}"
 
 if [ ! -d "$MIGRATIONS_DIR" ]; then
-  echo "⚠️  Директория миграций не найдена: $MIGRATIONS_DIR — пропускаю"
-  exit 0
+  echo "❌ Обязательная директория миграций не найдена: $MIGRATIONS_DIR — запуск БД остановлен" >&2
+  exit 1
 fi
 
 # ===== 0. Журнал миграций =====
