@@ -82,6 +82,7 @@ export interface AuthenticatedUser {
   email: string;
   roles: string[];
   accountType: string;
+  sessionId?: string;
 }
 
 interface UserRow {
@@ -273,6 +274,7 @@ function buildUserFromPayload(
     name: profile.name || (typeof payload.name === "string" ? payload.name : undefined),
     roles,
     accountType: profile.account_type || payload.accountType || "",
+    sessionId: payload.session_id,
   };
 }
 
