@@ -506,7 +506,7 @@ export function ProductPage() {
         </div>
 
         {/* Info */}
-        <div className="space-y-5 min-w-0">
+        <div className="marketplace-product-info space-y-5 min-w-0">
           <div className="flex flex-wrap gap-2">
             {product.isHit && (
               <Badge className="bg-primary text-primary-foreground">Хит продаж</Badge>
@@ -874,7 +874,7 @@ export function ProductPage() {
           )}
 
           {/* Quantity & price */}
-          <Card className="p-4 bg-primary/5 border-primary/20">
+          <Card className="marketplace-product-price p-5 bg-primary/5 border-primary/20">
             <div className="flex items-center justify-between mb-3">
               <Label className="font-medium">Количество</Label>
               <div className="flex items-center gap-2 border border-border rounded-md bg-background">
@@ -926,7 +926,7 @@ export function ProductPage() {
           </Card>
 
           {/* Actions */}
-          <div className="space-y-1.5">
+          <div className="marketplace-product-actions space-y-2">
             <div className="flex gap-2">
               <Button
                 size="lg"
