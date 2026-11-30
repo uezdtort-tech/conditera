@@ -5,7 +5,7 @@ set -euo pipefail
 # The canonical production backup is src/lib/backup.ts (database + media + off-host S3 + PG17 restore).
 # This helper intentionally omits Storage objects and cluster-global roles.
 
-CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
+CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-db}"
 DB_NAME="${SUPABASE_DB_NAME:-conditera}"
 DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
 BACKUP_DIR="${SUPABASE_BACKUP_DIR:-/var/backups/conditera/supabase}"
