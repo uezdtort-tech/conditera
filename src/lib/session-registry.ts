@@ -11,7 +11,8 @@ const SESSION_TTL_DAYS = 30;
 function requestMetadata(request?: Request) {
   // Use the same trusted-proxy IP resolution as anti-fraud; never trust the
   // left-most client-supplied X-Forwarded-For value.
-  const ip = request ? extractIp(request).slice(0, 64) : null;
+  const resolvedIp = request ? extractIp(request).slice(0, 64) : null;
+  const ip = resolvedIp && resolvedIp !== "0.0.0.0" ? resolvedIp : null;
   const userAgent = request?.headers.get("user-agent")?.slice(0, 512) || null;
   const ua = userAgent || "";
   const platform = /Windows/i.test(ua) ? "Windows"
