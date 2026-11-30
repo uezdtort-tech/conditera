@@ -55,6 +55,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (verifyError) {
       return NextResponse.json({ error: "Текущий пароль неверен" }, { status: 403 });
     }
+    const { error: probeSignOutError } = await probe.auth.signOut({ scope: "local" });
+    if (probeSignOutError) {
+      console.error("[profile/email] temporary GoTrue probe cleanup failed:", probeSignOutError.message);
+      return NextResponse.json({ error: "Не удалось безопасно завершить проверочную сессию" }, { status: 503 });
+    }
 
     // Запрос отправляется от имени текущей GoTrue-сессии: Supabase применяет
     // собственный процесс подтверждения адреса, а не меняет auth.users напрямую.
