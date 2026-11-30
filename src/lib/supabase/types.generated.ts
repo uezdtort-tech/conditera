@@ -4217,6 +4217,7 @@ export type Database = {
           event_type: string
           risk_score: number | null
           ip_address: string | null
+          ip_hash: string | null
           user_agent: string | null
           fingerprint: string | null
           details: Json | null
@@ -4231,6 +4232,7 @@ export type Database = {
           event_type: string
           risk_score?: number | null
           ip_address?: string | null
+          ip_hash?: string | null
           user_agent?: string | null
           fingerprint?: string | null
           details?: Json | null
