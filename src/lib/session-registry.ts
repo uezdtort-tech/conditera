@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { extractIp } from "@/lib/anti-fraud";
 
 export type SessionAuthMethod = "password" | "oauth" | "two_factor" | "registration" | "magic_link" | "password_recovery" | "dev";
 
@@ -8,8 +9,9 @@ export const SESSION_POLICY_UNAVAILABLE = "ACCOUNT_SESSION_POLICY_UNAVAILABLE";
 const SESSION_TTL_DAYS = 30;
 
 function requestMetadata(request?: Request) {
-  const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = (forwarded || request?.headers.get("x-real-ip") || "").slice(0, 64) || null;
+  // Use the same trusted-proxy IP resolution as anti-fraud; never trust the
+  // left-most client-supplied X-Forwarded-For value.
+  const ip = request ? extractIp(request).slice(0, 64) : null;
   const userAgent = request?.headers.get("user-agent")?.slice(0, 512) || null;
   const ua = userAgent || "";
   const platform = /Windows/i.test(ua) ? "Windows"
@@ -55,9 +57,14 @@ export async function createUserSession(
     console.error("[session-registry] prior-session lookup failed:", historyError.message);
     throw new Error(SESSION_POLICY_UNAVAILABLE);
   }
+  if (previousSessions?.length && (!userAgent || !ip)) {
+    // When an account already has an active session, missing device metadata
+    // must not silently disable the single-device policy.
+    throw new Error(SESSION_POLICY_UNAVAILABLE);
+  }
   const newDevice = Boolean(previousSessions?.length && !previousSessions.some(
     (session) =>
-      Boolean(userAgent && ip && session.user_agent && session.ip_address) &&
+      Boolean(session.user_agent && session.ip_address) &&
       session.user_agent === userAgent &&
       session.ip_address === ip
   ));
