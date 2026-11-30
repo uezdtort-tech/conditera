@@ -15,7 +15,7 @@
  *  - review: не более 10 отзывов в час с IP (защита от накруток)
  *
  * Храним SHA-256 hash IP (не raw IP — для GDPR/152-ФЗ).
- * Логи старее 24 часов удаляет /api/cron/cleanup.
+ * Логи антифрода хранятся до 30 дней и удаляются /api/cron/cleanup.
  *
  * Также: детект подозрительной активности — один пользователь делает заказы
  * с 5+ разных IP за 24 часа → флаг risk.
@@ -48,7 +48,11 @@ export const LIMITS: Record<FraudAction, RateLimitConfig> = {
  * Соль в env позволяет обнулить хэши при смене (право на забвение).
  */
 export function hashIp(ip: string): string {
-  const salt = process.env.IP_HASH_SALT || "conditera-ip-salt";
+  const configuredSalt = process.env.IP_HASH_SALT?.trim();
+  if (!configuredSalt && process.env.NODE_ENV === "production") {
+    throw new Error("IP_HASH_SALT is required in production anti-fraud");
+  }
+  const salt = configuredSalt || "conditera-development-only-ip-salt";
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
 }
 
