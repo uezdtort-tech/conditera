@@ -125,7 +125,10 @@ mv "$TMP_DIR" "$FINAL_DIR"
 # the complete bundle to independent S3-compatible storage before reporting success.
 S3_BUCKET="${BACKUP_S3_BUCKET:-}"
 S3_PREFIX="${BACKUP_S3_PREFIX:-conditera/supabase}"
-S3_ENDPOINT="${AWS_ENDPOINT_URL:-}"
+S3_ENDPOINT="${BACKUP_S3_ENDPOINT:-${AWS_ENDPOINT_URL:-}}"
+S3_REGION="${BACKUP_S3_REGION:-${AWS_REGION:-us-east-1}}"
+export AWS_ACCESS_KEY_ID="${BACKUP_S3_ACCESS_KEY_ID:-${AWS_ACCESS_KEY_ID:-}}"
+export AWS_SECRET_ACCESS_KEY="${BACKUP_S3_SECRET_ACCESS_KEY:-${AWS_SECRET_ACCESS_KEY:-}}"
 if [[ -z "$S3_BUCKET" ]]; then
   [[ "${BACKUP_ALLOW_LOCAL_ONLY:-false}" == "true" ]] || fail "BACKUP_S3_BUCKET is required; set BACKUP_ALLOW_LOCAL_ONLY=true only for an explicitly local development backup"
   echo "WARNING: local-only backup explicitly allowed; this is NOT an off-host production backup." >&2
@@ -135,9 +138,9 @@ else
   [[ -z "$S3_ENDPOINT" ]] || S3_ARGS+=(--endpoint-url "$S3_ENDPOINT")
   REMOTE_URI="s3://$S3_BUCKET/$S3_PREFIX/$BASENAME/"
   echo "Uploading complete database + Storage bundle to $REMOTE_URI"
-  AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}" aws s3 cp "$FINAL_DIR/" "$REMOTE_URI" --recursive --only-show-errors "${S3_ARGS[@]}" \
+  AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "$FINAL_DIR/" "$REMOTE_URI" --recursive --only-show-errors "${S3_ARGS[@]}" \
     || fail "off-host S3 upload failed"
-  AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}" aws s3 cp "${REMOTE_URI}manifest.txt" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
+  AWS_DEFAULT_REGION="$S3_REGION" aws s3 cp "${REMOTE_URI}manifest.txt" - --only-show-errors "${S3_ARGS[@]}" | cmp - "$FINAL_DIR/manifest.txt" \
     || fail "remote manifest verification failed"
   echo "off_host_backup=$REMOTE_URI"
 fi
