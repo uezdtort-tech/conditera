@@ -151,6 +151,17 @@ DB_URL=$(get_env "DATABASE_URL")
 if [[ "$DB_URL" == file:* ]]; then
   err "DATABASE_URL начинается с 'file:' — prisma.config.ts отклонит. Замените на postgresql://"
 fi
+
+if [ "$MODE" = "production" ]; then
+  S3_ENDPOINT=$(get_env "BACKUP_S3_ENDPOINT")
+  if [[ ! "$S3_ENDPOINT" =~ ^https://[^[:space:]]+$ ]]; then
+    err "BACKUP_S3_ENDPOINT должен быть корректным HTTPS URL внешнего S3"
+  fi
+  RESTORE_DB_URL=$(get_env "BACKUP_RESTORE_DATABASE_URL")
+  if [[ -n "$DB_URL" && "$RESTORE_DB_URL" == "$DB_URL" ]]; then
+    err "BACKUP_RESTORE_DATABASE_URL не может указывать на production DATABASE_URL"
+  fi
+fi
 echo ""
 
 # ===== Auth / Security =====
