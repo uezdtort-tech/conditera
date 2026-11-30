@@ -8,7 +8,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
-import { getPool } from "@/lib/postgrest/pool";
 import { loadOrderLite, canOperateOrder } from "@/lib/ops/order-access";
 import { applyOrderTransition, LifecycleError } from "@/lib/ops/lifecycle";
 import { ensureChecklist } from "@/lib/ops/production";
@@ -72,14 +71,6 @@ export async function POST(
       }
       throw err;
     }
-
-    // Фактический старт
-    const pool = getPool();
-    await pool.query(
-      `UPDATE public.order_production SET started_at = now(), updated_at = now()
-       WHERE order_id = $1::uuid AND started_at IS NULL`,
-      [id]
-    );
 
     // Авто-resolve: ORDER_AT_RISK/ORDER_PRODUCTION_DELAYED пересчитываются (ТЗ §25)
     void materializeOpsTasks(true).catch(() => {});
