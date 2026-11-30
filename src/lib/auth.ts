@@ -1,20 +1,20 @@
-// JWT + bcrypt утилиты для авторизации.
+// Утилиты авторизации: проверка нативных GoTrue JWT, legacy password migration,
+// bcrypt и короткоживущий 2FA challenge.
 //
 // Безопасность:
-//   • Секреты JWT_SECRET / JWT_REFRESH_SECRET берутся из env (fail-closed):
-//     в production отсутствие/заглушка → процесс не стартует; в dev — dev-fallback
-//     с предупреждением.
-//   • Все токены подписаны HS256.
-//   • Access token: 7d по умолчанию.
-//   • Refresh token: 30d, отдельный секрет.
-//   • 2FA temp token: 5m, отдельный секрет.
+//   • JWT_SECRET обязателен для проверки GoTrue JWT и шифрования 2FA challenge.
+//   • Conditera не выпускает собственные access/refresh JWT: ими управляет GoTrue.
+//   • 2FA challenge живёт 5 минут; GoTrue tokens внутри него защищены AES-GCM.
 //
 // Type safety:
 //   • Все публичные функции принимают и возвращают типизированные объекты.
 //   • JwtPayload содержит только известные поля; дополнительные клеймы — через index.
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import bcrypt from "bcryptjs";
+import { webcrypto } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isUserSessionActive } from "@/lib/session-registry";
+import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
 
 // === КРИТИЧНО: секреты fail-closed ===
 //
@@ -25,76 +25,49 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 //   + warning; runtime всё равно потребует реальное значение.
 // Development: dev-значение с явным предупреждением.
 function getRequiredEnv(name: string): string {
-  const value = process.env[name]?.trim();
+  const value = process.env[name]?.trim() ?? "";
+  const normalized = value.toLowerCase();
+  const valueBytes = new TextEncoder().encode(value).length;
   const isStub =
     !value ||
-    value.startsWith("CHANGE_ME") ||
-    value.startsWith("fallback-") ||
-    value.startsWith("dev-") ||
-    value.startsWith("dev_");
-
+    /^(change_me|fallback-|dev[-_]|stub[-_]|build-placeholder|placeholder|example|dummy|your_|test[-_])/i.test(value);
   const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
 
-  if (process.env.NODE_ENV === "production") {
-    if (isStub) {
-      if (isBuildPhase) {
-        console.warn(
-          `⚠️  [auth] ${name} отсутствует/заглушка во время production-сборки — ` +
-            `используется placeholder. РАНТАЙМ всё равно потребует реальное значение!`
-        );
-        return `build-placeholder-${name}-${"0".repeat(24)}`;
-      }
-      throw new Error(
-        `[auth] ${name} отсутствует или содержит заглушку в production. ` +
-          `Отказ запуска. Задайте реальный секрет (openssl rand -hex 32) в окружении.`
+  if (process.env.NODE_ENV === "production" && (isStub || valueBytes < 32)) {
+    if (isBuildPhase) {
+      console.warn(
+        `[auth] ${name} отсутствует/недействителен на этапе production-сборки; ` +
+          "используется временный ключ только для build. Runtime потребует настоящий секрет."
       );
+      return `build-placeholder-${name}-${"0".repeat(24)}`;
     }
-    return value;
+    throw new Error(
+      `[auth] ${name} отсутствует, слишком короткий или содержит заглушку в production. ` +
+        "Отказ запуска. Задайте независимый секрет длиной не менее 32 символов."
+    );
   }
 
-  // development / preview — только с предупреждением
-  if (isStub) {
-    console.warn(`⚠️  [auth] ${name} не задана — используется dev-значение. НЕ для production!`);
+  if (isStub || valueBytes < 32) {
+    console.warn(`[auth] ${name} не задана или слишком короткая — используется dev-значение. НЕ для production!`);
     return `dev-${name}-${"0".repeat(32)}`;
+  }
+  if (/^dev[-_]/.test(normalized)) {
+    console.warn(`[auth] ${name} использует development-only значение; не переносить в production.`);
   }
   return value;
 }
 
-/**
- * Секретные env с фолбэком на альтернативные имена (.env.example декларирует
- * AUTH_SECRET как каноничное имя, исторический код читает JWT_SECRET).
- * Первая непустая незаглушечная переменная побеждает; иначе — обычный
- * getRequiredEnv(primary) со стандартными предупреждениями.
- */
-function getSecretEnv(primary: string, fallbacks: string[]): string {
-  for (const name of [primary, ...fallbacks]) {
-    const v = process.env[name]?.trim();
-    if (v && !v.startsWith("CHANGE_ME") && !v.startsWith("fallback-") && !v.startsWith("dev-") && !v.startsWith("dev_")) {
-      return v;
-    }
-  }
-  return getRequiredEnv(primary);
-}
-
-const JWT_SECRET = new TextEncoder().encode(getSecretEnv("JWT_SECRET", ["AUTH_SECRET"]));
-
-// Refresh-секрет — отдельная env-переменная (НЕ производная от JWT_SECRET).
-// ВНИМАНИЕ: после перехода на JWT_REFRESH_SECRET все прежние refresh-токены
-// инвалидируются — пользователи один раз перелогинятся.
-const JWT_REFRESH_SECRET = new TextEncoder().encode(
-  getSecretEnv("JWT_REFRESH_SECRET", ["AUTH_REFRESH_SECRET", "AUTH_SECRET"])
-);
+// JWT_SECRET используется только для проверки нативных GoTrue JWT и
+// шифрования краткоживущего 2FA challenge. Refresh-токены обрабатывает GoTrue.
+const jwtSecretValue = getRequiredEnv("JWT_SECRET");
+const JWT_SECRET = new TextEncoder().encode(jwtSecretValue);
 
 export interface JwtPayload extends JWTPayload {
-  userId: string;
-  // email/roles/accountType — optional, потому что 2FA temp token может
-  // содержать только userId (минимальный payload).
-  // Полные access/refresh tokens включают все поля.
   email?: string;
-  // name — display-name профиля (использует /api/auth/session для UI)
   name?: string;
   roles?: string[];
   accountType?: string;
+  session_id?: string;
 }
 
 export interface AuthenticatedUser {
@@ -109,6 +82,7 @@ export interface AuthenticatedUser {
   email: string;
   roles: string[];
   accountType: string;
+  sessionId?: string;
 }
 
 interface UserRow {
@@ -135,34 +109,23 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
-export async function createAccessToken(payload: JwtPayload): Promise<string> {
-  return new SignJWT(payload as unknown as JWTPayload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(process.env.JWT_EXPIRES_IN || "7d")
-    .sign(JWT_SECRET);
-}
-
-export async function createRefreshToken(payload: JwtPayload): Promise<string> {
-  return new SignJWT(payload as unknown as JWTPayload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(process.env.JWT_REFRESH_EXPIRES_IN || "30d")
-    .sign(JWT_REFRESH_SECRET);
-}
-
+/** Verify only native Supabase GoTrue access JWTs; legacy app-JWTs are not sessions. */
 export async function verifyAccessToken(token: string): Promise<JwtPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    return payload as unknown as JwtPayload;
-  } catch {
-    return null;
-  }
-}
-
-export async function verifyRefreshToken(token: string): Promise<JwtPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, JWT_REFRESH_SECRET);
+    const { payload } = await jwtVerify(token, JWT_SECRET, {
+      algorithms: ["HS256"],
+      audience: "authenticated",
+    });
+    // Supabase Auth sessions always carry the stable session_id claim.
+    // Requiring it here prevents old Conditera JWTs (userId/sid) from being
+    // treated as access tokens by logout/session-management boundaries.
+    if (
+      typeof payload.sub !== "string" ||
+      typeof payload.session_id !== "string" ||
+      payload.role !== "authenticated"
+    ) {
+      return null;
+    }
     return payload as unknown as JwtPayload;
   } catch {
     return null;
@@ -170,13 +133,10 @@ export async function verifyRefreshToken(token: string): Promise<JwtPayload | nu
 }
 
 /**
- * Извлечь access-токен из запроса — единый контракт (cookie + Bearer):
- *   1. Authorization: Bearer <jwt> — программные клиенты (e2e, интеграции)
- *   2. cookie cd_session — браузерная сессия, выпущенная /api/auth/login
- *      (консолидация: раньше cookie-пользователь получал 401 на 163 роутах)
- *   3. cookie sb-*-auth-token — сессия Supabase GoTrue (self-hosted секрет
- *      совпадает с JWT_SECRET; поддержка chunked (.0/.1/...) и форматов
- *      "base64-<b64json>" / <json>)
+ * Извлечь только нативный GoTrue access token:
+ *   1. Authorization: Bearer <token> — программные клиенты
+ *   2. cookie sb-*-auth-token — стандартная Supabase SSR-сессия
+ *      (поддержка chunked (.0/.1/...) и форматов base64/json)
  */
 function extractTokenFromRequest(request: Request): string | null {
   const authHeader = request.headers.get("Authorization");
@@ -204,52 +164,37 @@ function extractTokenFromRequest(request: Request): string | null {
     pairs.set(name, value);
   }
 
-  // 2. App-сессия
-  const appToken = pairs.get("cd_session");
-  if (appToken) return appToken;
-
-  // 3. Supabase-сессия: собрать chunks (name, name.0..name.N) и достать access_token
-  for (const [name, value] of pairs) {
-    const m = name.match(/^sb-[A-Za-z0-9_-]+-auth-token$/);
-    if (!m) continue;
-
-    let raw = value;
-    // Chunked формат: базовое имя присутствует как пустая заглушка,
-    // полезная нагрузка в name.0, name.1, ...
-    const chunks: string[] = [];
-    let chunkIdx = 0;
-    let chunkValue: string | undefined;
-    while ((chunkValue = pairs.get(`${name}.${chunkIdx}`)) !== undefined) {
-      chunks.push(chunkValue);
-      chunkIdx++;
-    }
-    if (chunks.length > 0) raw = chunks.join("");
-
-    try {
-      let jsonText = raw;
-      if (jsonText.startsWith("base64-")) {
-        jsonText = Buffer.from(jsonText.slice(7), "base64").toString("utf8");
-      }
-      const session = JSON.parse(jsonText) as { access_token?: string };
-      if (session?.access_token) return session.access_token;
-    } catch {
-      // не JSON/не session-cookie — пробуем следующее имя
-    }
+  // Принимаем только cookie текущего Conditera Supabase project, включая chunks.
+  const cookieName = SUPABASE_COOKIE_NAME;
+  let raw = pairs.get(cookieName) || "";
+  const chunks: string[] = [];
+  for (let chunkIdx = 0; pairs.has(`${cookieName}.${chunkIdx}`); chunkIdx += 1) {
+    chunks.push(pairs.get(`${cookieName}.${chunkIdx}`) || "");
   }
+  if (chunks.length) raw = chunks.join("");
+  if (!raw) return null;
 
-  return null;
+  try {
+    let jsonText = raw;
+    if (jsonText.startsWith("base64-")) {
+      jsonText = Buffer.from(jsonText.slice(7), "base64").toString("utf8");
+    }
+    const session = JSON.parse(jsonText) as { access_token?: string };
+    return session?.access_token || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Получить пользователя из запроса — ЕДИНЫЙ auth-контракт.
  *
  * Порядок источников токена:
- *   1. Authorization: Bearer <token>
- *   2. cookie cd_session (app-сессия из /api/auth/login)
- *   3. cookie sb-*-auth-token (Supabase GoTrue, совместимый секрет)
+ *   1. Authorization: Bearer <GoTrue access_token>
+ *   2. cookie sb-*-auth-token (стандартная Supabase SSR-сессия)
  *
  * Возвращает null если:
- *   • ни один источник не дал валидный токен
+ *   • ни один источник не дал валидный GoTrue access token
  *   • токен невалиден (verifyAccessToken вернул null)
  *   • профиль отсутствует/заблокирован или не удалось проверить БД
  *
@@ -261,12 +206,18 @@ export async function getUserFromRequest(request: Request): Promise<Authenticate
   const token = extractTokenFromRequest(request);
   if (!token) return null;
   const payload = await verifyAccessToken(token);
-  // Поддержка двух форматов токена:
-  //   • app-JWT (создан /api/auth/login): payload.userId
-  //   • GoTrue-JWT (signInWithPassword в браузере, секрет общий с Supabase-стеком):
-  //     payload.sub, JWT-claims как у Supabase (role/email в top-level)
-  const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
-  if (!payload || !userId) return null;
+  // Принимаем только нативный GoTrue JWT: sub + session_id.
+  // Legacy app-JWT (userId/sid) намеренно отклоняется — второго издателя токенов больше нет.
+  const userId = (payload as { sub?: string } | null)?.sub;
+  const sessionId = payload?.session_id;
+  if (!payload || !userId || !sessionId) return null;
+
+  try {
+    if (!(await isUserSessionActive(sessionId, userId))) return null;
+  } catch (sessionError) {
+    console.error("[auth] GoTrue session registry validation threw; rejecting request:", sessionError);
+    return null;
+  }
 
   try {
     const profileResult = await supabaseAdmin
@@ -323,6 +274,7 @@ function buildUserFromPayload(
     name: profile.name || (typeof payload.name === "string" ? payload.name : undefined),
     roles,
     accountType: profile.account_type || payload.accountType || "",
+    sessionId: payload.session_id,
   };
 }
 
@@ -341,6 +293,39 @@ export interface TfaTempPayload extends JWTPayload {
   roles: string[];
   accountType: string;
   tfa_pending: true;
+  encryptedGoTrueSession: string;
+}
+
+interface GoTrueSessionTokens { access_token: string; refresh_token: string; }
+
+const TFA_SESSION_KEY_PROMISE = webcrypto.subtle.digest(
+  "SHA-256", new TextEncoder().encode(jwtSecretValue + "-tfa-session-encryption-v1")
+).then((digest) => webcrypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]));
+
+async function encryptGoTrueSession(session: GoTrueSessionTokens): Promise<string> {
+  const iv = webcrypto.getRandomValues(new Uint8Array(12));
+  const key = await TFA_SESSION_KEY_PROMISE;
+  const plaintext = new TextEncoder().encode(JSON.stringify(session));
+  const ciphertext = await webcrypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
+  return Buffer.from(iv).toString("base64url") + "." + Buffer.from(ciphertext).toString("base64url");
+}
+
+export async function decryptTfaGoTrueSession(value: string): Promise<GoTrueSessionTokens | null> {
+  try {
+    const [ivPart, ciphertextPart, extra] = value.split(".");
+    if (!ivPart || !ciphertextPart || extra) return null;
+    const key = await TFA_SESSION_KEY_PROMISE;
+    const plaintext = await webcrypto.subtle.decrypt(
+      { name: "AES-GCM", iv: Buffer.from(ivPart, "base64url") },
+      key,
+      Buffer.from(ciphertextPart, "base64url")
+    );
+    const parsed = JSON.parse(new TextDecoder().decode(plaintext));
+    if (typeof parsed.access_token !== "string" || typeof parsed.refresh_token !== "string") return null;
+    return { access_token: parsed.access_token, refresh_token: parsed.refresh_token };
+  } catch {
+    return null;
+  }
 }
 
 export async function createTfaLoginToken(payload: {
@@ -348,8 +333,11 @@ export async function createTfaLoginToken(payload: {
   email: string;
   roles: string[];
   accountType: string;
+  goTrueSession: GoTrueSessionTokens;
 }): Promise<string> {
-  return new SignJWT({ ...payload, tfa_pending: true } as unknown as JWTPayload)
+  const encryptedGoTrueSession = await encryptGoTrueSession(payload.goTrueSession);
+  const { goTrueSession: _session, ...claims } = payload;
+  return new SignJWT({ ...claims, encryptedGoTrueSession, tfa_pending: true } as unknown as JWTPayload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("5m") // короткий срок — 5 минут на ввод кода
