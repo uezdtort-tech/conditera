@@ -170,8 +170,16 @@ if [ "$MODE_LABEL" = "production" ]; then
   fi
   REALTIME_KEY=$(get_env "REALTIME_DB_ENC_KEY")
   REALTIME_GCM_KEY=$(get_env "REALTIME_DB_ENC_KEY_GCM")
+  APP_DB_PASS=$(get_env "APP_DATABASE_PASSWORD")
+  POSTGRES_PASS=$(get_env "POSTGRES_PASSWORD")
+  SECRET_KEY_BASE=$(get_env "SUPABASE_SECRET_KEY_BASE")
+  META_CRYPTO_KEY=$(get_env "PG_META_CRYPTO_KEY")
   if [ ${#REALTIME_KEY} -ne 16 ]; then err "REALTIME_DB_ENC_KEY должен содержать ровно 16 символов"; fi
   if [ ${#REALTIME_GCM_KEY} -ne 32 ]; then err "REALTIME_DB_ENC_KEY_GCM должен содержать ровно 32 символа"; fi
+  if [ ${#APP_DB_PASS} -lt 32 ]; then err "APP_DATABASE_PASSWORD должен содержать не менее 32 символов"; fi
+  if [ ${#POSTGRES_PASS} -lt 32 ]; then err "POSTGRES_PASSWORD должен содержать не менее 32 символов"; fi
+  if [ ${#SECRET_KEY_BASE} -lt 32 ]; then err "SUPABASE_SECRET_KEY_BASE должен содержать не менее 32 символов"; fi
+  if [ ${#META_CRYPTO_KEY} -lt 32 ]; then err "PG_META_CRYPTO_KEY должен содержать не менее 32 символов"; fi
 fi
 
 if [ "$MODE_LABEL" = "production" ]; then
