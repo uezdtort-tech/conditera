@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-export type SessionAuthMethod = "password" | "oauth" | "two_factor" | "registration" | "dev";
+export type SessionAuthMethod = "password" | "oauth" | "two_factor" | "registration" | "magic_link" | "password_recovery" | "dev";
 
 export const NEW_DEVICE_LOGIN_BLOCKED = "ACCOUNT_NEW_DEVICE_REQUIRES_LOGOUT";
 export const SESSION_POLICY_UNAVAILABLE = "ACCOUNT_SESSION_POLICY_UNAVAILABLE";
