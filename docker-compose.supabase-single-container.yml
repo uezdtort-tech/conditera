@@ -149,6 +149,10 @@ services:
     expose:
       - "8000"
       - "5432"
+    # Host-side backup/restore verifier needs direct SQL access, but PostgreSQL
+    # must never be reachable from the public network.
+    ports:
+      - "127.0.0.1:55432:5432"
     volumes:
       - supabase_runtime_pg17_data:/opt/supabase/services/postgres/var/lib/postgresql/data
       - supabase_runtime_storage_data:/opt/supabase/services/storage/var/lib/storage
