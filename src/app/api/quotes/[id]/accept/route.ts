@@ -19,7 +19,7 @@ export async function POST(
       process.env.CONDITERA_UNIFIED_DATABASE !== "true" &&
       !localE2E) {
     return NextResponse.json({
-      error: "Создание индивидуального заказа временно заблокировано: PG18 и Supabase PG15 ещё не объединены.",
+      error: "Создание индивидуального заказа временно заблокировано: единый PostgreSQL 17 runtime не активирован.",
       code: "DATABASE_TOPOLOGY_NOT_READY",
     }, { status: 503 });
   }
