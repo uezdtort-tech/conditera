@@ -5,6 +5,8 @@
 
 **Железное правило §10: доказательство бэкапа — успешное восстановление, а не «файл создан».** Бэкап, который ни разу не был развёрнут, считается непроверенным.
 
+> Этот документ описывает прикладной backup `src/lib/backup.ts`. Для полного self-hosted Supabase PostgreSQL 17 + Storage bundle, off-host S3 upload и restore rehearsal на отдельный PG17 используется [SUPABASE_BACKUP_RESTORE.md](./SUPABASE_BACKUP_RESTORE.md). Эти два контура не заменяют друг друга.
+
 ---
 
 ## 1. Два пути создания бэкапа (`runFullBackup`, src/lib/backup.ts)
@@ -25,9 +27,9 @@
 | Аспект | Факт |
 |---|---|
 | Имена файлов | `backup-<ISO-timestamp>.sql.gz` (pg_dump-путь) / `backup-<ISO-timestamp>.json.gz` (JSON-путь) |
-| Расположение | `BACKUP_DIR` локальной ФС среды (контейнер/хост); внешний офсайт-хранитель не реализован — решение владельца вместе с RPO/RTO (D-EXT-5) |
+| Расположение | `BACKUP_DIR` локальной ФС среды; это прикладной backup и он сам по себе не является off-host копией. Для Supabase DB + Storage off-host bundle см. отдельный runtime backup |
 | Покрытие | только таблицы БД из §1 (33 таблицы для JSON-пути; pg_dump — вся БД) |
-| **Не покрывается** | объектные файлы (медиа/загрузки во внешнем хранилище) — кода бэкапа хранилища файлов в репозитории нет; учитывать при оценке RPO |
+| **Не покрывается этим путём** | Supabase Storage volume и внешние object-storage buckets; Supabase Storage volume покрывается отдельным runtime backup, сторонние buckets требуют отдельного snapshot |
 | Журнал | `maintenance_logs (BACKUP_FULL)`: статус/длительность/путь/размер/таблицы/удалённые старые бэкапы |
 
 ### 1.2 Типовые ситуации
@@ -40,6 +42,18 @@
 | Ни одна таблица не прочитана | throw → `maintenance_logs.status = failed` → HTTP 500 |
 | Неверный `X-Cron-Secret` | 401 `cronUnauthorized` до любых операций |
 
+## 1.3. Полный backup self-hosted Supabase PG17 + Storage
+
+Для единой рабочей БД `conditera` и Supabase Storage добавлены отдельные host-side скрипты:
+
+- `scripts/ops/backup-supabase-runtime.sh` — PG17 logical dump + реальный Storage volume + manifest + SHA-256 + upload всего комплекта в S3-compatible bucket;
+- `scripts/ops/verify-supabase-runtime-backup.sh` — checksum, restore на отдельный PG17 shadow-кластер и file-by-file SHA-256 сравнение Storage;
+- `scripts/ops/backup-verify-restore.mjs` — проверка manifest и восстановление SQL dump в одноразовую БД на shadow-кластере.
+
+Production preflight требует S3 endpoint/bucket/credentials и отдельный `BACKUP_RESTORE_DATABASE_URL`. Без этих значений production gate не проходит. Скрипты в репозитории — реализация механизма, а не доказательство уже созданной внешней копии: реальные credentials и успешный restore rehearsal пока должны быть предоставлены/выполнены владельцем.
+
+Подробные команды и ограничения: [SUPABASE_BACKUP_RESTORE.md](./SUPABASE_BACKUP_RESTORE.md).
+
 ## 2. Запуск по cron
 
 `GET /api/cron/backup` (`runtime=nodejs`):
@@ -47,7 +61,7 @@
 - сначала запись `maintenance_logs` (`type: BACKUP_FULL`, `status: running`, `triggeredBy: cron`), после выполнения — обновление до `success`/`failed` с `durationMs`, `backup_path`, `backup_size_bytes`, `tables_count`, `recordsAffected`, `details.oldBackupsDeleted`, `error_message`;
 - ответ 200: `{success, backupPath, backupSizeBytes, tablesCount, recordsExported, durationMs, oldBackupsDeleted, logId}`; ошибка → запись `failed` + 500 `{error:"Backup failed", detail}`.
 
-Расписание: `maintenance.yml` вызывает эндпоинт ежедневно в 04:00 UTC — **пока READY FOR OWNER APPROVAL** (`MAINTENANCE_APP_URL`/`MAINTENANCE_CRON_SECRET` не настроены, job честно SKIPPED; OWNER_DECISIONS.md D-EXT-3). Staging-путь — `backup-staging.sh` на хосте перед каждым деплоем (STAGING_DEPLOYMENT.md §3). Где физически лежат бэкапы: `./backups` рабочей директории приложения соответствующей среды (каталог локальный для контейнера/хоста — вынос на внешнее хранилище не реализован и остаётся за владельцем).
+Расписание: `maintenance.yml` вызывает эндпоинт ежедневно в 04:00 UTC — **пока READY FOR OWNER APPROVAL** (`MAINTENANCE_APP_URL`/`MAINTENANCE_CRON_SECRET` не настроены, job честно SKIPPED; OWNER_DECISIONS.md D-EXT-3). Staging-путь — `backup-staging.sh` на хосте перед каждым деплоем (STAGING_DEPLOYMENT.md §3). Где физически лежат прикладные бэкапы: `./backups` рабочей директории приложения. Этот каталог локальный и не заменяет off-host Supabase bundle, описанный в §1.3.
 
 ## 3. Верификация восстановления (`scripts/ops/backup-verify-restore.mjs`)
 
@@ -73,7 +87,7 @@ bun scripts/ops/backup-verify-restore.mjs
 # disposable-БД conditera_restore_verify_<ts> удалена
 ```
 
-Это **единственное на 2026-11-10 зафиксированное доказательство** пригодности бэкапа (локальная среда). Регулярная автоматическая проверка начнёт работать после настройки staging-инфраструктуры (D-EXT-1) и maintenance-секретов (D-EXT-3).
+Это **историческое локальное доказательство** для прикладного JSON backup; оно не доказывает восстановление текущего полного Supabase PG17 + Storage bundle. Для этого требуется отдельный shadow PG17 и успешный запуск runtime restore verifier.
 
 ## 5. Процедура восстановления в production (ручная)
 
@@ -82,8 +96,8 @@ bun scripts/ops/backup-verify-restore.mjs
 3. Выбрать последний проверенный бэкап: `listBackups()` (src/lib/backup.ts), каталог `./backups` на хосте, журнал `maintenance_logs (BACKUP_FULL)`.
 4. Поднять восстановленную копию в **новую** БД: для `.sql.gz` — `gunzip -c backup-<ts>.sql.gz | psql "<NEW_DB_URL>"`; для `.json.gz` — тем же путём, что restore-verify (шаги 3–4); сверить счётчики ключевых таблиц с ожиданиями владельца.
 5. Переключить `DATABASE_URL` на восстановленную БД → `docker compose up -d web` → `/api/health` → smoke.
-6. **Потеря данных после точки бэкапа** неизбежна и оценивается владельцем (RPO — решение D-EXT-5).
+6. Для self-hosted Supabase восстановить DB + Storage bundle по [SUPABASE_BACKUP_RESTORE.md](./SUPABASE_BACKUP_RESTORE.md); не переключать production до сверки ролей, Auth, RLS и файлов.\n7. **Потеря данных после точки бэкапа** неизбежна и оценивается владельцем (RPO — решение D-EXT-5).
 
 ## 6. RPO/RTO — не устанавливаются этим документом
 
-RPO/RTO **не придумываются**: их значения — бизнес-решение владельца (OWNER_DECISIONS.md **D-EXT-5**). Факты для принятия решения: автоматический триггер — ежедневный cron 04:00 UTC (после D-EXT-3); ретеншн файлов — 30 дней; restore-verify — ежедневно на staging (после D-EXT-1); время восстановления ограничено размером БД и ручными шагами §5; внешний офсайт-хранитель бэкапов — не реализован (входит в решение владельца вместе с RPO/RTO).
+RPO/RTO **не придумываются**: их значения — бизнес-решение владельца (OWNER_DECISIONS.md **D-EXT-5**). Факты для принятия решения: автоматический триггер — ежедневный cron 04:00 UTC (после D-EXT-3); ретеншн файлов — 30 дней; restore-verify — ежедневно на staging (после D-EXT-1); время восстановления ограничено размером БД и ручными шагами §5; off-host механизм для Supabase PG17 + Storage реализован в host-side скрипте; фактическое подключение S3 и доказательство восстановления остаются незавершёнными до передачи credentials и restore rehearsal.
