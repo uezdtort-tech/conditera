@@ -278,11 +278,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // 7. Создание пользователя в Supabase Auth
-    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+    const origin = new URL(request.url).origin;
+    const confirmationRedirect = new URL("/auth/callback", origin);
+    confirmationRedirect.searchParams.set("flow", "signup");
+    confirmationRedirect.searchParams.set("returnTo", "/dashboard");
+
+    // generateLink creates an unconfirmed GoTrue user and returns a one-time
+    // token hash. The link is completed by our server callback, which registers
+    // the resulting GoTrue session before the user reaches the application.
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "signup",
       email: emailLower,
       password,
-      email_confirm: false,
-      user_metadata: { name, phone, role: finalRole, accountType },
+      options: {
+        redirectTo: confirmationRedirect.toString(),
+        data: { name, phone, role: finalRole, accountType },
+      },
     });
 
     // === Разбор ошибки GoTrue: что обходить fallback'ом, что — нет ===
@@ -315,7 +326,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // GoTrue — единственный допустимый создатель auth.users. Нельзя
       // обходить его прямым SQL: такая строка не имеет корректного пароля,
       // auth-событий и гарантированного жизненного цикла сессии.
-      console.error("[register] Supabase Auth createUser failed:", authErrMessage || "user id missing");
+      console.error("[register] Supabase Auth generateLink failed:", authErrMessage || "user id missing");
       return NextResponse.json(
         { error: "Сервис регистрации временно недоступен. Повторите попытку позже." },
         { status: 503, headers: { "Retry-After": "30" } }
@@ -323,6 +334,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const userId = authData.user.id;
+    const confirmationToken = authData.properties?.hashed_token;
+    if (!confirmationToken) {
+      console.error("[register] GoTrue did not return a confirmation token");
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      return NextResponse.json(
+        { error: "Не удалось подготовить ссылку подтверждения. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
+    }
+    const confirmationUrl = new URL("/auth/callback", origin);
+    confirmationUrl.searchParams.set("flow", "signup");
+    confirmationUrl.searchParams.set("type", "signup");
+    confirmationUrl.searchParams.set("token_hash", confirmationToken);
+    confirmationUrl.searchParams.set("returnTo", "/dashboard");
 
     // 8. Создание профиля. Пароль проверяется GoTrue; profiles.password_hash
     // больше не создаётся для новых учётных записей.
@@ -478,10 +503,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 12. Пользователь создан в GoTrue, но парольная регистрация ещё
-    // не является аутентифицированной сессией. Не выдаём app-JWT и не
-    // создаём cd_session: вход возможен только через подтверждение email
-    // и последующий Supabase Auth signInWithPassword.
+    // 12. Пользователь создан в GoTrue, но до подтверждения email не получает
+    // прикладную сессию. После подтверждения /auth/callback зарегистрирует
+    // нативную GoTrue-сессию в user_sessions.
     const safeUser: SanitizedUser = {
       id: userId,
       email: emailLower,
@@ -514,17 +538,32 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
       .catch(() => {});
 
-    // 16. Email: welcome письмо (non-blocking)
-    import("@/lib/email")
-      .then(({ sendTemplateEmail }) =>
-        sendTemplateEmail("welcome", {
-          to: emailLower,
-          toName: name,
-          userId,
-          params: { name, email: emailLower },
-        }).catch(() => {})
-      )
-      .catch(() => {});
+    // 16. Email confirmation is required before the account can be used.
+    // If SMTP fails, compensate the account creation so the user can retry
+    // instead of leaving an unconfirmable auth.users row.
+    const { sendTemplateEmail } = await import("@/lib/email");
+    const confirmationEmail = await sendTemplateEmail("email_confirmation", {
+      to: emailLower,
+      toName: name,
+      userId,
+      params: {
+        name,
+        email: emailLower,
+        confirmationUrl: confirmationUrl.toString(),
+      },
+    });
+    if (!confirmationEmail.success) {
+      console.error("[register] confirmation email delivery failed:", confirmationEmail.error);
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      await supabaseAdmin.from("referrals").delete().eq("userId", userId);
+      await supabaseAdmin.from("user_consent_events").delete().eq("user_id", userId);
+      await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
+      await supabaseAdmin.from("profiles").delete().eq("id", userId);
+      return NextResponse.json(
+        { error: "Не удалось отправить письмо подтверждения. Регистрация отменена; попробуйте позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
+    }
 
     // 201 Created — REST-контракт создания ресурса (E2E integration-auth-flow
     // ожидает именно 201; 200 ошибочно сигнализировал «обычный ответ»).
@@ -532,7 +571,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       {
         user: safeUser,
         needsConfirmation: true,
-        message: "Регистрация завершена. Подтвердите email по ссылке из письма, затем войдите.",
+        message: "Письмо подтверждения отправлено. Перейдите по ссылке, чтобы завершить регистрацию.",
       },
       { status: 201 }
     );
