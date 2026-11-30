@@ -29,25 +29,26 @@ mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 rm -f "$TMP_PATH"
 
-SERVER_VERSION="$(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:-}"; exec psql -X -h 127.0.0.1 -U "$1" -d "$2" -Atqc "SHOW server_version"' sh "$DB_USER" "$DB_NAME" 2>/dev/null)" \
+PG_CHROOT=(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"; exec /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0' sh)
+SERVER_VERSION="$("${PG_CHROOT[@]}" /usr/bin/psql -X -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atqc "SHOW server_version" 2>/dev/null)" \
   || fail "cannot query PostgreSQL server version"
-PG_DUMP_VERSION="$(docker exec "$CONTAINER" pg_dump --version 2>/dev/null)" \
-  || fail "pg_dump is unavailable in source container"
-PSQL_VERSION="$(docker exec "$CONTAINER" psql --version 2>/dev/null)" \
-  || fail "psql is unavailable in source container"
+PG_DUMP_VERSION="$("${PG_CHROOT[@]}" /usr/bin/pg_dump --version 2>/dev/null)" \
+  || fail "pg_dump is unavailable in PostgreSQL image rootfs"
+PSQL_VERSION="$("${PG_CHROOT[@]}" /usr/bin/psql --version 2>/dev/null)" \
+  || fail "psql is unavailable in PostgreSQL image rootfs"
 [[ "${SERVER_VERSION%%.*}" == "17" ]] || fail "expected PostgreSQL 17 source, found $SERVER_VERSION"
 [[ "$(printf '%s' "$PG_DUMP_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
   || fail "pg_dump client must be PostgreSQL 17: $PG_DUMP_VERSION"
 [[ "$(printf '%s' "$PSQL_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
   || fail "psql client must be PostgreSQL 17: $PSQL_VERSION"
-TABLE_COUNT="$(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:-}"; exec psql -X -U "$1" -d "$2" -Atqc "$3"' sh "$DB_USER" "$DB_NAME" "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')" 2>/dev/null)" \
+TABLE_COUNT="$("${PG_CHROOT[@]}" /usr/bin/psql -X -U "$DB_USER" -d "$DB_NAME" -Atqc "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')" 2>/dev/null)" \
   || fail "cannot count user tables"
 
 # Supabase Vault exposes decrypted_secrets as a derived view. The PG17 target
 # recreates this view from its installed Vault extension; dumping the view's
 # DDL would collide with that extension-owned object. The source of truth,
 # vault.secrets, remains included in the full dump.
-VAULT_DECRYPTED_RELKIND="$(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:-}"; exec psql -X -U "$1" -d "$2" -Atqc "$3"' sh "$DB_USER" "$DB_NAME" "SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='vault' AND c.relname='decrypted_secrets'" 2>/dev/null)" \
+VAULT_DECRYPTED_RELKIND="$("${PG_CHROOT[@]}" /usr/bin/psql -X -U "$DB_USER" -d "$DB_NAME" -Atqc "SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='vault' AND c.relname='decrypted_secrets'" 2>/dev/null)" \
   || fail "cannot inspect Supabase Vault derived relation"
 DUMP_EXCLUDES=()
 if [[ "$VAULT_DECRYPTED_RELKIND" == "v" || "$VAULT_DECRYPTED_RELKIND" == "m" ]]; then
@@ -64,7 +65,7 @@ echo "PSQL client: $PSQL_VERSION"
 echo "User tables: $TABLE_COUNT"
 echo "Writing full logical dump to $FINAL_PATH"
 
-if ! docker exec -i "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:-}"; exec pg_dump --host=127.0.0.1 "$@"' sh \
+if ! "${PG_CHROOT[@]}" /usr/bin/pg_dump --host=127.0.0.1 \
   --username="$DB_USER" \
   --dbname="$DB_NAME" \
   --no-owner \
