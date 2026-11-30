@@ -3,14 +3,14 @@
 # scripts/dev-start.sh — ЕДИНЫЙ dev-старт «Уездного кондитера».
 #
 # Одна команда поднимает согласованную среду:
-#   1. Dev-секреты (JWT_SECRET/JWT_REFRESH_SECRET/BOT_SECRET/CRON_SECRET) —
+#   1. Dev-секреты (JWT_SECRET/BOT_SECRET/CRON_SECRET) —
 #      генерируются в .env при отсутствии. ВАЖНО: один и тот же JWT_SECRET
 #      получают Next API (getUserFromRequest) и socket.io чат-сервер
 #      (handshake auth) — иначе real-time чат отбивает токены.
 #   2. Локальный Supabase — если установлен supabase CLI и запущен Docker:
 #      `supabase start` (без Studio) + выгрузка ключей в .env.local.
 #      Если НЕ доступен — честный WARN и работа в dev-fallback режиме:
-#      demo-вход через /api/auth/login (настоящая JWT-сессия, src/lib/dev-auth.ts).
+#      без GoTrue авторизация остаётся недоступной — приложение не выпускает локальные app-JWT.
 #   3. Socket.io чат-сервер (mini-services/chat-server, порт 3030).
 #   4. Next.js dev-сервер (bun run dev:local, порт 3000).
 #   5. Health-проверки и сводка.
@@ -49,12 +49,11 @@ ensure_secret() {
   fi
 }
 ensure_secret JWT_SECRET 32
-ensure_secret JWT_REFRESH_SECRET 32
 ensure_secret BOT_SECRET 24
 ensure_secret CRON_SECRET 24
 # Экспортируем секреты в окружение для дочерних процессов (чат-сервер)
 set -a; . ./.env 2>/dev/null || true; set +a
-ok "JWT-секреты консолидированы (Next API и чат-сервер используют один JWT_SECRET)"
+ok "JWT_SECRET подготовлен; после запуска Supabase он синхронизируется с ключом GoTrue"
 
 # === Шаг 2. Локальный Supabase (если доступен) ==============================
 SUPABASE_AVAILABLE=0
@@ -63,7 +62,7 @@ if command -v supabase >/dev/null 2>&1; then
     log "Запуск локального Supabase (supabase start, без Studio)…"
     if supabase start -x studio >/dev/null 2>&1 || supabase start >/dev/null 2>&1; then
       # `supabase status -o env` выдаёт KEY=VALUE — кладём в .env.local
-      supabase status -o env 2>/dev/null | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|SUPABASE_ANON_KEY)=' \
+      supabase status -o env 2>/dev/null | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|SUPABASE_ANON_KEY|JWT_SECRET)=' \
         > .env.local || true
       set -a; . ./.env.local 2>/dev/null || true; set +a
       SUPABASE_AVAILABLE=1
