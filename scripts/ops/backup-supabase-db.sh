@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Full logical backup of the self-hosted Supabase PostgreSQL container.
-# Separate from the application PG18 backup in src/lib/backup.ts.
-# Does not back up external Storage objects or cluster-global roles.
+# Manual database-only backup of the unified Supabase PostgreSQL 17 runtime.
+# The canonical production backup is src/lib/backup.ts (database + media + off-host S3 + PG17 restore).
+# This helper intentionally omits Storage objects and cluster-global roles.
 
 CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
-DB_NAME="${SUPABASE_DB_NAME:-supabase}"
+DB_NAME="${SUPABASE_DB_NAME:-conditera}"
 DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
 BACKUP_DIR="${SUPABASE_BACKUP_DIR:-/var/backups/conditera/supabase}"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -33,6 +33,13 @@ SERVER_VERSION="$(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_
   || fail "cannot query PostgreSQL server version"
 PG_DUMP_VERSION="$(docker exec "$CONTAINER" pg_dump --version 2>/dev/null)" \
   || fail "pg_dump is unavailable in source container"
+PSQL_VERSION="$(docker exec "$CONTAINER" psql --version 2>/dev/null)" \
+  || fail "psql is unavailable in source container"
+[[ "${SERVER_VERSION%%.*}" == "17" ]] || fail "expected PostgreSQL 17 source, found $SERVER_VERSION"
+[[ "$(printf '%s' "$PG_DUMP_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
+  || fail "pg_dump client must be PostgreSQL 17: $PG_DUMP_VERSION"
+[[ "$(printf '%s' "$PSQL_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] \
+  || fail "psql client must be PostgreSQL 17: $PSQL_VERSION"
 TABLE_COUNT="$(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:-}"; exec psql -X -U "$1" -d "$2" -Atqc "$3"' sh "$DB_USER" "$DB_NAME" "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')" 2>/dev/null)" \
   || fail "cannot count user tables"
 
@@ -53,6 +60,7 @@ fi
 echo "Supabase source: container=$CONTAINER db=$DB_NAME user=$DB_USER"
 echo "PostgreSQL server: $SERVER_VERSION"
 echo "Dump client: $PG_DUMP_VERSION"
+echo "PSQL client: $PSQL_VERSION"
 echo "User tables: $TABLE_COUNT"
 echo "Writing full logical dump to $FINAL_PATH"
 
