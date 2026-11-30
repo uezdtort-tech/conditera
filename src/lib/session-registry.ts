@@ -1,10 +1,37 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { extractIp } from "@/lib/anti-fraud";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
 
 export type SessionAuthMethod = "password" | "oauth" | "two_factor" | "registration" | "magic_link" | "password_recovery" | "dev";
 
 export const NEW_DEVICE_LOGIN_BLOCKED = "ACCOUNT_NEW_DEVICE_REQUIRES_LOGOUT";
 export const SESSION_POLICY_UNAVAILABLE = "ACCOUNT_SESSION_POLICY_UNAVAILABLE";
+
+export async function revokeUnregisteredGoTrueSession(tokens: {
+  access_token: string;
+  refresh_token: string;
+}): Promise<boolean> {
+  // A GoTrue session must not remain usable when device policy or registry
+  // persistence rejects its registration. Revoke only this session, never
+  // the user's already-active device.
+  try {
+    const client = createSupabaseAuthProbeClient();
+    const { error: restoreError } = await client.auth.setSession(tokens);
+    if (restoreError) {
+      console.error("[session-registry] rejected-session restore failed:", restoreError.message);
+      return false;
+    }
+    const { error: revokeError } = await client.auth.signOut({ scope: "local" });
+    if (revokeError) {
+      console.error("[session-registry] rejected GoTrue session revocation failed:", revokeError.message);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("[session-registry] rejected GoTrue session cleanup failed:", error);
+    return false;
+  }
+}
 
 const SESSION_TTL_DAYS = 30;
 
