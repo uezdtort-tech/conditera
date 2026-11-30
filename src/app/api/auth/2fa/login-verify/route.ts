@@ -22,11 +22,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   verifyTfaLoginToken,
-  createAccessToken,
-  createRefreshToken,
+  decryptTfaGoTrueSession,
 } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
+import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
+import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import {
   verifyTotp,
   decryptSecret,
@@ -267,18 +268,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 5. Выдать access/refresh токены
-    const roles = await getUserRoles(user.id);
+    // 5. После успешного второго фактора восстановить GoTrue-сессию.
+    // Токены находятся в challenge только в AES-GCM-шифротексте и имеют TTL 5 минут.
+    if (!tempPayload.encryptedGoTrueSession) {
+      return NextResponse.json({ error: "Сессия авторизации не связана с 2FA-проверкой. Начните вход заново." }, { status: 401 });
+    }
+    const goTrueTokens = await decryptTfaGoTrueSession(tempPayload.encryptedGoTrueSession);
+    if (!goTrueTokens) {
+      return NextResponse.json({ error: "Не удалось восстановить защищённую сессию. Начните вход заново." }, { status: 401 });
+    }
+    const supabase = createSupabaseAuthProbeClient();
+    const { data: restoredSession, error: restoreError } = await supabase.auth.setSession(goTrueTokens);
+    if (restoreError || restoredSession.user?.id !== user.id || !restoredSession.session) {
+      console.error("[2fa/login-verify] GoTrue session restore failed:", restoreError?.message || "session mismatch");
+      return NextResponse.json({ error: "Сервис авторизации временно недоступен. Повторите вход." }, { status: 503, headers: { "Retry-After": "30" } });
+    }
 
-    const tokenPayload = {
-      userId: user.id,
-      email: user.email,
-      roles,
-      accountType: user.account_type,
-    };
-
-    const accessToken = await createAccessToken(tokenPayload);
-    const refreshToken = await createRefreshToken({ userId: user.id });
+    // 6. Register the native GoTrue session after the second factor.
+    const nativeAccessToken = restoredSession.session.access_token;
+    const nativeRefreshToken = restoredSession.session.refresh_token;
+    const claimsPart = nativeAccessToken.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string };
+    if (!claims.session_id) {
+      return NextResponse.json({ error: "GoTrue access token has no session_id claim" }, { status: 503 });
+    }
 
     // Sanitize response
     const safeUser: SanitizedUser = {
@@ -295,15 +308,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const verifyResponse = NextResponse.json({
       user: safeUser,
-      accessToken,
-      refreshToken,
+      accessToken: nativeAccessToken,
       ...(usedBackupCode && {
         warning: `Backup-код ${usedBackupCode} использован и удалён. Осталось backup-кодов: ${remainingBackupCodes.length}`,
       }),
     });
     // Cookie-сессия — единый контракт с /api/auth/login
-    return setSessionCookies(verifyResponse, { accessToken, refreshToken });
+    const finalResponse = await setSessionCookies(verifyResponse, request, { access_token: nativeAccessToken, refresh_token: nativeRefreshToken });
+    await createUserSession(user.id, request, "two_factor", claims.session_id);
+    return finalResponse;
   } catch (error: any) {
+    if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
+      return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
+    }
+    if (error?.message === SESSION_POLICY_UNAVAILABLE) {
+      return NextResponse.json({ error: "Не удалось безопасно проверить активные устройства. Повторите попытку позже." }, { status: 503 });
+    }
     console.error("POST /api/auth/2fa/login-verify error:", error?.message);
     return NextResponse.json(
       { error: "Внутренняя ошибка сервера" },
