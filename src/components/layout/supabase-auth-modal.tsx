@@ -67,6 +67,7 @@ export function SupabaseAuthModal({
   const [showPassword, setShowPassword] = React.useState(false);
   const [agreeToTerms, setAgreeToTerms] = React.useState(false);
   const [agreeToPrivacy, setAgreeToPrivacy] = React.useState(false);
+  const [agreeToOffer, setAgreeToOffer] = React.useState(false);
   const [magicEmailSent, setMagicEmailSent] = React.useState(false);
 
   // Form state
@@ -91,6 +92,7 @@ export function SupabaseAuthModal({
       setPhone("");
       setAgreeToTerms(false);
       setAgreeToPrivacy(false);
+      setAgreeToOffer(false);
       setShowPassword(false);
       setMagicEmailSent(false);
       setMode(defaultMode);
@@ -133,12 +135,12 @@ export function SupabaseAuthModal({
       toast.error("Пароль должен быть не менее 8 символов");
       return;
     }
-    if (!agreeToTerms || !agreeToPrivacy) {
+    if (!agreeToTerms || !agreeToPrivacy || !agreeToOffer) {
       toast.error("Отдельно подтвердите пользовательское соглашение и согласие на обработку персональных данных");
       return;
     }
     signUp.mutate(
-      { email, password, name, phone: phone || undefined },
+      { email, password, name, phone: phone || undefined, consentPd: agreeToPrivacy, consentTerms: agreeToTerms, consentOffer: agreeToOffer },
       {
         onSuccess: () => {
           onOpenChange(false);
@@ -413,12 +415,18 @@ export function SupabaseAuthModal({
                       Даю согласие на обработку персональных данных в соответствии с <a href="/about?legal=privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline">политикой конфиденциальности</a>
                     </span>
                   </label>
+                  <label className="flex items-start gap-2 cursor-pointer text-xs">
+                    <Checkbox id="offer-consent" checked={agreeToOffer} onCheckedChange={(v: boolean) => setAgreeToOffer(v === true)} />
+                    <span className="text-muted-foreground">
+                      Принимаю <a href="/about?legal=offer" target="_blank" rel="noreferrer" className="text-primary hover:underline">публичную оферту</a>
+                    </span>
+                  </label>
                 </div>
 
                 <div className="space-y-2 border-t pt-3">
                   <p className="text-center text-xs text-muted-foreground">Или зарегистрируйтесь через</p>
                   <div className="grid grid-cols-3 gap-2">
-                    <Button type="button" variant="outline" onClick={() => handleOAuth("google")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy} aria-label="Зарегистрироваться через Google"><span className="font-semibold">G</span></Button>
+                    <Button type="button" variant="outline" onClick={() => handleOAuth("google")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy || !agreeToOffer} aria-label="Зарегистрироваться через Google"><span className="font-semibold">G</span></Button>
                     <Button type="button" variant="outline" onClick={() => handleOAuth("yandex")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy} aria-label="Зарегистрироваться через Яндекс"><span className="font-bold text-red-500">Я</span></Button>
                     <Button type="button" variant="outline" onClick={() => handleOAuth("vk")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy} aria-label="Зарегистрироваться через VK ID"><span className="font-bold text-blue-500">VK</span></Button>
                   </div>
