@@ -1,62 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
-import { clearSessionCookies } from "@/lib/session-cookies";
+import { createClient } from "@supabase/supabase-js";
+import { clearSessionCookies, getSessionTokensFromRequest } from "@/lib/session-cookies";
+import { verifyAccessToken } from "@/lib/auth";
+import { revokeUserSession } from "@/lib/session-registry";
 
-/**
- * POST /api/auth/logout — выход из системы.
- *
- * Удаляет сессию на сервере и очищает cookies.
- * Возвращает 200 OK + redirect на /.
- *
- * Usage:
- *   fetch('/api/auth/logout', { method: 'POST' });
- */
-
+/** Завершает реальную GoTrue-сессию и отзывает её запись в реестре устройств. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+  const storedTokens = getSessionTokensFromRequest(request);
+  const accessToken = bearer || storedTokens?.access_token || "";
+  const refreshToken = storedTokens?.refresh_token || "";
 
-  if (!supabaseUrl || !supabaseAnonKey) {
-    // Stub mode: просто очищаем cookies
-    const response = NextResponse.json({ ok: true });
-    response.cookies.delete("sb-access-token");
-    response.cookies.delete("sb-refresh-token");
-    // App-сессия (единый контракт: cd_session/cd_refresh)
-    clearSessionCookies(response);
-    return response;
-  }
+  if (accessToken) {
+    const payload = await verifyAccessToken(accessToken);
+    const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
+    const sessionId = payload?.session_id;
+    if (userId && sessionId) {
+      const revoked = await revokeUserSession(sessionId, userId, "user_logout");
+      if (!revoked) {
+        const failedResponse = NextResponse.json(
+          { error: "Не удалось завершить серверную сессию" },
+          { status: 503 }
+        );
+        return clearSessionCookies(failedResponse);
+      }
+    }
 
-  // Создаём supabase client с cookies для signOut
-  let response = NextResponse.json({ ok: true });
-
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
+    const url = process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (url && anonKey && refreshToken) {
+      try {
+        const client = createClient(url, anonKey, {
+          auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
         });
-      },
-    },
-  });
-
-  try {
-    await supabase.auth.signOut();
-
-    // Очищаем auth cookies
-    response.cookies.delete("sb-access-token");
-    response.cookies.delete("sb-refresh-token");
-    // App-сессия (единый контракт)
-    clearSessionCookies(response);
-
-    return response;
-  } catch (error) {
-    console.error("[auth/logout] signOut error:", (error as Error).message);
-    return NextResponse.json(
-      { error: "Ошибка выхода" },
-      { status: 500 }
-    );
+        const { error: sessionError } = await client.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (!sessionError) {
+          const { error } = await client.auth.signOut();
+          if (error) console.error("[auth/logout] GoTrue signOut failed:", error.message);
+        }
+      } catch (error) {
+        console.error("[auth/logout] GoTrue signOut failed:", error instanceof Error ? error.message : String(error));
+      }
+    }
   }
+
+  const response = NextResponse.json({ ok: true });
+  for (const { name } of request.cookies.getAll()) {
+    if (name.startsWith("sb-")) response.cookies.delete(name);
+  }
+  response.cookies.delete("sb-access-token");
+  response.cookies.delete("sb-refresh-token");
+  return clearSessionCookies(response);
 }
