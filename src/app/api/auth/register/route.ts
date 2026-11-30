@@ -8,26 +8,19 @@
  *   4. Проверка уникальности телефона в profiles (по полю phone)
  *   5. Проверка чёрного списка (email + phone) в blacklist таблице
  *   6. Проверка организации через DaData (если accountType=legal и есть ИНН)
- *   7. Создание пользователя в Supabase Auth (admin.createUser с паролем);
- *      при НЕДОСТУПНОСТИ GoTrue (нет Supabase в окружении, 501-заглушка,
- *      сетевой сбой) — fallback: строка auth.users напрямую через pg-пул
- *      (пароль канонично хранит profiles.password_hash (bcrypt), логин
- *      от GoTrue не зависит) — во ВСЕХ окружениях, включая production.
- *      Исключение: определённые отказы GoTrue НЕ обходятся fallback'ом —
- *      «User already registered» → 409 (дубликат не создаётся; раньше
- *      это давало бесполезный 500 «Ошибка при создании профиля»).
- *   8. Создание записи в profiles (с hash пароля, ролями, accountType, loyaltyLevel)
+ *   7. Создание пользователя исключительно через Supabase Auth (GoTrue).
+ *      При любой недоступности GoTrue регистрация завершается отказом 503:
+ *      прямые INSERT в auth.users и обход Auth запрещены.
+ *   8. Создание записи профиля и назначение ролей.
  *   9. Создание referral записи (реферальный код из имени + id)
- *  10. Генерация access + refresh JWT токенов (через @/lib/auth)
- *  11. Sanitize response (без passwordHash, tfaSecret, lastLoginIp)
- *  12. Яндекс Метрика: trackEventServer('user_registered')
- *  13. Telegram уведомление о новом пользователе (non-blocking)
- *  14. Email: welcome письмо (non-blocking)
+ *  10. Фиксация referral и согласий.
+ *  11. Возврат needsConfirmation без app-JWT/cd_session:
+ *      парольная регистрация не должна обходить подтверждение GoTrue.
+ *  12. Яндекс Метрика, Telegram и welcome email (non-blocking)
  *
  * Anti-fraud: 3 регистрации в час с IP (через @/lib/anti-fraud)
  *
- * Пароли: bcryptjs cost 10 (src/lib/auth.ts hashPassword). Комментарии
- * «Argon2id» исторически ошибочны — см. ENGINEERING_RISKS.md R4.
+ * Пароли хранятся и проверяются исключительно Supabase Auth (GoTrue).
  *
  * Соответствует таблицам:
  *  - profiles (создание записи пользователя)
@@ -37,7 +30,6 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { hashPassword, createAccessToken, createRefreshToken } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
 
 export const runtime = "nodejs";
@@ -286,11 +278,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // 7. Создание пользователя в Supabase Auth
-    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+    const origin = new URL(request.url).origin;
+    const confirmationRedirect = new URL("/auth/callback", origin);
+    confirmationRedirect.searchParams.set("flow", "signup");
+    confirmationRedirect.searchParams.set("returnTo", "/dashboard");
+
+    // generateLink creates an unconfirmed GoTrue user and returns a one-time
+    // token hash. The link is completed by our server callback, which registers
+    // the resulting GoTrue session before the user reaches the application.
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "signup",
       email: emailLower,
       password,
-      email_confirm: false,
-      user_metadata: { name, phone, role: finalRole, accountType },
+      options: {
+        redirectTo: confirmationRedirect.toString(),
+        data: { name, phone, role: finalRole, accountType },
+      },
     });
 
     // === Разбор ошибки GoTrue: что обходить fallback'ом, что — нет ===
@@ -319,50 +322,40 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    if (authErr) {
-      // Остальные ошибки = недоступность GoTrue (нет Supabase в окружении,
-      // 501-заглушка локального рантайма, сетевой сбой/таймаут — статус
-      // отсутствует, либо статус 5xx). Регистрация НЕ падает: пароль
-      // канонично хранит profiles.password_hash (bcrypt), логин от GoTrue
-      // не зависит. Создаём строку auth.users напрямую — FK
-      // profiles.id → auth.users.id требует её существования. Триггер
-      // on_auth_user_created создаст профиль + роль CUSTOMER (см. 0001_init.sql).
-      // Дальнейшие шаги (profiles/user_roles) остаются fail-closed по факту
-      // ошибки БД: при недоступной БД регистрация вернёт 500 с деталями,
-      // без частично созданного пользователя (компенсации на шагах 8-9).
-      console.error(
-        "[register] supabase auth createUser error (fallback to auth.users stub):",
-        authErrMessage
+    if (authErr || !authData?.user?.id) {
+      // GoTrue — единственный допустимый создатель auth.users. Нельзя
+      // обходить его прямым SQL: такая строка не имеет корректного пароля,
+      // auth-событий и гарантированного жизненного цикла сессии.
+      console.error("[register] Supabase Auth generateLink failed:", authErrMessage || "user id missing");
+      return NextResponse.json(
+        { error: "Сервис регистрации временно недоступен. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
       );
     }
 
-    const userId = authData?.user?.id || crypto.randomUUID();
-
-    if (authErr) {
-      try {
-        const { getPool } = await import("@/lib/postgrest/pool");
-        await getPool().query(
-          `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-           VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
-           ON CONFLICT (id) DO NOTHING`,
-          [userId, emailLower, JSON.stringify({ name, phone, role: finalRole, accountType })]
-        );
-      } catch (stubErr: any) {
-        console.warn("[register] auth.users stub insert failed (non-fatal):", stubErr?.message);
-      }
+    const userId = authData.user.id;
+    const confirmationToken = authData.properties?.hashed_token;
+    if (!confirmationToken) {
+      console.error("[register] GoTrue did not return a confirmation token");
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      return NextResponse.json(
+        { error: "Не удалось подготовить ссылку подтверждения. Повторите попытку позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
     }
+    const confirmationUrl = new URL("/auth/callback", origin);
+    confirmationUrl.searchParams.set("flow", "signup");
+    confirmationUrl.searchParams.set("type", "signup");
+    confirmationUrl.searchParams.set("token_hash", confirmationToken);
+    confirmationUrl.searchParams.set("returnTo", "/dashboard");
 
-    // 8. Создание записи в profiles.
-    // UPSERT: триггер on_auth_user_created (реальный Supabase или auth.users
-    // stub выше) уже мог создать профиль — обновляем его нашим данными
-    // (password_hash, phone, account_type) вместо дублирования PK.
-    const passwordHash = await hashPassword(password);
+    // 8. Создание профиля. Пароль проверяется GoTrue; profiles.password_hash
+    // больше не создаётся для новых учётных записей.
     const { data: profile, error: profileErr } = await supabaseAdmin
       .from("profiles")
       .upsert({
         id: userId,
         email: emailLower,
-        password_hash: passwordHash,
         name,
         phone,
         account_type: accountType,
@@ -485,13 +478,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // 10. Создание referral записи
     const referralCode = `${name.toUpperCase().slice(0, 4)}-${userId.slice(-6).toUpperCase()}`;
-    try {
-      await supabaseAdmin.from("referrals").insert({
-        user_id: userId,
-        referral_code: referralCode,
-      });
-    } catch (refErr: any) {
-      console.warn("[register] referral create failed (non-blocking):", refErr?.message);
+    const { error: referralErr } = await supabaseAdmin.from("referrals").insert({
+      id: crypto.randomUUID(),
+      userId,
+      referralCode,
+    });
+    if (referralErr) {
+      // Referral attribution is non-blocking for account creation, but the
+      // schema error must remain visible instead of silently losing the code.
+      console.warn("[register] referral create failed (non-blocking):", referralErr.message);
     }
 
     // 11. Записать успешную верификацию (если legal)
@@ -508,19 +503,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 12. Генерация токенов
-    const tokenPayload = {
-      userId,
-      email: emailLower,
-      name: name || emailLower.split("@")[0] || "Пользователь",
-      roles: [finalRole],
-      accountType,
-    };
-
-    const accessToken = await createAccessToken(tokenPayload);
-    const refreshToken = await createRefreshToken({ userId });
-
-    // 13. Sanitize response (без passwordHash и других sensitive полей)
+    // 12. Пользователь создан в GoTrue, но до подтверждения email не получает
+    // прикладную сессию. После подтверждения /auth/callback зарегистрирует
+    // нативную GoTrue-сессию в user_sessions.
     const safeUser: SanitizedUser = {
       id: userId,
       email: emailLower,
@@ -553,25 +538,39 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
       .catch(() => {});
 
-    // 16. Email: welcome письмо (non-blocking)
-    import("@/lib/email")
-      .then(({ sendTemplateEmail }) =>
-        sendTemplateEmail("welcome", {
-          to: emailLower,
-          toName: name,
-          userId,
-          params: { name, email: emailLower },
-        }).catch(() => {})
-      )
-      .catch(() => {});
+    // 16. Email confirmation is required before the account can be used.
+    // If SMTP fails, compensate the account creation so the user can retry
+    // instead of leaving an unconfirmable auth.users row.
+    const { sendTemplateEmail } = await import("@/lib/email");
+    const confirmationEmail = await sendTemplateEmail("email_confirmation", {
+      to: emailLower,
+      toName: name,
+      params: {
+        name,
+        email: emailLower,
+        confirmationUrl: confirmationUrl.toString(),
+      },
+    });
+    if (!confirmationEmail.success) {
+      console.error("[register] confirmation email delivery failed:", confirmationEmail.error);
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      await supabaseAdmin.from("referrals").delete().eq("userId", userId);
+      await supabaseAdmin.from("user_consent_events").delete().eq("user_id", userId);
+      await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
+      await supabaseAdmin.from("profiles").delete().eq("id", userId);
+      return NextResponse.json(
+        { error: "Не удалось отправить письмо подтверждения. Регистрация отменена; попробуйте позже." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
+    }
 
     // 201 Created — REST-контракт создания ресурса (E2E integration-auth-flow
     // ожидает именно 201; 200 ошибочно сигнализировал «обычный ответ»).
     return NextResponse.json(
       {
         user: safeUser,
-        accessToken,
-        refreshToken,
+        needsConfirmation: true,
+        message: "Письмо подтверждения отправлено. Перейдите по ссылке, чтобы завершить регистрацию.",
       },
       { status: 201 }
     );
