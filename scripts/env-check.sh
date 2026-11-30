@@ -149,6 +149,7 @@ if [ "$MODE_LABEL" = "production" ]; then
   check_required "BACKUP_S3_BUCKET" "bucket внешних резервных копий"
   check_required "BACKUP_S3_ACCESS_KEY_ID" "ключ доступа к внешнему S3"
   check_required "BACKUP_S3_SECRET_ACCESS_KEY" "секретный ключ внешнего S3"
+  check_required "BACKUP_AGE_RECIPIENT" "публичный age recipient для клиентского шифрования backup"
   check_required "BACKUP_RESTORE_DATABASE_URL" "отдельный PostgreSQL 17 shadow-кластер для проверки восстановления"
 fi
 echo ""
@@ -184,8 +185,12 @@ fi
 
 if [ "$MODE_LABEL" = "production" ]; then
   S3_ENDPOINT=$(get_env "BACKUP_S3_ENDPOINT")
+  AGE_RECIPIENT=$(get_env "BACKUP_AGE_RECIPIENT")
   if [[ ! "$S3_ENDPOINT" =~ ^https://[^[:space:]]+$ ]]; then
     err "BACKUP_S3_ENDPOINT должен быть корректным HTTPS URL внешнего S3"
+  fi
+  if [[ ! "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
+    err "BACKUP_AGE_RECIPIENT должен быть корректным age public recipient"
   fi
   RESTORE_DB_URL=$(get_env "BACKUP_RESTORE_DATABASE_URL")
   if [[ -n "$DB_URL" && "$RESTORE_DB_URL" == "$DB_URL" ]]; then
