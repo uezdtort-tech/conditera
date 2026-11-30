@@ -284,7 +284,8 @@ export async function revokeUserSession(
     });
     if (eventError) console.error("[session-registry] revoke event write failed:", eventError.message);
   }
-  return Boolean(data);
+  // Missing/already-revoked rows are an idempotent logout success; only DB errors fail.
+  return true;
 }
 
 export async function revokeAllUserSessions(
