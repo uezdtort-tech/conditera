@@ -1,4 +1,4 @@
-// Тест гоняется в node-окружении (не jsdom): jose v6 требует Uint8Array из
+//*Тест гоняется в node-окружении (не jsdom): jose v6 требует Uint8Array из
 // того же realm, что и globalThis — в jsdom TextEncoder даёт объект другого
 // realm и .sign() падает. В рантайме Next.js API-роутов (nodejs runtime)
 // этой проблемы нет; здесь тот же node-контекст.
@@ -15,16 +15,23 @@
  *   • роли читаются из user_roles на каждый запрос (JWT-claims не источник);
  *   • ошибка чтения ролей → null.
  *
- * JWT — настоящие (jose round-trip через экспортированный createAccessToken),
+ * Access JWT — настоящие GoTrue-shaped HS256 токены, подписанные jose;
  * мок — только граница supabaseAdmin. Без сети и БД.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { SignJWT } from "jose";
+
+vi.hoisted(() => {
+  process.env.JWT_SECRET ||= "unit-test-jwt-secret-at-least-32-characters";
+});
 import { NextRequest } from "next/server";
 
 // --- Мок границы supabaseAdmin (единственная внешняя зависимость) ---
 
 const profilesMaybeSingleMock = vi.fn();
 const userRolesSelectMock = vi.fn();
+
+vi.mock("@/lib/session-registry", () => ({ isUserSessionActive: vi.fn(async () => true) }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
@@ -50,7 +57,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-import { createAccessToken, getUserFromRequest } from "./auth";
+import { getUserFromRequest } from "./auth";
 
 // --- Фикстуры ---
 
@@ -68,10 +75,24 @@ async function makeRequest(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD",
   userId: string = USER_ID
 ): Promise<NextRequest> {
-  const token = await createAccessToken({ ...TOKEN_PAYLOAD, userId });
+  const token = await new SignJWT({
+    email: TOKEN_PAYLOAD.email,
+    name: TOKEN_PAYLOAD.name,
+    roles: TOKEN_PAYLOAD.roles,
+    accountType: TOKEN_PAYLOAD.accountType,
+    sub: userId,
+    session_id: "22222222-2222-4222-8222-222222222222",
+    role: "authenticated",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setAudience("authenticated")
+    .setIssuedAt()
+    .setExpirationTime("7d")
+    .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
   return new NextRequest(`http://localhost:3000/api/test`, {
     method,
-    headers: { cookie: `cd_session=${token}` },
+    headers: { cookie: `sb-conditera-auth-token=${encodeURIComponent(JSON.stringify({ access_token: token, refresh_token: "test-refresh-token" }))}` },
   });
 }
 
@@ -230,7 +251,7 @@ describe("getUserFromRequest — аутентификационные грани
   it("подделанный/невалидный токен → null без похода в БД", async () => {
     const req = new NextRequest("http://localhost:3000/api/test", {
       method: "POST",
-      headers: { cookie: "cd_session=eyJhbGciOiJIUzI1NiJ9.forged.sig" },
+      headers: { cookie: `sb-conditera-auth-token=${encodeURIComponent(JSON.stringify({ access_token: "eyJhbGciOiJIUzI1NiJ9.forged.sig", refresh_token: "test-refresh-token" }))}` },
     });
     const user = await getUserFromRequest(req);
     expect(user).toBeNull();
