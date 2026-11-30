@@ -444,6 +444,7 @@ export function AuthModal() {
         user?: ApiUser;
         accessToken?: string;
         refreshToken?: string;
+        needsConfirmation?: boolean;
         error?: string;
       };
 
@@ -453,7 +454,20 @@ export function AuthModal() {
         return;
       }
 
-      // Подтверждение email обязательно: register не выдаёт сессию до подтверждения адреса.
+      // Подтверждение email обязательно: до него GoTrue не выдаёт сессию.
+      if (data.needsConfirmation) {
+        setAuthModalOpen(false);
+        toast.success("Регистрация почти завершена", {
+          description: "Проверьте почту и подтвердите адрес по ссылке из письма. После этого можно войти.",
+        });
+        setRegisterName("");
+        setRegisterEmail("");
+        setRegisterPhone("");
+        setRegisterPassword("");
+        return;
+      }
+
+      // Совместимость с окружениями, где подтверждение email отключено.
       const loginRes = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
