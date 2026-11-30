@@ -4,6 +4,12 @@
 -- service_role, so direct browser table access is unnecessary and unsafe.
 ALTER TABLE public.service_bookings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS active_session_guard ON public.service_bookings;
+CREATE POLICY active_session_guard ON public.service_bookings AS RESTRICTIVE
+  FOR ALL TO authenticated
+  USING (public.is_current_user_session_active())
+  WITH CHECK (public.is_current_user_session_active());
+
 REVOKE ALL ON TABLE public.service_bookings FROM anon, authenticated;
 GRANT ALL ON TABLE public.service_bookings TO service_role;
 
