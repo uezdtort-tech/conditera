@@ -136,7 +136,13 @@ check_required "NEXT_PUBLIC_SUPABASE_URL" "URL Kong/Supabase (клиент)"
 check_required "NEXT_PUBLIC_SUPABASE_ANON_KEY" "Anon key (клиент, RLS)"
 check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, обход RLS)"
 if [ "$MODE_LABEL" = "production" ]; then
-  check_required "POSTGRES_PASSWORD" "пароль PostgreSQL для self-hosted"
+  check_required "POSTGRES_PASSWORD" "пароль PostgreSQL superuser для self-hosted PG17"
+  check_required "APP_DATABASE_PASSWORD" "пароль ограниченной роли приложения conditera_app"
+  check_required "SUPABASE_INTERNAL_URL" "внутренний URL единого Supabase runtime"
+  check_required "SUPABASE_SECRET_KEY_BASE" "секрет Supabase runtime"
+  check_required "PG_META_CRYPTO_KEY" "ключ шифрования Supabase pg-meta"
+  check_required "REALTIME_DB_ENC_KEY" "16-символьный ключ шифрования Realtime"
+  check_required "REALTIME_DB_ENC_KEY_GCM" "32-символьный ключ Realtime AES-GCM"
   check_required "IP_HASH_SALT" "секретная соль для хэширования IP антифродом"
   check_required "BACKUP_S3_ENDPOINT" "HTTPS endpoint внешнего S3-compatible хранилища"
   check_required "BACKUP_S3_BUCKET" "bucket внешних резервных копий"
@@ -150,6 +156,21 @@ echo ""
 DB_URL=$(get_env "DATABASE_URL")
 if [[ "$DB_URL" == file:* ]]; then
   err "DATABASE_URL начинается с 'file:' — prisma.config.ts отклонит. Замените на postgresql://"
+fi
+
+if [ "$MODE" = "production" ]; then
+  DB_URL=$(get_env "DATABASE_URL")
+  DIRECT_DB_URL=$(get_env "DIRECT_DATABASE_URL")
+  if [[ "$DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
+    err "DATABASE_URL должен подключаться к единому supabase-runtime:5432/conditera"
+  fi
+  if [[ "$DIRECT_DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
+    err "DIRECT_DATABASE_URL должен подключаться к тому же PG17 runtime/database conditera"
+  fi
+  REALTIME_KEY=$(get_env "REALTIME_DB_ENC_KEY")
+  REALTIME_GCM_KEY=$(get_env "REALTIME_DB_ENC_KEY_GCM")
+  if [ ${#REALTIME_KEY} -ne 16 ]; then err "REALTIME_DB_ENC_KEY должен содержать ровно 16 символов"; fi
+  if [ ${#REALTIME_GCM_KEY} -ne 32 ]; then err "REALTIME_DB_ENC_KEY_GCM должен содержать ровно 32 символа"; fi
 fi
 
 if [ "$MODE" = "production" ]; then
