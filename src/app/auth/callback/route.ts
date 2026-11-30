@@ -1,88 +1,136 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { setSessionCookies, clearSessionCookies } from "@/lib/session-cookies";
+import {
+  createUserSession,
+  revokeAllUserSessions,
+  NEW_DEVICE_LOGIN_BLOCKED,
+  SESSION_POLICY_UNAVAILABLE,
+} from "@/lib/session-registry";
 
-/**
- * /auth/callback — OAuth callback endpoint.
- *
- * После OAuth входа (Google/Яндекс/VK) Supabase редиректит сюда с ?code=...
- * Здесь обмениваем code на session и редиректим на /dashboard.
- *
- * Документация: https://supabase.com/docs/guides/auth/server-side/nextjs
- */
+export const runtime = "nodejs";
+
+function safeReturnTo(value: string | null, flow: string): string {
+  const fallback = flow === "recovery" ? "/auth/reset-password" : "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return fallback;
+  return value;
+}
+
+function readGoTrueSessionId(accessToken: string): string | null {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(accessToken.split(".")[1], "base64url").toString("utf8")
+    ) as { session_id?: string; sub?: string };
+    return payload.session_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function redirectWithError(request: NextRequest, message: string): NextResponse {
+  const target = new URL("/login", request.url);
+  target.searchParams.set("authError", message);
+  const response = clearSessionCookies(NextResponse.redirect(target, 302));
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  return response;
+}
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const { searchParams, origin } = request.nextUrl;
-  const code = searchParams.get("code");
-  const returnTo = searchParams.get("returnTo") || "/dashboard";
-
-  if (code) {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!supabaseUrl || !supabaseAnonKey) {
-      console.error("[auth/callback] Supabase env vars not set");
-      return NextResponse.redirect(`${origin}/login?error=config`);
-    }
-
-    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-        },
-      },
-    });
-
-    try {
-      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-
-      if (error) {
-        console.error("[auth/callback] exchangeCodeForSession error:", error.message);
-        return NextResponse.redirect(`${origin}/login?error=auth_failed`);
-      }
-
-      if (!data.user) {
-        console.error("[auth/callback] No user after exchange");
-        return NextResponse.redirect(`${origin}/login?error=no_user`);
-      }
-
-      // Успех — редирект на dashboard (или на returnTo)
-      const response = NextResponse.redirect(`${origin}${returnTo}`);
-
-      // Установить auth cookies
-      try {
-        const session = data.session;
-        if (session) {
-          response.cookies.set("sb-access-token", session.access_token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
-            path: "/",
-            maxAge: 60 * 60 * 24 * 7, // 7 дней
-          });
-          response.cookies.set("sb-refresh-token", session.refresh_token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
-            path: "/",
-            maxAge: 60 * 60 * 24 * 7,
-          });
-        }
-      } catch (cookieError) {
-        console.warn("[auth/callback] Cookie set error:", (cookieError as Error).message);
-      }
-
-      return response;
-    } catch (e) {
-      console.error("[auth/callback] Unexpected error:", (e as Error).message);
-      return NextResponse.redirect(`${origin}/login?error=unknown`);
-    }
+  const code = request.nextUrl.searchParams.get("code");
+  const tokenHash = request.nextUrl.searchParams.get("token_hash");
+  const flowValue = request.nextUrl.searchParams.get("flow");
+  const flow = flowValue === "recovery" ? "recovery" : flowValue === "signup" ? "signup" : "magic";
+  const otpType = request.nextUrl.searchParams.get("type");
+  const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow);
+  const isSignupToken = flow === "signup" && Boolean(tokenHash) && otpType === "signup";
+  if (!code && !isSignupToken) {
+    return redirectWithError(request, "Ссылка недействительна или уже использована. Запросите новую.");
   }
 
-  // Нет code параметра — редирект на /login
-  return NextResponse.redirect(`${origin}/login?error=no_code`);
+  const supabaseUrl = resolveSupabaseServerUrl();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) {
+    return redirectWithError(request, "Сервис авторизации временно недоступен.");
+  }
+
+  // The PKCE verifier was written by /api/auth/magic-link or
+  // /api/auth/password/reset and is read from the same browser cookie here.
+  const response = NextResponse.redirect(new URL(returnTo, request.url), 302);
+  const auth = createServerClient(supabaseUrl, anonKey, {
+    auth: { flowType: "pkce", autoRefreshToken: false, persistSession: true, detectSessionInUrl: false },
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookies) => {
+        cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+      },
+    },
+  });
+
+  try {
+    const { data, error } = isSignupToken
+      ? await auth.auth.verifyOtp({ token_hash: tokenHash!, type: "signup" })
+      : await auth.auth.exchangeCodeForSession(code!);
+    if (error || !data.session || !data.user?.id) {
+      console.warn("[auth/callback] code exchange failed:", error?.message ?? "session missing");
+      return redirectWithError(request, "Не удалось подтвердить ссылку. Запросите новую.");
+    }
+
+    const userId = data.user.id;
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("id, email, name, is_blocked, deleted_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError || !profile || profile.deleted_at || profile.is_blocked) {
+      return redirectWithError(request, "Аккаунт недоступен. Обратитесь в поддержку.");
+    }
+
+    const sessionId = readGoTrueSessionId(data.session.access_token);
+    if (!sessionId) {
+      return redirectWithError(request, "Не удалось подтвердить идентификатор сессии.");
+    }
+
+    // Recovery is an explicit account-recovery action: terminate previous devices
+    // before registering the new recovery session. A normal magic link obeys the
+    // existing-device rule and cannot silently move an account to another device.
+    if (flow === "recovery") {
+      await revokeAllUserSessions(userId, undefined, "password_recovery");
+    }
+
+    const authMethod = flow === "recovery"
+      ? "password_recovery"
+      : flow === "signup"
+        ? "registration"
+        : "magic_link";
+    await createUserSession(userId, request, authMethod, sessionId);
+
+    const finalResponse = await setSessionCookies(response, request, {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    });
+    finalResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (flow === "signup") {
+      import("@/lib/email")
+        .then(({ sendTemplateEmail }) => sendTemplateEmail("welcome", {
+          to: profile.email,
+          toName: profile.name || undefined,
+          userId,
+          params: { name: profile.name || "Пользователь", email: profile.email },
+        }))
+        .catch((welcomeError) => console.warn("[auth/callback] welcome email failed:", welcomeError));
+    }
+    return finalResponse;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    if (detail === NEW_DEVICE_LOGIN_BLOCKED) {
+      return redirectWithError(request, "Вход с нового устройства заблокирован. Завершите активный сеанс на прежнем устройстве.");
+    }
+    if (detail === SESSION_POLICY_UNAVAILABLE) {
+      return redirectWithError(request, "Не удалось безопасно проверить активные устройства. Повторите попытку позже.");
+    }
+    console.error("[auth/callback] failed:", detail);
+    return redirectWithError(request, "Не удалось завершить вход. Запросите новую ссылку.");
+  }
 }
