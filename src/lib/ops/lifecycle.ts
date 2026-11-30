@@ -574,6 +574,21 @@ export async function applyOrderTransition(
       throw new LifecycleError("INVALID_TRANSITION", "Заказ изменён параллельно (race), повторите");
     }
 
+    // Production start time belongs to the same transaction as CONFIRMED →
+    // PREPARING. A failed metadata write must roll back the status transition,
+    // otherwise the API can return an error while leaving an unstarted order
+    // permanently in PREPARING.
+    if (input.to === "PREPARING") {
+      await client.query(
+        `INSERT INTO public.order_production (order_id, started_at)
+         VALUES ($1::uuid, now())
+         ON CONFLICT (order_id) DO UPDATE
+           SET started_at = COALESCE(order_production.started_at, EXCLUDED.started_at),
+               updated_at = now()`,
+        [input.orderId]
+      );
+    }
+
     // --- 5. История (audit) ---
     await client.query(
       `INSERT INTO public.order_status_history (order_id, status_from, status_to, changed_by, comment)
