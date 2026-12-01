@@ -73,6 +73,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       admin: {
         // Ленивые ссылки (factory vi.mock хойстится выше const-объявлений)
         createUser: (...args: unknown[]) => createUserMock(...args),
+        generateLink: (...args: unknown[]) => createUserMock(...args),
         deleteUser: (...args: unknown[]) => deleteUserMock(...args),
       },
     },
