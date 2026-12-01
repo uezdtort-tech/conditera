@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -18,11 +19,11 @@ const production = {
   YOOKASSA_SHOP_ID: "123456", YOOKASSA_SECRET_KEY: "live_" + "y".repeat(64),
   N8N_ADMIN_EMAIL: "admin@conditera.ru", N8N_ADMIN_PASSWORD: "N8n-Owner-Password-2026-" + "x".repeat(40), N8N_ENCRYPTION_KEY: "e".repeat(32),
   N8N_WEBHOOK_SECRET: "h".repeat(64), N8N_WEBHOOK_URL: "https://conditera.ru/n8n/",
-  BACKUP_RESTORE_PASSWORD: "R".repeat(64),
+  BACKUP_RESTORE_PASSWORD: createHash("sha256").update("conditera-ci-restore-password-fixture").digest("hex"),
   BACKUP_S3_ENDPOINT: "https://s3.eu-central-1.amazonaws.com",
   BACKUP_S3_BUCKET: "conditera-production-backups",
-  BACKUP_S3_ACCESS_KEY_ID: "AKIA" + "A".repeat(16),
-  BACKUP_S3_SECRET_ACCESS_KEY: "S".repeat(40),
+  BACKUP_S3_ACCESS_KEY_ID: "AKIA" + createHash("sha256").update("conditera-ci-access-key-fixture").digest("hex").slice(0, 16).toUpperCase(),
+  BACKUP_S3_SECRET_ACCESS_KEY: createHash("sha256").update("conditera-ci-secret-key-fixture").digest("hex"),
   VAPID_PUBLIC_KEY: Buffer.from("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", "hex").toString("base64url"),
   VAPID_PRIVATE_KEY: Buffer.from("01".repeat(32), "hex").toString("base64url"),
   EXTERNAL_YANDEX_ENABLED: "false", EXTERNAL_GOOGLE_ENABLED: "false", EXTERNAL_VK_ENABLED: "false",
