@@ -729,7 +729,7 @@ jobs:
           DIRECT_DATABASE_URL: ${{ 'postgresql://conditera:ci-only-password@127.0.0.1:5432/conditera' }}
           BACKUP_RESTORE_DATABASE_URL: ${{ 'postgresql://conditera:ci-only-password@127.0.0.1:5433/postgres' }}
           BACKUP_RESTORE_PSQL_URL: ${{ 'postgresql://conditera:ci-only-password@127.0.0.1:5432/conditera_restore_verify' }}
-          BACKUP_RESTORE_DB_NAME: conditera_restore_verify
+          BACKUP_RESTORE_DB_NAME: conditera_restore_verify_ci
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pgtools" "$BACKUP_DIR"
