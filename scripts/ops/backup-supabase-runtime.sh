@@ -80,7 +80,7 @@ gzip -t "$DB_FILE" || fail "database dump gzip integrity check failed"
 [[ -s "$DB_FILE" ]] || fail "database dump is empty"
 
 # Preserve PostgreSQL roles and cluster-level grants for a complete recovery.
-if ! "${PG_CHROOT[@]}" /usr/bin/pg_dumpall --globals-only | gzip -c > "$GLOBALS_FILE"; then
+if ! "${PG_CHROOT[@]}" /usr/bin/pg_dumpall --host=127.0.0.1 --port=5432 --username="$DB_USER" --no-password --globals-only | gzip -c > "$GLOBALS_FILE"; then
   fail "PostgreSQL cluster globals dump failed"
 fi
 gzip -t "$GLOBALS_FILE" || fail "cluster globals gzip integrity check failed"
@@ -126,7 +126,7 @@ format=postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip
 database_roles=INCLUDED
 database_acl=INCLUDED
 EOF
-chmod 600 "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+chmod 600 "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
 
 # Encrypt every artifact before persistent storage or off-host upload. The
 # private age identity is never required on the production backup host.
