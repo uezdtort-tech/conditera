@@ -35,7 +35,7 @@ function context(sessionId: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getUserFromRequest.mockResolvedValue({ id: USER_ID });
-  mocks.verifyAccessToken.mockResolvedValue({ userId: USER_ID, sid: CURRENT_SESSION_ID });
+  mocks.verifyAccessToken.mockResolvedValue({ userId: USER_ID, session_id: CURRENT_SESSION_ID });
   mocks.revokeUserSession.mockResolvedValue(true);
 });
 
