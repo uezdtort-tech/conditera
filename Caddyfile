@@ -44,6 +44,24 @@ conditera.ru, www.conditera.ru {
                 remote_ip 127.0.0.1 ::1
         }
 
+        # ===== Запрет прямого создания/изменения GoTrue-сессий из браузера =====
+        # Вход, регистрация, magic link, recovery и смена пароля идут через
+        # Next.js API: там создаётся/проверяется запись user_sessions.
+        # Нативный refresh_token оставлен для SDK; RLS дополнительно сверяет
+        # session_id с активным реестром.
+        @blocked_auth_token_creation {
+                path /api/auth/v1/token
+                method POST
+                not query grant_type=refresh_token
+        }
+        respond @blocked_auth_token_creation 403
+
+        @blocked_auth_mutations {
+                path /api/auth/v1/signup /api/auth/v1/otp /api/auth/v1/recover /api/auth/v1/user /api/auth/v1/verify
+                method POST PUT PATCH DELETE
+        }
+        respond @blocked_auth_mutations 403
+
         # ===== Маршрутизация Supabase и API приложения =====
         # NEXT_PUBLIC_SUPABASE_URL=https://conditera.ru/api.
         # Supabase JS обращается к /api/auth/v1, /api/rest/v1,
