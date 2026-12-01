@@ -67,13 +67,13 @@ export BACKUP_RESTORE_PORT=55433
 docker compose -f docker-compose.backup-restore-pg17.yml up -d
 ```
 
-Source PostgreSQL production публикуется только на loopback порту `55431`. С restore-хоста поднимите SSH-туннель к production-хосту:
+Source PostgreSQL production публикуется только на loopback порту `55432`. С restore-хоста поднимите SSH-туннель к production-хосту:
 
 ```bash
-ssh -N -L 55431:127.0.0.1:55433 <production-user>@<production-host>
+ssh -N -L 55432:127.0.0.1:55432 <production-user>@<production-host>
 ```
 
-На restore-хосте задайте `BACKUP_DATABASE_URL` через этот туннель, `BACKUP_RESTORE_DATABASE_URL` на локальный restore-кластер `127.0.0.1:55432`, S3 read credentials и `BACKUP_AGE_IDENTITY_FILE` с приватной age identity. Приватный ключ остаётся только на restore-хосте.
+На restore-хосте задайте `BACKUP_DATABASE_URL` через этот туннель, `BACKUP_RESTORE_DATABASE_URL` на локальный restore-кластер `127.0.0.1:55433`, S3 read credentials и `BACKUP_AGE_IDENTITY_FILE` с приватной age identity. Приватный ключ остаётся только на restore-хосте.
 
 Затем выполните проверку полного комплекта из S3:
 
