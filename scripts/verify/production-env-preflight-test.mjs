@@ -18,6 +18,11 @@ const production = {
   YOOKASSA_SHOP_ID: "123456", YOOKASSA_SECRET_KEY: "live_" + "y".repeat(64),
   N8N_ADMIN_EMAIL: "admin@conditera.ru", N8N_ADMIN_PASSWORD: "N8n-Owner-Password-2026-" + "x".repeat(40), N8N_ENCRYPTION_KEY: "e".repeat(32),
   N8N_WEBHOOK_SECRET: "h".repeat(64), N8N_WEBHOOK_URL: "https://conditera.ru/n8n/",
+  BACKUP_RESTORE_PASSWORD: "R".repeat(64),
+  BACKUP_S3_ENDPOINT: "https://s3.eu-central-1.amazonaws.com",
+  BACKUP_S3_BUCKET: "conditera-production-backups",
+  BACKUP_S3_ACCESS_KEY_ID: "AKIA" + "A".repeat(16),
+  BACKUP_S3_SECRET_ACCESS_KEY: "S".repeat(40),
   VAPID_PUBLIC_KEY: Buffer.from("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", "hex").toString("base64url"),
   VAPID_PRIVATE_KEY: Buffer.from("01".repeat(32), "hex").toString("base64url"),
   EXTERNAL_YANDEX_ENABLED: "false", EXTERNAL_GOOGLE_ENABLED: "false", EXTERNAL_VK_ENABLED: "false",
@@ -65,6 +70,9 @@ try {
   const runtimeWithoutBackup = { ...runtime };
   delete runtimeWithoutBackup.BACKUP_DATABASE_PASSWORD;
   assert.ok(getErrors({}, runtimeWithoutBackup).some((error) => error.includes("BACKUP_DATABASE_PASSWORD")));
+  assert.ok(getErrors({ BACKUP_RESTORE_PASSWORD: "" }).some((error) => error.includes("BACKUP_RESTORE_PASSWORD")));
+  assert.ok(getErrors({ BACKUP_S3_BUCKET: "" }).some((error) => error.includes("BACKUP_S3_BUCKET")));
+  assert.ok(getErrors({ BACKUP_S3_ENDPOINT: "http://s3.example.test" }).some((error) => error.includes("BACKUP_S3_ENDPOINT")));
   assert.ok(getErrors({ LLM_PROVIDER: "none" }).some((error) => error.includes("LLM_PROVIDER")));
   console.log("PASS: production environment preflight accepts complete config and blocks missing/unsafe OAuth, payment, SMTP, n8n, AI and backup settings.");
 } finally {
