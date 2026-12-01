@@ -42,7 +42,7 @@ export BACKUP_RESTORE_PORT=55433
 docker compose -f docker-compose.backup-restore-pg17.yml up -d
 ```
 
-The service uses `supabase/postgres:17.12.0.005`, stores data in its own volume and binds port `55433` to loopback only.
+The service uses `supabase/postgres:17.12.0.005`, stores data in its own volume and binds port `55433` to loopback only. The restore host also needs a working Docker daemon: the verifier restores the Storage archive into a disposable Docker volume, verifies every file hash there, and removes that volume on exit.
 
 Open an SSH tunnel from the restore host to the production host:
 
@@ -79,8 +79,9 @@ Required success evidence:
 - the database dump decrypts and passes gzip/checksum verification;
 - PostgreSQL 17 restores successfully into the separate restore cluster;
 - schema and row-count comparisons pass;
-- Storage archive extracts successfully;
+- Storage archive is extracted into a disposable Docker volume on the restore host;
 - every restored Storage file matches the encrypted source per-file SHA-256 manifest;
+- the temporary Storage restore volume is removed after verification;
 - the verifier exits with `SUPABASE-RUNTIME-RESTORE-VERIFY: PASSED`.
 
 ## Release gate
