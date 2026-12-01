@@ -180,7 +180,6 @@ check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, об�
 if [ "$MODE_LABEL" = "production" ]; then
   check_required "POSTGRES_PASSWORD" "пароль PostgreSQL superuser для self-hosted PG17"
   check_required "APP_DATABASE_PASSWORD" "пароль ограниченной роли приложения conditera_app"
-  check_required "BACKUP_DATABASE_PASSWORD" "пароль ограниченной роли резервного копирования conditera_backup"
   check_required "SUPABASE_INTERNAL_URL" "внутренний URL единого Supabase runtime"
   check_required "SUPABASE_SECRET_KEY_BASE" "секрет Supabase runtime"
   check_required "PG_META_CRYPTO_KEY" "ключ шифрования Supabase pg-meta"
@@ -193,6 +192,7 @@ if [ "$MODE_LABEL" = "production" ]; then
   check_required "BACKUP_S3_SECRET_ACCESS_KEY" "секретный ключ внешнего S3"
   check_required "BACKUP_AGE_RECIPIENT" "публичный age recipient для клиентского шифрования backup"
   check_required "BACKUP_RESTORE_DATABASE_URL" "отдельный PostgreSQL 17 shadow-кластер для проверки восстановления"
+  check_required "BACKUP_DATABASE_PASSWORD" "пароль ограниченной роли резервного копирования conditera_backup"
 fi
 echo ""
 
@@ -205,22 +205,12 @@ fi
 if [ "$MODE_LABEL" = "production" ]; then
   DB_URL=$(get_env "DATABASE_URL")
   DIRECT_DB_URL=$(get_env "DIRECT_DATABASE_URL")
-  BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
   if [[ "$DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
     err "DATABASE_URL должен подключаться к единому supabase-runtime:5432/conditera"
   fi
   if [[ "$DIRECT_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
     err "DIRECT_DATABASE_URL должен использовать loopback-only PG17 port 55432 для host-side backup verification"
   fi
-  if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
-    err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
-  fi
-  check_secret_value "APP_DATABASE_PASSWORD" "$(get_env "APP_DATABASE_PASSWORD")" 32
-  check_secret_value "BACKUP_DATABASE_PASSWORD" "$(get_env "BACKUP_DATABASE_PASSWORD")" 32
-  check_secret_value "POSTGRES_PASSWORD" "$(get_env "POSTGRES_PASSWORD")" 32
-  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "$(get_env "APP_DATABASE_PASSWORD")"
-  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "supabase_admin" "$(get_env "POSTGRES_PASSWORD")"
-  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "$(get_env "BACKUP_DATABASE_PASSWORD")"
   REALTIME_KEY=$(get_env "REALTIME_DB_ENC_KEY")
   REALTIME_GCM_KEY=$(get_env "REALTIME_DB_ENC_KEY_GCM")
   APP_DB_PASS=$(get_env "APP_DATABASE_PASSWORD")
@@ -233,6 +223,19 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [ ${#POSTGRES_PASS} -lt 32 ]; then err "POSTGRES_PASSWORD должен содержать не менее 32 символов"; fi
   if [ ${#SECRET_KEY_BASE} -lt 32 ]; then err "SUPABASE_SECRET_KEY_BASE должен содержать не менее 32 символов"; fi
   if [ ${#META_CRYPTO_KEY} -lt 32 ]; then err "PG_META_CRYPTO_KEY должен содержать не менее 32 символов"; fi
+fi
+
+if [ "$MODE_LABEL" = "production" ]; then
+  BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
+  if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
+    err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
+  fi
+  check_secret_value "APP_DATABASE_PASSWORD" "$(get_env "APP_DATABASE_PASSWORD")" 32
+  check_secret_value "BACKUP_DATABASE_PASSWORD" "$(get_env "BACKUP_DATABASE_PASSWORD")" 32
+  check_secret_value "POSTGRES_PASSWORD" "$(get_env "POSTGRES_PASSWORD")" 32
+  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "$(get_env "APP_DATABASE_PASSWORD")"
+  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "supabase_admin" "$(get_env "POSTGRES_PASSWORD")"
+  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "$(get_env "BACKUP_DATABASE_PASSWORD")"
 fi
 
 if [ "$MODE_LABEL" = "production" ]; then
