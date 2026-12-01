@@ -369,15 +369,19 @@ function createGunzipBuffer(backupPath) {
 async function main() {
   let verificationLevel = "FULL";
   const requireFull = process.env.BACKUP_REQUIRE_FULL_RESTORE === "true" || process.env.NODE_ENV === "production";
-  const restoreHost = new URL(RESTORE_DATABASE_URL).host;
+  const restoreEndpointUrl = new URL(RESTORE_DATABASE_URL);
+  const sourceEndpoint = parsed.hostname.toLowerCase() + ":" + (parsed.port || "5432");
+  const restoreEndpoint = restoreEndpointUrl.hostname.toLowerCase() + ":" + (restoreEndpointUrl.port || "5432");
   if (requireFull && !process.env.BACKUP_RESTORE_DATABASE_URL) {
     throw new Error("BACKUP_RESTORE_DATABASE_URL is required: full restore verification must use a separate PostgreSQL cluster.");
   }
-  if (requireFull && restoreHost === parsed.host) {
+  // The remote restore host reaches production through an SSH tunnel, so both
+  // endpoints can be 127.0.0.1 while distinct ports identify separate clusters.
+  if (requireFull && restoreEndpoint === sourceEndpoint) {
     throw new Error("Full restore verification must use a separate PostgreSQL cluster, not another database in the source cluster.");
   }
-  console.log("Source DB: " + parsed.host + parsed.pathname);
-  console.log("Restore cluster: " + restoreHost);
+  console.log("Source DB: " + sourceEndpoint + parsed.pathname);
+  console.log("Restore cluster: " + restoreEndpoint);
   console.log("Disposable restore DB: " + RESTORE_DB + "\n");
   if (requireFull) {
     await assertPostgres17(DATABASE_URL, "Source database cluster");
