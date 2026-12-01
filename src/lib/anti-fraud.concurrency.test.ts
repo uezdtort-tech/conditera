@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 interface Row {
   ip_hash: string
-  action: string
+  event_type: string
   created_at: string
 }
 
@@ -54,14 +54,14 @@ const hoisted = vi.hoisted(() => {
     ) => {
       try {
         const ipHash = filters.find(([k]) => k === 'ip_hash')?.[1]
-        const action = filters.find(([k]) => k === 'action')?.[1]
+        const action = filters.find(([k]) => k === 'event_type')?.[1]
         const since = filters.find(([k]) => k === 'created_at')?.[1]
         if (ipHash === undefined || action === undefined || since === undefined) {
           reject(new Error('mock: неполные фильтры select'))
           return
         }
         const count = records.filter(
-          (r) => r.ip_hash === ipHash && r.action === action && r.created_at >= since
+          (r) => r.ip_hash === ipHash && r.event_type === action && r.created_at >= since
         ).length
         resolve({ count, error: null })
       } catch (e) {
@@ -89,7 +89,7 @@ const reqFromIp = (ip: string): Request =>
 const seed = (ip: string, action: string, count: number, ageMs: number) => {
   const createdAt = new Date(Date.now() - ageMs).toISOString()
   for (let i = 0; i < count; i++) {
-    hoisted.records.push({ ip_hash: hashIp(ip), action, created_at: createdAt })
+    hoisted.records.push({ ip_hash: hashIp(ip), event_type: action, created_at: createdAt })
   }
 }
 
