@@ -63,7 +63,7 @@ vi.mock("@/lib/session-cookies", () => ({
   clearSessionCookies: (response: any) => response,
   setSessionCookies: mocks.state.setSessionCookies,
 }));
-vi.mock("@/lib/auth", () => ({
+vi.mock("@/lib/auth/tfa-challenge", () => ({
   createTfaLoginToken: mocks.state.createTfaLoginToken,
 }));
 vi.mock("@/lib/session-registry", () => ({
