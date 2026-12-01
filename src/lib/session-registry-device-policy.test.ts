@@ -82,6 +82,7 @@ describe("personal account device-transfer protection", () => {
         },
       }),
       "password",
+      "22222222-2222-4222-8222-222222222222",
     )).rejects.toThrow(NEW_DEVICE_LOGIN_BLOCKED);
 
     expect(mocked.inserts.some((x) => x.table === "user_sessions")).toBe(false);
@@ -117,6 +118,7 @@ describe("personal account device-transfer protection", () => {
         headers: { "user-agent": "Known browser" },
       }),
       "password",
+      "33333333-3333-4333-8333-333333333333",
     )).rejects.toThrow(NEW_DEVICE_LOGIN_BLOCKED);
 
     expect(mocked.inserts.some((x) => x.table === "user_sessions")).toBe(false);
@@ -131,6 +133,7 @@ describe("personal account device-transfer protection", () => {
         headers: { "user-agent": "Browser" },
       }),
       "password",
+      "44444444-4444-4444-8444-444444444444",
     )).rejects.toThrow(SESSION_POLICY_UNAVAILABLE);
 
     expect(mocked.inserts).toHaveLength(0);
@@ -154,6 +157,7 @@ describe("personal account device-transfer protection", () => {
         },
       }),
       "password",
+      "55555555-5555-4555-8555-555555555555",
     );
 
     expect(sessionId).toMatch(/^[0-9a-f-]{36}$/i);
