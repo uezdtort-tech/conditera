@@ -263,7 +263,7 @@ export function useVerifyTwoFactorLogin() {
   const router = useRouter();
   return useMutation({
     mutationFn: async (input: VerifyTwoFactorInput) => {
-      const data = await authApiPost<{ accessToken: string }>("/api/auth/2fa/login-verify", input);
+      const data = await authApiPost<{ accessToken: string }>("/api/auth/2fa/login-verify", { ...input });
       await syncBrowserSession();
       return data;
     },
