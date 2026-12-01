@@ -70,6 +70,7 @@ TABLE_COUNT="$(
 DB_FILE="$TMP_DIR/database.sql.gz"
 GLOBALS_FILE="$TMP_DIR/cluster-globals.sql.gz"
 STORAGE_FILE="$TMP_DIR/storage-objects.tar.gz"
+STORAGE_FILES_MANIFEST="$TMP_DIR/storage-files.sha256"
 
 echo "Creating PostgreSQL logical dump over TCP: $DB_NAME@$CONTAINER"
 if ! "${PG_CHROOT[@]}" /usr/bin/pg_dump -h 127.0.0.1 --username="$DB_USER" --dbname="$DB_NAME" --no-owner --no-privileges --format=plain | gzip -c > "$DB_FILE"; then
@@ -95,12 +96,22 @@ docker run --rm \
 docker run --rm -v "$TMP_DIR:/backup:ro" alpine:3.21 sh -ec 'tar -tzf /backup/storage-objects.tar.gz >/dev/null' \
   || fail "Storage archive integrity check failed"
 
+# Per-file hashes allow an isolated restore host to verify every Storage object.
+if ! docker run --rm -v "$STORAGE_VOLUME:/source:ro" alpine:3.21 \
+  sh -ec 'cd /source && find . -type f -exec sha256sum {} \; | sort' > "$STORAGE_FILES_MANIFEST"; then
+  fail "cannot create Storage per-file checksum manifest"
+fi
+[[ -s "$STORAGE_FILES_MANIFEST" ]] || fail "Storage per-file checksum manifest is empty"
+
 DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
 GLOBALS_SHA="$(sha256sum "$GLOBALS_FILE" | awk '{print $1}')"
 STORAGE_SHA="$(sha256sum "$STORAGE_FILE" | awk '{print $1}')"
+STORAGE_FILES_SHA="$(sha256sum "$STORAGE_FILES_MANIFEST" | awk '{print $1}')"
 DB_SIZE="$(wc -c < "$DB_FILE" | tr -d ' ')"
 GLOBALS_SIZE="$(wc -c < "$GLOBALS_FILE" | tr -d ' ')"
 STORAGE_SIZE="$(wc -c < "$STORAGE_FILE" | tr -d ' ')"
+STORAGE_FILES_SIZE="$(wc -c < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
+STORAGE_FILES_COUNT="$(wc -l < "$STORAGE_FILES_MANIFEST" | tr -d ' ')""
 
 cat > "$TMP_DIR/manifest.txt" <<EOF
 created_utc=$TIMESTAMP
@@ -117,6 +128,11 @@ storage_volume=$STORAGE_VOLUME
 storage_archive=storage-objects.tar.gz
 storage_archive_bytes=$STORAGE_SIZE
 storage_archive_sha256=$STORAGE_SHA
+storage_file_manifest=storage-files.sha256
+storage_file_manifest_encrypted=storage-files.sha256.age
+storage_file_manifest_bytes=$STORAGE_FILES_SIZE
+storage_file_manifest_sha256=$STORAGE_FILES_SHA
+storage_files_count=$STORAGE_FILES_COUNT
 cluster_globals=cluster-globals.sql.gz
 cluster_globals_encrypted=cluster-globals.sql.gz.age
 cluster_globals_bytes=$GLOBALS_SIZE
@@ -125,7 +141,7 @@ format=postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip
 database_roles=INCLUDED
 database_acl=INCLUDED
 EOF
-chmod 600 "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+chmod 600 "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
 
 # Encrypt every artifact before persistent storage or off-host upload. The
 # private age identity is never required on the production backup host.
@@ -136,8 +152,11 @@ age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/cluster-globals.sql.gz.age" "$GLOBAL
 GLOBALS_AGE_SHA="$(sha256sum "$TMP_DIR/cluster-globals.sql.gz.age" | awk '{print $1}')"
 printf "cluster_globals_encrypted_sha256=%s\n" "$GLOBALS_AGE_SHA" >> "$TMP_DIR/manifest.txt"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-objects.tar.gz.age" "$STORAGE_FILE" || fail "Storage archive encryption failed"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-files.sha256.age" "$STORAGE_FILES_MANIFEST" || fail "Storage file manifest encryption failed"
+STORAGE_FILES_AGE_SHA="$(sha256sum "$TMP_DIR/storage-files.sha256.age" | awk '{print $1}')"
+printf "storage_file_manifest_encrypted_sha256=%s\n" "$STORAGE_FILES_AGE_SHA" >> "$TMP_DIR/manifest.txt"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/manifest.txt.age" "$TMP_DIR/manifest.txt" || fail "manifest encryption failed"
-rm -f "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+rm -f "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
 chmod 600 "$TMP_DIR/"*.age
 mv "$TMP_DIR" "$FINAL_DIR"
 
@@ -164,7 +183,7 @@ else
     || fail "remote manifest verification failed"
   REMOTE_OBJECTS="$(AWS_DEFAULT_REGION="$S3_REGION" aws s3 ls "$REMOTE_URI" --recursive "${S3_ARGS[@]}")" \
     || fail "cannot list uploaded S3 backup objects"
-  for artifact in database.sql.gz.age cluster-globals.sql.gz.age storage-objects.tar.gz.age manifest.txt.age; do
+  for artifact in database.sql.gz.age cluster-globals.sql.gz.age storage-objects.tar.gz.age storage-files.sha256.age manifest.txt.age; do
     grep -Fq "$artifact" <<< "$REMOTE_OBJECTS" || fail "uploaded S3 backup is missing $artifact"
   done
   echo "off_host_backup=$REMOTE_URI"
@@ -176,4 +195,5 @@ echo "directory=$FINAL_DIR"
 echo "database_sha256=$DB_SHA"
 echo "cluster_globals_sha256=$GLOBALS_SHA"
 echo "storage_sha256=$STORAGE_SHA"
+echo "storage_files=$STORAGE_FILES_COUNT"
 echo "Restore cluster globals before restoring application data; review role ownership and password policy."
