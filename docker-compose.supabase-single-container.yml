@@ -137,7 +137,7 @@ services:
       POSTGRES_DB: postgres
       POSTGRES_PASSWORD: ${BACKUP_RESTORE_PASSWORD:?BACKUP_RESTORE_PASSWORD required}
     ports:
-      - "127.0.0.1:${BACKUP_RESTORE_PORT:-55432}:5432"
+      - "127.0.0.1:${BACKUP_RESTORE_PORT:-55433}:5432"
     volumes:
       - conditera_backup_restore_pg17_data:/var/lib/postgresql/data
     networks:
@@ -212,7 +212,7 @@ services:
       GLOBAL_S3_BUCKET: ${GLOBAL_S3_BUCKET:-conditera-storage}
       IMGPROXY_AUTO_WEBP: ${IMGPROXY_AUTO_WEBP:-true}
     ports:
-      - "127.0.0.1:${SUPABASE_DB_PORT:-55431}:5432"
+      - "127.0.0.1:${SUPABASE_DB_PORT:-55432}:5432"
     expose:
       - "8000"
       - "5432"
