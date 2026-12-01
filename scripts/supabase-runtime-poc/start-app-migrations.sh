@@ -27,11 +27,11 @@ mkdir -p /opt/supabase/services/postgres/opt/conditera/seeds
 # Supabase REST/Auth still use their own authenticator/anon/authenticated/service_role
 # roles. This account is not a PostgreSQL superuser and is only exposed internally.
 /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0 \
-  /bin/bash -c 'psql -X -v ON_ERROR_STOP=1 --username "$PGUSER" --dbname "$PGDATABASE" --set=app_password="$APP_DATABASE_PASSWORD" --set=database_name="$PGDATABASE"' <<'SQL'
+  /bin/bash -c 'psql -X -v ON_ERROR_STOP=1 --username "$PGUSER" --dbname "$PGDATABASE" --set=app_password="$APP_DATABASE_PASSWORD"' <<'SQL'
 SELECT 'CREATE ROLE conditera_app LOGIN' 
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'conditera_app') \gexec
 ALTER ROLE conditera_app WITH LOGIN PASSWORD :'app_password' BYPASSRLS;
-GRANT CONNECT ON DATABASE :"database_name" TO conditera_app;
+GRANT CONNECT ON DATABASE conditera TO conditera_app;
 GRANT USAGE ON SCHEMA public TO conditera_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO conditera_app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO conditera_app;
