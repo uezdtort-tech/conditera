@@ -23,7 +23,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   verifyTfaLoginToken,
   decryptTfaGoTrueSession,
-} from "@/lib/auth";
+} from "@/lib/auth/tfa-challenge";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
