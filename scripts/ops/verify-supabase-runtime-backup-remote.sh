@@ -2,14 +2,15 @@
 set -Eeuo pipefail
 
 # Verify an encrypted off-host Supabase PG17 + Storage backup on a separate
-# restore host. No production Docker daemon or source Storage volume access is
-# required: the backup carries an encrypted per-file SHA-256 manifest.
+# restore host. The restore host uses a temporary Docker volume to rehearse Storage
+# extraction; no production Docker daemon or source Storage volume access is required.
 
 BACKUP_DIR="${1:-${SUPABASE_BACKUP_DIR:-/var/backups/conditera/supabase}}"
 BACKUP_NAME="${2:?Usage: verify-supabase-runtime-backup.sh BACKUP_DIR BACKUP_NAME}"
 TMP_DIR="$(mktemp -d)"
 BACKUP_PATH="$BACKUP_DIR/$BACKUP_NAME"
 MANIFEST="$TMP_DIR/manifest.txt"
+RESTORE_STORAGE_VOLUME=""
 
 fail() {
   echo "SUPABASE-RUNTIME-RESTORE-VERIFY FAILED: $*" >&2
@@ -17,6 +18,9 @@ fail() {
 }
 
 cleanup() {
+  if [[ -n "$RESTORE_STORAGE_VOLUME" ]]; then
+    docker volume rm -f "$RESTORE_STORAGE_VOLUME" >/dev/null 2>&1 || true
+  fi
   rm -rf -- "$TMP_DIR"
 }
 trap cleanup EXIT
@@ -27,6 +31,8 @@ command -v tar >/dev/null 2>&1 || fail "tar is required"
 command -v gzip >/dev/null 2>&1 || fail "gzip is required"
 command -v age >/dev/null 2>&1 || fail "age is required to decrypt the backup bundle"
 command -v node >/dev/null 2>&1 || fail "Node.js is required for full PostgreSQL restore verification"
+command -v docker >/dev/null 2>&1 || fail "Docker is required on the restore host for isolated Storage volume verification"
+docker info >/dev/null 2>&1 || fail "Docker daemon is unavailable on the restore host"
 command -v psql >/dev/null 2>&1 || fail "PostgreSQL 17 psql client is required on the restore host"
 PSQL_VERSION="$(psql --version)"
 [[ "$(printf '%s' "$PSQL_VERSION" | awk '{print $NF}' | cut -d. -f1)" == "17" ]] || fail "restore host psql client must be PostgreSQL 17: $PSQL_VERSION"
@@ -95,23 +101,24 @@ BACKUP_VERIFY_PATH="$DB_FILE" \
 BACKUP_REQUIRE_FULL_RESTORE=true \
 node scripts/ops/backup-verify-restore.mjs
 
-echo "2/2: extract Storage archive and compare every file with the source manifest"
-RESTORE_DIR="$TMP_DIR/storage-restore"
-mkdir -p "$RESTORE_DIR"
-tar -xzf "$STORAGE_FILE" -C "$RESTORE_DIR"
-(
-  cd "$RESTORE_DIR"
-  find . -type f -exec sha256sum {} \; | sort
-) > "$TMP_DIR/restored-storage.sha256"
-if ! diff -u "$STORAGE_MANIFEST_FILE" "$TMP_DIR/restored-storage.sha256"; then
-  fail "restored Storage objects differ from the encrypted source per-file manifest"
-fi
-
-RESTORED_FILES_COUNT="$(wc -l < "$TMP_DIR/restored-storage.sha256" | tr -d ' ')"
+echo "2/2: restore Storage archive into an isolated Docker volume and verify every file hash"
+RESTORE_STORAGE_VOLUME="conditera_restore_storage_verify_$(date -u +%Y%m%d%H%M%S)_$"
+docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null || fail "cannot create temporary Storage restore volume"
+docker run --rm --network none \
+  -v "$RESTORE_STORAGE_VOLUME:/restore" \
+  -v "$STORAGE_FILE:/archive.tar.gz:ro" \
+  alpine:3.21 sh -ec 'tar -xzf /archive.tar.gz -C /restore' \
+  || fail "cannot extract Storage archive into the isolated restore volume"
+docker run --rm --network none \
+  -v "$RESTORE_STORAGE_VOLUME:/source:ro" \
+  -v "$STORAGE_MANIFEST_FILE:/source.sha256:ro" \
+  alpine:3.21 sh -ec 'cd /source && sha256sum -c /source.sha256' \
+  || fail "restored Storage volume does not match the encrypted per-file SHA-256 manifest"
+RESTORED_FILES_COUNT="$(docker run --rm --network none -v "$RESTORE_STORAGE_VOLUME:/source:ro" alpine:3.21 sh -ec 'find /source -type f | wc -l | tr -d " "')"
 [[ "$RESTORED_FILES_COUNT" == "$EXPECTED_STORAGE_FILES_COUNT" ]] || fail "Storage file count mismatch"
 echo "SUPABASE-RUNTIME-RESTORE-VERIFY: PASSED"
 echo "database_schema_and_rows=verified"
-echo "storage_objects=verified"
+echo "storage_volume=restored_and_hash_verified"
 echo "storage_files=$RESTORED_FILES_COUNT"
 echo "restore_target=$BACKUP_RESTORE_DATABASE_URL"
 echo "IMPORTANT: cluster globals, database roles and ACLs are not part of this backup artifact; restore them from the separately controlled role/bootstrap configuration."
