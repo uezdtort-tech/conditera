@@ -9,58 +9,12 @@
 // Type safety:
 //   • Все публичные функции принимают и возвращают типизированные объекты.
 //   • JwtPayload содержит только известные поля; дополнительные клеймы — через index.
-import { SignJWT, jwtVerify, type JWTPayload } from "jose";
+import { jwtVerify, type JWTPayload } from "jose";
 import bcrypt from "bcryptjs";
-import { webcrypto } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUserSessionActive } from "@/lib/session-registry";
 import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
-
-// === КРИТИЧНО: секреты fail-closed ===
-//
-// Production: отсутствие секрета или заглушка (CHANGE_ME/fallback-/dev-/dev_)
-// → процесс отказывается стартовать (throw на module load).
-//   Исключение — фаза сборки (NEXT_PHASE=phase-production-build, `next build`):
-//   во время пререндера секреты могут быть недоступны, поэтому там — placeholder
-//   + warning; runtime всё равно потребует реальное значение.
-// Development: dev-значение с явным предупреждением.
-function getRequiredEnv(name: string): string {
-  const value = process.env[name]?.trim() ?? "";
-  const normalized = value.toLowerCase();
-  const valueBytes = new TextEncoder().encode(value).length;
-  const isStub =
-    !value ||
-    /^(change_me|fallback-|dev[-_]|stub[-_]|build-placeholder|placeholder|example|dummy|your_|test[-_])/i.test(value);
-  const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
-
-  if (process.env.NODE_ENV === "production" && (isStub || valueBytes < 32)) {
-    if (isBuildPhase) {
-      console.warn(
-        `[auth] ${name} отсутствует/недействителен на этапе production-сборки; ` +
-          "используется временный ключ только для build. Runtime потребует настоящий секрет."
-      );
-      return `build-placeholder-${name}-${"0".repeat(24)}`;
-    }
-    throw new Error(
-      `[auth] ${name} отсутствует, слишком короткий или содержит заглушку в production. ` +
-        "Отказ запуска. Задайте независимый секрет длиной не менее 32 символов."
-    );
-  }
-
-  if (isStub || valueBytes < 32) {
-    console.warn(`[auth] ${name} не задана или слишком короткая — используется dev-значение. НЕ для production!`);
-    return `dev-${name}-${"0".repeat(32)}`;
-  }
-  if (/^dev[-_]/.test(normalized)) {
-    console.warn(`[auth] ${name} использует development-only значение; не переносить в production.`);
-  }
-  return value;
-}
-
-// JWT_SECRET используется только для проверки нативных GoTrue JWT и
-// шифрования краткоживущего 2FA challenge. Refresh-токены обрабатывает GoTrue.
-const jwtSecretValue = getRequiredEnv("JWT_SECRET");
-const JWT_SECRET = new TextEncoder().encode(jwtSecretValue);
+import { JWT_SECRET } from "./auth/secrets";
 
 export interface JwtPayload extends JWTPayload {
   email?: string;
@@ -278,79 +232,3 @@ function buildUserFromPayload(
   };
 }
 
-// =========================================================
-// 2FA: короткоживущий временный токен для stage-2 логина.
-// Используется между /api/auth/login (пароль верный, но 2FA нужен)
-// и /api/auth/2fa/login-verify (ввод кода). Срок жизни — 5 минут.
-// =========================================================
-const TFA_TEMP_SECRET = new TextEncoder().encode(
-  getRequiredEnv("JWT_SECRET") + "-tfa-temp"
-);
-
-export interface TfaTempPayload extends JWTPayload {
-  userId: string;
-  email: string;
-  roles: string[];
-  accountType: string;
-  tfa_pending: true;
-  encryptedGoTrueSession: string;
-}
-
-interface GoTrueSessionTokens { access_token: string; refresh_token: string; }
-
-const TFA_SESSION_KEY_PROMISE = webcrypto.subtle.digest(
-  "SHA-256", new TextEncoder().encode(jwtSecretValue + "-tfa-session-encryption-v1")
-).then((digest) => webcrypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]));
-
-async function encryptGoTrueSession(session: GoTrueSessionTokens): Promise<string> {
-  const iv = webcrypto.getRandomValues(new Uint8Array(12));
-  const key = await TFA_SESSION_KEY_PROMISE;
-  const plaintext = new TextEncoder().encode(JSON.stringify(session));
-  const ciphertext = await webcrypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
-  return Buffer.from(iv).toString("base64url") + "." + Buffer.from(ciphertext).toString("base64url");
-}
-
-export async function decryptTfaGoTrueSession(value: string): Promise<GoTrueSessionTokens | null> {
-  try {
-    const [ivPart, ciphertextPart, extra] = value.split(".");
-    if (!ivPart || !ciphertextPart || extra) return null;
-    const key = await TFA_SESSION_KEY_PROMISE;
-    const plaintext = await webcrypto.subtle.decrypt(
-      { name: "AES-GCM", iv: Buffer.from(ivPart, "base64url") },
-      key,
-      Buffer.from(ciphertextPart, "base64url")
-    );
-    const parsed = JSON.parse(new TextDecoder().decode(plaintext));
-    if (typeof parsed.access_token !== "string" || typeof parsed.refresh_token !== "string") return null;
-    return { access_token: parsed.access_token, refresh_token: parsed.refresh_token };
-  } catch {
-    return null;
-  }
-}
-
-export async function createTfaLoginToken(payload: {
-  userId: string;
-  email: string;
-  roles: string[];
-  accountType: string;
-  goTrueSession: GoTrueSessionTokens;
-}): Promise<string> {
-  const encryptedGoTrueSession = await encryptGoTrueSession(payload.goTrueSession);
-  const { goTrueSession: _session, ...claims } = payload;
-  return new SignJWT({ ...claims, encryptedGoTrueSession, tfa_pending: true } as unknown as JWTPayload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("5m") // короткий срок — 5 минут на ввод кода
-    .sign(TFA_TEMP_SECRET);
-}
-
-export async function verifyTfaLoginToken(token: string): Promise<TfaTempPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, TFA_TEMP_SECRET);
-    const typed = payload as unknown as TfaTempPayload;
-    if (!typed.tfa_pending) return null;
-    return typed;
-  } catch {
-    return null;
-  }
-}
