@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   getUserFromRequest: vi.fn(),
   signInWithPassword: vi.fn(),
   probeSignOut: vi.fn(),
+  probeGetUser: vi.fn(),
+  probeGetSession: vi.fn(),
   updateUser: vi.fn(),
   findExistingEmail: vi.fn(),
   createServerClient: vi.fn(),
@@ -20,6 +22,8 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       signInWithPassword: mocks.signInWithPassword,
       signOut: mocks.probeSignOut,
+      getUser: mocks.probeGetUser,
+      getSession: mocks.probeGetSession,
     },
   }),
 }));
@@ -69,6 +73,8 @@ beforeEach(() => {
     error: null,
   });
   mocks.probeSignOut.mockResolvedValue({ error: null });
+  mocks.probeGetUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
+  mocks.probeGetSession.mockResolvedValue({ data: { session: { access_token: "probe-token" } }, error: null });
   mocks.updateUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
   mocks.createServerClient.mockImplementation(() => ({
     auth: { updateUser: mocks.updateUser },
@@ -90,13 +96,13 @@ describe("POST /api/profile/email — confirmed GoTrue email change", () => {
     expect(mocks.probeSignOut).toHaveBeenCalledWith({ scope: "local" });
     expect(mocks.updateUser).toHaveBeenCalledWith(
       { email: "new.address@example.com" },
-      { emailRedirectTo: expect.stringContaining("flow=email_change") },
+      { emailRedirectTo: expect.stringContaining("flow=magic") },
     );
   });
 
   it("rejects a password that authenticates a different GoTrue user", async () => {
-    mocks.signInWithPassword.mockResolvedValue({
-      data: { user: { id: "22222222-2222-4222-8222-222222222222" }, session: { access_token: "other-user" } },
+    mocks.probeGetUser.mockResolvedValue({
+      data: { user: { id: "22222222-2222-4222-8222-222222222222" } },
       error: null,
     });
 
