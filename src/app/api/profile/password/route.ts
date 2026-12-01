@@ -1,9 +1,9 @@
 /**
- * PATCH /api/profile/password — смена пароля в единственном источнике Supabase GoTrue.
+ * PATCH /api/profile/password — смена пароля в Supabase Auth.
  *
- * Тело: { oldPassword, newPassword }. Старый пароль проверяется через GoTrue,
- * новый записывается через GoTrue Admin API после подтверждения личности.
- * Legacy profiles.password_hash очищается после успешного обновления.
+ * Проверяем текущий пароль через изолированный GoTrue probe без выдачи
+ * дополнительной браузерной сессии, затем обновляем пароль в Auth и
+ * отзываем все остальные зарегистрированные устройства.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest, verifyAccessToken } from "@/lib/auth";
