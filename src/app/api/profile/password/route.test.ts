@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSessionTokensFromRequest: vi.fn(),
   signInWithPassword: vi.fn(),
   signOut: vi.fn(),
+  adminSignOut: vi.fn(),
   updateUserById: vi.fn(),
   profileUpdate: vi.fn(),
   revokeAllUserSessions: vi.fn(),
@@ -35,7 +36,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
-    auth: { admin: { updateUserById: mocks.updateUserById } },
+    auth: { admin: { updateUserById: mocks.updateUserById, signOut: mocks.adminSignOut } },
     from: () => ({
       update: () => ({
         eq: mocks.profileUpdate,
@@ -66,7 +67,7 @@ beforeEach(() => {
     access_token: "native-access",
     refresh_token: "native-refresh",
   });
-  mocks.verifyAccessToken.mockResolvedValue({ session_id: "22222222-2222-4222-8222-222222222222" });
+  mocks.verifyAccessToken.mockResolvedValue({ sub: USER_ID, session_id: "22222222-2222-4222-8222-222222222222" });
   mocks.signInWithPassword.mockResolvedValue({
     data: { user: { id: USER_ID }, session: { access_token: "probe-token" } },
     error: null,
@@ -74,6 +75,7 @@ beforeEach(() => {
   mocks.updateUserById.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
   mocks.profileUpdate.mockResolvedValue({ error: null });
   mocks.signOut.mockResolvedValue({ error: null });
+  mocks.adminSignOut.mockResolvedValue({ data: null, error: null });
   mocks.revokeAllUserSessions.mockResolvedValue(1);
 });
 
@@ -86,7 +88,8 @@ describe("PATCH /api/profile/password — GoTrue-only password lifecycle", () =>
     expect(mocks.signInWithPassword).toHaveBeenCalledWith({ email: "customer@demo.ru", password: "old-password" });
     expect(mocks.updateUserById).toHaveBeenCalledWith(USER_ID, { password: "new-password-123" });
     expect(mocks.profileUpdate).toHaveBeenCalledWith("id", USER_ID);
-    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "global" });
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mocks.adminSignOut).toHaveBeenCalledWith("native-access", "global");
     expect(mocks.revokeAllUserSessions).toHaveBeenCalledWith(USER_ID, undefined, "password_changed");
   });
 
