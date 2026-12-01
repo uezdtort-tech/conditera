@@ -114,12 +114,14 @@ jobs:
               config = json.load(stream)
           services = config["services"]
           assert "supabase-runtime" in services
-          # Compose config lists profiled services; they must remain opt-in and never start by default.
+          # Compose may omit inactive profiles or list them explicitly; if listed, they must remain opt-in.
           for name in ("supabase-db", "supabase-kong", "supabase-auth", "supabase-storage"):
-              assert "legacy-supabase" in services[name].get("profiles", []), (name, services[name].get("profiles"))
+              if name in services:
+                  assert "legacy-supabase" in services[name].get("profiles", []), (name, services[name].get("profiles"))
           # The application no longer starts a second PostgreSQL or PgBouncer by default.
           for name in ("db", "pgbouncer", "migrator"):
-              assert "legacy-app-db" in services[name].get("profiles", []), (name, services[name].get("profiles"))
+              if name in services:
+                  assert "legacy-app-db" in services[name].get("profiles", []), (name, services[name].get("profiles"))
           assert "profiles" not in services["supabase-runtime"]
           web = services["web"]
           assert "supabase-runtime" in web["depends_on"]
