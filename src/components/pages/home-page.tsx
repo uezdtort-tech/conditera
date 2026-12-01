@@ -298,7 +298,7 @@ export function HomePage() {
             ].map((s, i) => {
               const Icon = s.icon;
               return (
-                <div key={i} className="glass-pill rounded-2xl p-4 text-center">
+                <div key={i} className="px-2 py-2 text-center">
                   <Icon className="h-4 w-4 mx-auto text-primary mb-1.5" aria-hidden="true" />
                   <div className="font-display text-2xl tnum">
                     {s.isFloat ? (
@@ -703,7 +703,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="space-y-20 pb-12">
+    <div className="marketplace-home space-y-16 pb-16">
       {/* ===== HERO (Design Revamp V2: пастильная редакционная сцена) ===== */}
       {cmsSectionEnabled("hero") && (
       <section className="relative overflow-hidden hero-scene">
@@ -757,9 +757,9 @@ export function HomePage() {
 
               {/* Smart search — ИИ разбирает запрос на фильтры каталога.
                   Обычный путь без ИИ остаётся: каталог + фильтры и кнопка ниже. */}
-              <AiSmartSearch variant="hero" />
+              <div className="marketplace-ai-search"><AiSmartSearch variant="hero" /></div>
 
-              <div className="flex flex-wrap gap-3 justify-center lg:justify-start">
+              <div className="marketplace-hero-actions flex flex-wrap gap-3 justify-center lg:justify-start">
                 {/* Design Revamp V1: главный CTA — переход в каталог */}
                 <Button
                   size="lg"
@@ -769,40 +769,44 @@ export function HomePage() {
                   Смотреть каталог
                   <ArrowRight className="h-4 w-4 ml-2" />
                 </Button>
-                {/* ZV31-001: CTA из CMS (hero_cta_label + hero_cta_href) */}
+                {/* Дополнительные сценарии сохранены, но не конкурируют с главным действием */}
                 {cmsCta && (
                   <Button
                     size="lg"
+                    variant="outline"
                     onClick={() => openCmsHref(cmsCta.href)}
-                    className="btn-primary-gradient"
+                    className="marketplace-secondary-action"
                   >
                     <Sparkles className="h-4 w-4 mr-2" />
                     {cmsCta.label}
                   </Button>
                 )}
-                <Button
-                  size="lg"
-                  onClick={() => setCakeBuilderOpen(true)}
-                  className="btn-3d-light"
-                >
-                  <Cake className="h-4 w-4 mr-2" />
-                  Собрать торт в конструкторе
-                </Button>
-                <AICakeFinderButton />
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => setHelpOpen(true)}
-                  className="btn-3d-light"
-                >
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Помочь выбрать
-                </Button>
+                <div className="marketplace-hero-secondary-actions">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setCakeBuilderOpen(true)}
+                    className="marketplace-text-action"
+                  >
+                    <Cake className="h-4 w-4 mr-2" />
+                    Собрать торт
+                  </Button>
+                  <AICakeFinderButton />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setHelpOpen(true)}
+                    className="marketplace-text-action"
+                  >
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    Помочь выбрать
+                  </Button>
+                </div>
               </div>
 
               {/* Trust-чипы — стеклянные пилюли (качественные гарантии;
                   числовые счётчики — в ленте ниже) */}
-              <div className="flex flex-wrap gap-2.5 justify-center lg:justify-start pt-2 text-sm">
+              <div className="marketplace-trust-points flex flex-wrap gap-2.5 justify-center lg:justify-start pt-2 text-sm">
                 <div className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-2 text-xs sm:text-sm">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                   <span><strong className="font-semibold">Эскроу-защита</strong> 24 часа</span>
@@ -825,8 +829,7 @@ export function HomePage() {
               transition={{ duration: 0.5, delay: 0.2 }}
               className="relative mt-2 lg:mt-0"
             >
-              <div className="relative aspect-square max-w-md mx-auto lg:max-w-none lg:aspect-[4/3.2]">
-                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-primary/25 to-accent/70 blur-3xl" />
+              <div className="marketplace-hero-image relative aspect-[5/4] max-w-lg mx-auto lg:max-w-none lg:aspect-[5/4]">
                 <Image
                   src="https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800"
                   alt="Домашний торт"
@@ -835,38 +838,14 @@ export function HomePage() {
                   priority
                   fetchPriority="high"
                   sizes="(max-width: 1024px) 100vw, 36rem"
-                  className="relative rounded-[2rem] shadow-2xl w-full h-full object-cover hero-photo-frame"
+                  className="relative rounded-2xl w-full h-full object-cover hero-photo-frame"
                 />
-                {/* Floating cards */}
-                <div className="absolute -top-4 -right-4 hidden sm:flex glass-card rounded-2xl shadow-lg p-3 animate-float-3d">
+                {/* Компактная подпись к главному фото */}
+                <div className="absolute bottom-4 left-4 right-4 sm:left-6 sm:right-auto sm:max-w-xs rounded-xl bg-background/95 backdrop-blur-sm border border-border/70 px-4 py-3 shadow-lg">
                   <div className="flex items-center gap-2">
-                    <div className="h-10 w-10 rounded-full bg-accent flex items-center justify-center">
-                      <Star className="h-5 w-5 fill-primary text-primary" />
-                    </div>
                     <div>
-                    <div className="text-sm font-bold">
-                      {avgRating > 0 ? `${avgRating} / 5.0` : "—"}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      средний рейтинг
-                      {avgRating === 0 ? " (нет оценённых товаров)" : ""}
-                    </div>
-                    </div>
-                  </div>
-                </div>
-                <div
-                  className="absolute -bottom-4 -left-4 hidden sm:flex glass-card rounded-2xl shadow-lg p-3 animate-float-3d"
-                  style={{ animationDelay: "2s" }}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="h-10 w-10 rounded-full bg-emerald-100 flex items-center justify-center">
-                      <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold">Эскроу-счёт</div>
-                      <div className="text-xs text-muted-foreground">
-                        холдирование 24 часа
-                      </div>
+                      <div className="text-sm font-semibold">Десерты с характером</div>
+                      <div className="text-xs text-muted-foreground">Авторские работы независимых кондитеров</div>
                     </div>
                   </div>
                 </div>
@@ -1262,7 +1241,7 @@ export function HomePage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="marketplace-maker-invites grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Реальные кондитеры — 2 карточки */}
           {confectioners.slice(0, 2).map((conf) => (
             <ConfectionerCard key={conf.id} confectioner={conf} />
