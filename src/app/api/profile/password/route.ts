@@ -56,7 +56,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     const accessToken = bearer || storedTokens?.access_token || "";
     const currentPayload = accessToken ? await verifyAccessToken(accessToken) : null;
     const currentSessionId = currentPayload?.session_id;
-    if (!currentSessionId) {
+    if (!currentSessionId || currentPayload?.sub !== user.id) {
       return NextResponse.json({ error: "Не удалось определить текущую GoTrue-сессию" }, { status: 503 });
     }
 
@@ -69,6 +69,12 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     });
     if (verifyError || !verified.user || verified.user.id !== user.id || !verified.session) {
       return NextResponse.json({ error: "Старый пароль неверен" }, { status: 403 });
+    }
+
+    const { error: probeSignOutError } = await probe.auth.signOut({ scope: "local" });
+    if (probeSignOutError) {
+      console.error("[profile/password] temporary GoTrue probe cleanup failed:", probeSignOutError.message);
+      return NextResponse.json({ error: "Не удалось безопасно завершить проверочную сессию" }, { status: 503 });
     }
 
     const { data: updatedUser, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
@@ -98,7 +104,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
 
     // Смена пароля — граница безопасности: отзываем все GoTrue-сессии,
     // включая текущую, затем закрываем весь реестр устройств Conditera.
-    const { error: signOutError } = await supabase.auth.signOut({ scope: "global" });
+    const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(accessToken, "global");
     try {
       await revokeAllUserSessions(user.id, undefined, "password_changed");
     } catch (revokeError) {
