@@ -3,9 +3,8 @@ set -Eeuo pipefail
 
 # S3 and shadow-PG credentials must be injected into the host process environment.
 
-# Atomic database + Supabase Storage file-volume backup.
-# Database roles/cluster globals are intentionally NOT included; restore requires
-# a bootstrapped Supabase PG cluster with the project's roles and extensions.
+# Atomic PostgreSQL database + cluster-global roles/grants + Supabase Storage backup.
+# Every component is encrypted before the bundle is retained or uploaded off-host.
 CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
 DB_NAME="${SUPABASE_DB_NAME:-conditera}"
 DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
