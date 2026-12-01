@@ -73,8 +73,11 @@ is_filled() {
   if [ -z "$val" ] || [ "$val" = "" ]; then
     return 1
   fi
+  if [[ "$val" == *CHANGE_ME* ]]; then
+    return 1
+  fi
   local normalized="${val,,}"
-  if [[ "$normalized" =~ ^(change_me|stub[-_]|fallback-|dev[-_]|placeholder|example|dummy|test[-_]) ]]; then
+  if [[ "$normalized" =~ ^(stub[-_]|fallback-|dev[-_]|placeholder|example|dummy|test[-_]) ]]; then
     return 1
   fi
   return 0
