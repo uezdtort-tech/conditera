@@ -4,10 +4,10 @@ umask 077
 
 # CI-only logical backup smoke test. Production backups must use the encrypted
 # scripts/ops/backup-supabase-runtime.sh workflow.
-CONTAINER="\${SUPABASE_DB_CONTAINER:?SUPABASE_DB_CONTAINER is required}"
-DB_NAME="\${SUPABASE_DB_NAME:-conditera}"
-DB_USER="\${SUPABASE_DB_USER:-supabase_admin}"
-BACKUP_DIR="\${SUPABASE_BACKUP_DIR:?SUPABASE_BACKUP_DIR is required}"
+CONTAINER="${SUPABASE_DB_CONTAINER:?SUPABASE_DB_CONTAINER is required}"
+DB_NAME="${SUPABASE_DB_NAME:-conditera}"
+DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
+BACKUP_DIR="${SUPABASE_BACKUP_DIR:?SUPABASE_BACKUP_DIR is required}"
 SQL_FILE="$BACKUP_DIR/database.sql.gz"
 GLOBALS_FILE="$BACKUP_DIR/cluster-globals.sql.gz"
 MANIFEST_FILE="$BACKUP_DIR/manifest.txt"
@@ -25,13 +25,13 @@ docker inspect "$CONTAINER" >/dev/null 2>&1 || fail "source PostgreSQL container
 
 db_exec() {
   docker exec "$CONTAINER" sh -c \
-    'export PGPASSWORD="\${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"; exec "$@"' sh "$@"
+    'export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"; exec "$@"' sh "$@"
 }
 
 SERVER_VERSION="$(db_exec psql -X -h 127.0.0.1 -p 5432 -U "$DB_USER" -d "$DB_NAME" -Atqc 'SHOW server_version')"
 PG_DUMP_VERSION="$(db_exec pg_dump --version)"
 PG_DUMP_MAJOR="$(printf '%s' "$PG_DUMP_VERSION" | awk '{print $NF}' | cut -d. -f1)"
-[[ "\${SERVER_VERSION%%.*}" == "17" ]] || fail "expected PostgreSQL 17 server, found $SERVER_VERSION"
+[[ "${SERVER_VERSION%%.*}" == "17" ]] || fail "expected PostgreSQL 17 server, found $SERVER_VERSION"
 [[ "$PG_DUMP_MAJOR" == "17" ]] || fail "expected PostgreSQL 17 pg_dump, found $PG_DUMP_VERSION"
 
 mkdir -p "$BACKUP_DIR"
