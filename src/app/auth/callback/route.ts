@@ -42,7 +42,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const code = request.nextUrl.searchParams.get("code");
   const tokenHash = request.nextUrl.searchParams.get("token_hash");
   const flowValue = request.nextUrl.searchParams.get("flow");
-  const flow = flowValue === "recovery" ? "recovery" : flowValue === "signup" ? "signup" : flowValue === "email_change" ? "email_change" : "magic";
+  const flow = flowValue === "recovery" ? "recovery" : flowValue === "signup" ? "signup" : "magic";
   const otpType = request.nextUrl.searchParams.get("type");
   const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow);
   const supportedOtpType = otpType === "signup" || otpType === "email_change" || otpType === "recovery" || otpType === "magiclink"
@@ -50,9 +50,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     : null;
   const otpFlowMatches =
     (flow === "signup" && supportedOtpType === "signup") ||
-    (flow === "email_change" && supportedOtpType === "email_change") ||
     (flow === "recovery" && supportedOtpType === "recovery") ||
-    (flow === "magic" && supportedOtpType === "magiclink");
+    (flow === "magic" && (supportedOtpType === "magiclink" || supportedOtpType === "email_change"));
   const shouldVerifyOtp = Boolean(tokenHash && otpFlowMatches);
   if (!code && !shouldVerifyOtp) {
     return redirectWithError(request, "Ссылка недействительна или уже использована. Запросите новую.");
