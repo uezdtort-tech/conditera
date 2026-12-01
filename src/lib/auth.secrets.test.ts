@@ -25,22 +25,22 @@ describe("JWT production secret contract", () => {
     await expect(import("./auth")).rejects.toThrow(/JWT_SECRET/);
   });
 
-  it("does not accept AUTH_REFRESH_SECRET as a substitute for JWT_REFRESH_SECRET", async () => {
+  it("does not require a local refresh secret because GoTrue issues refresh tokens", async () => {
     vi.stubEnv("NODE_ENV", "production");
     process.env.NEXT_PHASE = "phase-production-server";
     process.env.JWT_SECRET = "a".repeat(64);
     delete process.env.JWT_REFRESH_SECRET;
     process.env.AUTH_REFRESH_SECRET = "b".repeat(64);
 
-    await expect(import("./auth")).rejects.toThrow(/JWT_REFRESH_SECRET/);
+    await expect(import("./auth")).resolves.toBeDefined();
   });
 
-  it("rejects reuse of the access-token secret for refresh tokens", async () => {
+  it("ignores legacy app refresh-secret reuse because refresh tokens are GoTrue-owned", async () => {
     vi.stubEnv("NODE_ENV", "production");
     process.env.NEXT_PHASE = "phase-production-server";
     process.env.JWT_SECRET = "a".repeat(64);
     process.env.JWT_REFRESH_SECRET = "a".repeat(64);
 
-    await expect(import("./auth")).rejects.toThrow(/должны быть разными/);
+    await expect(import("./auth")).resolves.toBeDefined();
   });
 });
