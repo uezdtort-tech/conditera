@@ -2,18 +2,12 @@
 // instanceof Uint8Array — в jsdom-реалме TextEncoder даёт объект чужого реалма.
 // @vitest-environment node
 /**
- * Регрессия «истёкший токен» (RELEASE-GATE-v4.5, P0-C production auth):
+ * Регрессия нативной GoTrue JWT-проверки:
+ *   • истёкший access JWT → null;
+ *   • чужая подпись и legacy app-JWT без session_id → null;
+ *   • корректный GoTrue JWT (HS256, aud/role authenticated, sub, session_id) принимается.
  *
- *   • access-токен с истёкшим exp → verifyAccessToken → null (защищённый
- *     маршрут обязан отвечать 401 — восстановление сессии через refresh
- *     покрыто E2E integration-auth-flow, шаг «refresh-токен → новый access»);
- *   • refresh-токен с истёкшим exp → verifyRefreshToken → null;
- *   • токен, подписанный ЧУЖИМ секретом → null (подмена секрета не проходит);
- *   • валидный токен по-прежнему верифицируется (sanity — ассерты не ослаблены).
- *
- * Секреты задаются ДО импорта auth.ts (module-level getSecretEnv — fail-closed).
- * Токены с истёкшим exp подписываются напрямую через jose теми же секретами:
- * createAccessToken/setExpirationTime не позволяет задать exp в прошлом.
+ * Секрет задаётся до импорта auth.ts: модуль проверяет его на уровне загрузки.
  */
 import { describe, it, expect, vi } from "vitest";
 
@@ -22,19 +16,13 @@ import { describe, it, expect, vi } from "vitest";
 // выполнились бы ПОСЛЕ импорта auth.ts (классическая ловушка vitest).
 vi.hoisted(() => {
   process.env.JWT_SECRET ||= "unit_test_jwt_secret_value_32_chars_min_aaaaaaaa";
-  process.env.JWT_REFRESH_SECRET ||= "unit_test_jwt_refresh_secret_value_32_chars_aaaaaaaa";
 });
 
 import { SignJWT } from "jose";
-import {
-  verifyAccessToken,
-  verifyRefreshToken,
-  createAccessToken,
-  type JwtPayload,
-} from "@/lib/auth";
+import { verifyAccessToken } from "@/lib/auth";
 
 const accessSecret = new TextEncoder().encode(process.env.JWT_SECRET);
-const refreshSecret = new TextEncoder().encode(process.env.JWT_REFRESH_SECRET);
+const legacyRefreshSecret = new TextEncoder().encode("legacy-refresh-secret-only-for-rejection-test");
 
 function signExpired(secret: Uint8Array, payload: Record<string, unknown>): Promise<string> {
   return new SignJWT(payload)
@@ -44,17 +32,12 @@ function signExpired(secret: Uint8Array, payload: Record<string, unknown>): Prom
     .sign(secret);
 }
 
-const basePayload: JwtPayload = { userId: "u-1", email: "expired@test.local", roles: ["CUSTOMER"] };
+const basePayload = { userId: "u-1", email: "expired@test.local", roles: ["CUSTOMER"] };
 
 describe("auth: истёкший/поддельный токен → null (fail-closed)", () => {
   it("access-токен с истёкшим exp → null", async () => {
     const token = await signExpired(accessSecret, basePayload);
     await expect(verifyAccessToken(token)).resolves.toBeNull();
-  });
-
-  it("refresh-токен с истёкшим exp → null", async () => {
-    const token = await signExpired(refreshSecret, basePayload);
-    await expect(verifyRefreshToken(token)).resolves.toBeNull();
   });
 
   it("access-токен, подписанный чужим секретом → null", async () => {
@@ -67,26 +50,50 @@ describe("auth: истёкший/поддельный токен → null (fail-
     await expect(verifyAccessToken(token)).resolves.toBeNull();
   });
 
-  it("валидный access-токен верифицируется (sanity, ассерты не ослаблены)", async () => {
-    const token = await createAccessToken(basePayload);
+  it("валидный нативный GoTrue access JWT верифицируется", async () => {
+    const token = await new SignJWT({
+      sub: "u-1",
+      session_id: "22222222-2222-4222-8222-222222222222",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject("u-1")
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(accessSecret);
     const payload = await verifyAccessToken(token);
     expect(payload).not.toBeNull();
-    expect(payload?.userId).toBe("u-1");
+    expect(payload?.sub).toBe("u-1");
+    expect(payload?.session_id).toBe("22222222-2222-4222-8222-222222222222");
   });
 
-  it("валидный refresh-токен верифицируется отдельным секретом (не производным)", async () => {
+  it("legacy app-JWT без GoTrue session_id не принимается", async () => {
+    const token = await new SignJWT({
+      sub: "u-1",
+      userId: "u-1",
+      sid: "legacy-session",
+      role: "authenticated",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject("u-1")
+      .setAudience("authenticated")
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(accessSecret);
+    await expect(verifyAccessToken(token)).resolves.toBeNull();
+  });
+
+  it("legacy refresh JWT signed with the old secret is not accepted as an access JWT", async () => {
     const token = await new SignJWT(basePayload)
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
       .setExpirationTime("30d")
-      .sign(refreshSecret);
-    const payload = await verifyRefreshToken(token);
-    expect(payload).not.toBeNull();
-    expect(payload?.userId).toBe("u-1");
+      .sign(legacyRefreshSecret);
+    await expect(verifyAccessToken(token)).resolves.toBeNull();
   });
 
   it("мусорная строка → null (без throw)", async () => {
     await expect(verifyAccessToken("not-a-jwt")).resolves.toBeNull();
-    await expect(verifyRefreshToken("")).resolves.toBeNull();
   });
 });
