@@ -101,6 +101,7 @@ env:
   JWT_SECRET: "e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa"
   JWT_REFRESH_SECRET: "e2e_test_refresh_secret_32_chars_min_aaaaaaaaaa"
   TFA_ENCRYPTION_KEY: "e2e_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa"
+  IP_HASH_SALT: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   CRON_SECRET: "e2e_test_cron_secret"
   NEXT_PUBLIC_APP_URL: "http://localhost:3000"
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3000"
@@ -250,7 +251,7 @@ jobs:
       - name: Start application
         run: |
           # Сохраняем stdout/stderr Next.js для диагностики серверных 500.
-          bun run start > /tmp/conditera-next.log 2>&1 &
+          PORT=3000 HOSTNAME=0.0.0.0 node .next/standalone/server.js > /tmp/conditera-next.log 2>&1 &
           echo $! > /tmp/conditera-next.pid
           READY=0
           for i in {1..30}; do
@@ -427,7 +428,7 @@ jobs:
 
       - name: Start application
         run: |
-          bun run start > /tmp/conditera-integration-next.log 2>&1 &
+          PORT=3000 HOSTNAME=0.0.0.0 node .next/standalone/server.js > /tmp/conditera-integration-next.log 2>&1 &
           echo $! > /tmp/conditera-integration-next.pid
           for i in {1..30}; do
             if curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health | grep -q "200"; then
