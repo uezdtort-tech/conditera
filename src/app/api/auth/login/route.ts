@@ -17,10 +17,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
-import {
-  verifyPassword,
-  createTfaLoginToken,
-} from "@/lib/auth";
+import { verifyPassword } from "@/lib/auth";
+import { createTfaLoginToken } from "@/lib/auth/tfa-challenge";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
