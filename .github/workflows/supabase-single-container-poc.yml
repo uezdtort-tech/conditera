@@ -57,6 +57,8 @@ jobs:
           grep -Fq 'run-chroot.sh postgres 0:0 "$@"' scripts/ops/backup-supabase-runtime-offsite.sh
           grep -Fq 'run-chroot.sh postgres 0:0 "$@"' scripts/ops/backup-supabase-db-chroot.sh
           grep -Fq 'psql --version' scripts/ops/verify-supabase-runtime-backup-remote.sh
+          grep -Fq 'docker volume create "$RESTORE_STORAGE_VOLUME"' scripts/ops/verify-supabase-runtime-backup-remote.sh
+          grep -Fq 'docker volume rm -f "$RESTORE_STORAGE_VOLUME"' scripts/ops/verify-supabase-runtime-backup-remote.sh
 
       - name: Validate production single-container Compose overlay
         env:
