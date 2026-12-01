@@ -523,6 +523,7 @@ export function AuthModal() {
         user?: ApiUser;
         accessToken?: string;
         tfaRequired?: boolean;
+        tfaTempToken?: string;
         error?: string;
       };
       if (!res.ok || data.error || !data.user) {
