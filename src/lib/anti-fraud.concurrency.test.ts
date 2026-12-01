@@ -109,7 +109,7 @@ describe('checkFraudLimit: точные границы и конкурентно
     expect(results[3].allowed).toBe(false)
     expect(results[3].reason).toContain('3/час')
     // Строгий режим: отклонённая попытка тоже занимает окно
-    expect(hoisted.records.filter((r) => r.action === 'register')).toHaveLength(4)
+    expect(hoisted.records.filter((r) => r.event_type === 'register')).toHaveLength(4)
   })
 
   it('register 10/24ч: 9 попыток в прошлые часы (вне часового окна) + попытка №10 allowed, №11 → отказ по СУТОЧНОМУ', async () => {
@@ -146,7 +146,7 @@ describe('checkFraudLimit: точные границы и конкурентно
     expect(allowed).toBeLessThanOrEqual(LIMITS.register.maxPerHour)
     expect(results.filter((r) => !r.allowed).length).toBeGreaterThanOrEqual(3)
     // Записано ровно 6 попыток — счётчик не размыт
-    expect(hoisted.records.filter((r) => r.action === 'register')).toHaveLength(6)
+    expect(hoisted.records.filter((r) => r.event_type === 'register')).toHaveLength(6)
   })
 
   it('КОНКУРЕНТНОСТЬ: разные IP параллельно — независимые бакеты, все допущены', async () => {
