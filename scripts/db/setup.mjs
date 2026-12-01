@@ -510,7 +510,6 @@ function ensureEnvKeys() {
   // В CI/production process.env имеет приоритет над .env.local и должен
   // быть тем же ключом, которым подписываются локальные Supabase JWT.
   const jwtSecret = process.env.JWT_SECRET || existingValue("JWT_SECRET") || crypto.randomBytes(48).toString("hex");
-  const jwtRefresh = process.env.JWT_REFRESH_SECRET || existingValue("JWT_REFRESH_SECRET") || crypto.randomBytes(48).toString("hex");
   const additions = [];
   const add = (key, value) => {
     if (process.env[key]) {
@@ -542,7 +541,6 @@ function ensureEnvKeys() {
 
   add("DATABASE_URL", DATABASE_URL);
   add("JWT_SECRET", jwtSecret);
-  add("JWT_REFRESH_SECRET", jwtRefresh);
   add("CRON_SECRET", crypto.randomBytes(32).toString("hex"));
   add("BOT_SECRET", crypto.randomBytes(32).toString("hex"));
   add("N8N_BASE_URL", "http://127.0.0.1:5678");
