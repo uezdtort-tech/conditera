@@ -17,7 +17,8 @@
 
 - `database.sql.gz.age` — age-зашифрованный логический PG17 dump базы `conditera`;
 - `storage-objects.tar.gz.age` — age-зашифрованный архив фактического Docker volume Supabase Storage;
-- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256.
+- `storage-files.sha256.age` — age-зашифрованный список SHA-256 каждого файла Storage volume, сформированный при создании копии;
+- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256 всех артефактов.
 
 Скрипт проверяет gzip/tar, формирует комплект атомарно и отправляет все три файла в отдельный S3-compatible bucket. Перед сообщением об успехе он проверяет удалённый manifest и наличие каждого артефакта в bucket.
 
@@ -36,7 +37,7 @@ age-keygen -o /secure/restore-only/conditera-backup.agekey
 age-keygen -y /secure/restore-only/conditera-backup.agekey
 ```
 
-В production environment передаётся только публичный recipient из второй команды. На restore host задаётся путь к private identity через `BACKUP_AGE_IDENTITY_FILE`.
+В production environment передаётся только публичный recipient из второй команды. На restore host задаётся путь к private identity через `BACKUP_AGE_IDENTITY_FILE`. Не добавляйте private identity или её содержимое в production `.env`, репозиторий или S3.
 
 Обязательные переменные:
 - `BACKUP_S3_ENDPOINT` — HTTPS endpoint;
@@ -77,8 +78,8 @@ bash scripts/ops/verify-supabase-runtime-backup.sh \
 1. скачивает encrypted bundle (или использует локальный encrypted bundle), расшифровывает его приватным age identity и сверяет SHA-256 manifest и целостность gzip/tar;
 2. восстанавливает SQL dump во временную БД с префиксом `conditera_restore_verify_` на отдельном PG17;
 3. сравнивает набор пользовательских таблиц и точные количества строк с источником;
-4. распаковывает Storage архив во временный Docker volume;
-5. сравнивает SHA-256 каждого Storage-файла с исходным volume;
+4. распаковывает Storage архив во временный каталог restore host;
+5. сравнивает SHA-256 каждого восстановленного файла с зашифрованным per-file manifest, созданным при backup. Restore host не требует доступа к Docker daemon или исходному Storage volume production-хоста;
 6. удаляет только временную БД с защищённым префиксом и созданный временный volume.
 
 Целевой restore-кластер должен содержать совместимые Supabase extensions и роли. Нельзя указывать production source в качестве restore target. Скрипт отказывается работать, если source и restore URL указывают на один PostgreSQL host.
