@@ -17,8 +17,7 @@
 
 - `database.sql.gz.age` — age-зашифрованный логический PG17 dump базы `conditera`;
 - `storage-objects.tar.gz.age` — age-зашифрованный архив фактического Docker volume Supabase Storage;
-- `storage-files.sha256.age` — age-зашифрованный список SHA-256 каждого файла Storage volume, сформированный при создании копии;
-- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256 всех артефактов.
+- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256.
 
 Скрипт проверяет gzip/tar, формирует комплект атомарно и отправляет все три файла в отдельный S3-compatible bucket. Перед сообщением об успехе он проверяет удалённый manifest и наличие каждого артефакта в bucket.
 
@@ -37,7 +36,7 @@ age-keygen -o /secure/restore-only/conditera-backup.agekey
 age-keygen -y /secure/restore-only/conditera-backup.agekey
 ```
 
-В production environment передаётся только публичный recipient из второй команды. На restore host задаётся путь к private identity через `BACKUP_AGE_IDENTITY_FILE`. Не добавляйте private identity или её содержимое в production `.env`, репозиторий или S3.
+В production environment передаётся только публичный recipient из второй команды. На restore host задаётся путь к private identity через `BACKUP_AGE_IDENTITY_FILE`.
 
 Обязательные переменные:
 - `BACKUP_S3_ENDPOINT` — HTTPS endpoint;
@@ -55,40 +54,15 @@ age-keygen -y /secure/restore-only/conditera-backup.agekey
 bash scripts/ops/backup-supabase-runtime.sh
 ```
 
-Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются. Source PG17 `55432` и отдельный restore PG17 `55433` привязаны только к `127.0.0.1`; публичного PostgreSQL-порта нет. Внутри web-контейнера приложение подключается к `supabase-runtime:5432`, а не к loopback.
+Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются. Порт `55432` привязан только к `127.0.0.1`, публичного PostgreSQL-порта нет. Внутри web-контейнера приложение подключается к `supabase-runtime:5432`, а не к loopback.
 
 ## Проверка восстановления на отдельном PG17
-
-Для отдельного restore-хоста используйте только автономный Compose-файл, без запуска production Supabase Runtime:
-
-```bash
-export BACKUP_RESTORE_PASSWORD='REPLACE_WITH_A_LONG_RANDOM_PASSWORD'
-export BACKUP_RESTORE_PORT=55433
-docker compose -f docker-compose.backup-restore-pg17.yml up -d
-```
-
-Source PostgreSQL production публикуется только на loopback порту `55432`. С restore-хоста поднимите SSH-туннель к production-хосту:
-
-```bash
-ssh -N -L 55432:127.0.0.1:55432 <production-user>@<production-host>
-```
-
-На restore-хосте задайте `BACKUP_DATABASE_URL` через этот туннель, `BACKUP_RESTORE_DATABASE_URL` на локальный restore-кластер `127.0.0.1:55433`, S3 read credentials и `BACKUP_AGE_IDENTITY_FILE` с приватной age identity. Приватный ключ остаётся только на restore-хосте.
-
-Затем выполните проверку полного комплекта из S3:
-
-```bash
-./scripts/ops/verify-supabase-runtime-backup.sh \
-  "s3://<bucket>/<prefix>" \
-  "<conditera-supabase-UTC-timestamp>"
-```
-
 
 Для restore host требуются `age`, PostgreSQL 17 client (`psql`) и приватный identity-файл, соответствующий `BACKUP_AGE_RECIPIENT`. Приватный ключ хранить отдельно от production host, репозитория и S3 bucket; задавать только через `BACKUP_AGE_IDENTITY_FILE`.
 
 Требуются:
-- `BACKUP_DATABASE_URL` — host-side подключение к исходной БД `conditera` через `127.0.0.1:55432`; Compose публикует source PG17 только на loopback. В web-контейнере `BACKUP_DATABASE_URL` отдельно переопределяется на внутренний адрес `supabase-runtime:5432`.
-- `BACKUP_RESTORE_DATABASE_URL` — административное подключение к отдельному PostgreSQL 17 restore-кластеру, не к production-кластеру; стандартный локальный target — `127.0.0.1:55433` (контейнер `backup-restore`), порт привязан только к loopback.
+- `DIRECT_DATABASE_URL` — host-side подключение к исходной БД `conditera` через `127.0.0.1:55432` (Compose публикует PostgreSQL только на loopback);
+- `BACKUP_RESTORE_DATABASE_URL` — административное подключение к отдельному PostgreSQL 17 shadow-кластеру, не к production-кластеру;
 - S3 credentials или локальная директория с ранее скачанным backup bundle.
 
 Запуск:
@@ -103,8 +77,8 @@ bash scripts/ops/verify-supabase-runtime-backup.sh \
 1. скачивает encrypted bundle (или использует локальный encrypted bundle), расшифровывает его приватным age identity и сверяет SHA-256 manifest и целостность gzip/tar;
 2. восстанавливает SQL dump во временную БД с префиксом `conditera_restore_verify_` на отдельном PG17;
 3. сравнивает набор пользовательских таблиц и точные количества строк с источником;
-4. распаковывает Storage архив во временный каталог restore host;
-5. сравнивает SHA-256 каждого восстановленного файла с зашифрованным per-file manifest, созданным при backup. Restore host не требует доступа к Docker daemon или исходному Storage volume production-хоста;
+4. распаковывает Storage архив во временный Docker volume;
+5. сравнивает SHA-256 каждого Storage-файла с исходным volume;
 6. удаляет только временную БД с защищённым префиксом и созданный временный volume.
 
 Целевой restore-кластер должен содержать совместимые Supabase extensions и роли. Нельзя указывать production source в качестве restore target. Скрипт отказывается работать, если source и restore URL указывают на один PostgreSQL host.
