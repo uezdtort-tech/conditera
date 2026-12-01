@@ -85,7 +85,12 @@ async function verifySupabaseRuntimeManifest(sqlBackupPath) {
         return [line.slice(0, index), line.slice(index + 1)];
       })
   );
-  if (values.get("database") !== "conditera" || values.get("format") !== "postgresql-plain-sql-gzip+supabase-storage-tar-gzip") {
+  const format = values.get("format");
+  const supportedFormats = new Set([
+    "postgresql-plain-sql-gzip+supabase-storage-tar-gzip",
+    "postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip",
+  ]);
+  if (values.get("database") !== "conditera" || !supportedFormats.has(format)) {
     throw new Error("Unsupported Supabase runtime backup manifest");
   }
   if (!String(values.get("postgres_server_version") || "").startsWith("17.")) {
@@ -108,6 +113,29 @@ async function verifySupabaseRuntimeManifest(sqlBackupPath) {
   const actualStorageSha = await sha256File(storagePath);
   if (actualDatabaseSha !== expectedDatabaseSha) throw new Error("Supabase PostgreSQL dump checksum mismatch");
   if (actualStorageSha !== expectedStorageSha) throw new Error("Supabase Storage archive checksum mismatch");
+  if (format === "postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip") {
+    const globalsName = values.get("cluster_globals");
+    const encryptedGlobalsName = values.get("cluster_globals_encrypted");
+    const expectedGlobalsSha = values.get("cluster_globals_sha256");
+    const expectedEncryptedGlobalsSha = values.get("cluster_globals_encrypted_sha256");
+    if (globalsName !== "cluster-globals.sql.gz" || encryptedGlobalsName !== "cluster-globals.sql.gz.age") {
+      throw new Error("Supabase runtime manifest contains invalid cluster-globals artifact names");
+    }
+    if (!/^[a-f0-9]{64}$/.test(expectedGlobalsSha || "") ||
+        !/^[a-f0-9]{64}$/.test(expectedEncryptedGlobalsSha || "")) {
+      throw new Error("Supabase runtime manifest contains invalid cluster-globals SHA-256 values");
+    }
+    const globalsPath = join(dirname(sqlBackupPath), globalsName);
+    const encryptedGlobalsPath = join(dirname(sqlBackupPath), encryptedGlobalsName);
+    if (!existsSync(globalsPath) || !existsSync(encryptedGlobalsPath)) {
+      throw new Error("Supabase PostgreSQL cluster-globals backup or encrypted artifact is missing");
+    }
+    const actualGlobalsSha = await sha256File(globalsPath);
+    const actualEncryptedGlobalsSha = await sha256File(encryptedGlobalsPath);
+    if (actualGlobalsSha !== expectedGlobalsSha) throw new Error("Supabase PostgreSQL cluster-globals checksum mismatch");
+    if (actualEncryptedGlobalsSha !== expectedEncryptedGlobalsSha) throw new Error("Encrypted PostgreSQL cluster-globals checksum mismatch");
+    check("Supabase runtime manifest covers PostgreSQL cluster roles and grants", true, "plain and encrypted globals SHA-256 verified");
+  }
   check("Supabase runtime manifest covers PG17 database + Storage", true, "database and Storage SHA-256 verified");
 }
 
