@@ -97,7 +97,7 @@ mkdir -p "$RESTORE_DIR"
 tar -xzf "$STORAGE_FILE" -C "$RESTORE_DIR"
 (
   cd "$RESTORE_DIR"
-  find . -type f -exec sha256sum {} \\; | sort
+  find . -type f -exec sha256sum {} \; | sort
 ) > "$TMP_DIR/restored-storage.sha256"
 if ! diff -u "$STORAGE_MANIFEST_FILE" "$TMP_DIR/restored-storage.sha256"; then
   fail "restored Storage objects differ from the encrypted source per-file manifest"
