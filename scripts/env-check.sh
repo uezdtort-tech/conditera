@@ -73,6 +73,9 @@ is_filled() {
   if [ -z "$val" ] || [ "$val" = "" ]; then
     return 1
   fi
+  if [[ "$val" == stub_* ]]; then
+    return 1
+  fi
   if [[ "$val" == *CHANGE_ME* ]]; then
     return 1
   fi
@@ -166,62 +169,111 @@ info "Файл $ENV_FILE содержит ${#ENV_VALUES[@]} переменных
 echo ""
 
 # ===== Database & Supabase =====
-echo -e "${BOLD}[DATABASE] ${NC}"
-check_required "DATABASE_URL" "runtime connection URL (conditera_app)"
-check_required "DIRECT_DATABASE_URL" "direct PostgreSQL URL (conditera_app)"
-check_required "BACKUP_DATABASE_URL" "dedicated read-only backup role URL"
-check_required "APP_DATABASE_PASSWORD" "отдельный пароль роли conditera_app"
-check_required "BACKUP_DATABASE_PASSWORD" "отдельный пароль роли conditera_backup"
-check_required "POSTGRES_PASSWORD" "административный пароль PostgreSQL"
+echo -e "${BOLD}[DATABASE]${NC}"
+check_required "DATABASE_URL" "URL подключения приложения к PostgreSQL"
+check_required "DIRECT_DATABASE_URL" "прямой URL того же PG17 для backup/restore"
+check_required "BACKUP_DATABASE_URL" "URL отдельной read-only роли conditera_backup"
+check_required "BACKUP_DATABASE_PASSWORD" "пароль отдельной роли conditera_backup"
 check_required "NEXT_PUBLIC_SUPABASE_URL" "URL Kong/Supabase (клиент)"
 check_required "NEXT_PUBLIC_SUPABASE_ANON_KEY" "Anon key (клиент, RLS)"
 check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, обход RLS)"
-
-DB_URL=$(get_env "DATABASE_URL")
-DIRECT_DB_URL=$(get_env "DIRECT_DATABASE_URL")
-BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
-if [[ "$DB_URL" == file:* ]]; then
-  err "DATABASE_URL начинается с 'file:' — требуется PostgreSQL URL"
-fi
 if [ "$MODE_LABEL" = "production" ]; then
+  check_required "POSTGRES_PASSWORD" "пароль PostgreSQL superuser для self-hosted PG17"
+  check_required "APP_DATABASE_PASSWORD" "пароль ограниченной роли приложения conditera_app"
+  check_required "BACKUP_DATABASE_PASSWORD" "пароль ограниченной роли резервного копирования conditera_backup"
+  check_required "SUPABASE_INTERNAL_URL" "внутренний URL единого Supabase runtime"
+  check_required "SUPABASE_SECRET_KEY_BASE" "секрет Supabase runtime"
+  check_required "PG_META_CRYPTO_KEY" "ключ шифрования Supabase pg-meta"
+  check_required "REALTIME_DB_ENC_KEY" "16-символьный ключ шифрования Realtime"
+  check_required "REALTIME_DB_ENC_KEY_GCM" "32-символьный ключ Realtime AES-GCM"
+  check_required "IP_HASH_SALT" "секретная соль для хэширования IP антифродом"
+  check_required "BACKUP_S3_ENDPOINT" "HTTPS endpoint внешнего S3-compatible хранилища"
+  check_required "BACKUP_S3_BUCKET" "bucket внешних резервных копий"
+  check_required "BACKUP_S3_ACCESS_KEY_ID" "ключ доступа к внешнему S3"
+  check_required "BACKUP_S3_SECRET_ACCESS_KEY" "секретный ключ внешнего S3"
+  check_required "BACKUP_AGE_RECIPIENT" "публичный age recipient для клиентского шифрования backup"
+  check_required "BACKUP_RESTORE_DATABASE_URL" "отдельный PostgreSQL 17 shadow-кластер для проверки восстановления"
+fi
+echo ""
+
+# Специфичная проверка: DATABASE_URL не должен быть file: (prisma.config.ts бросит)
+DB_URL=$(get_env "DATABASE_URL")
+if [[ "$DB_URL" == file:* ]]; then
+  err "DATABASE_URL начинается с 'file:' — prisma.config.ts отклонит. Замените на postgresql://"
+fi
+
+if [ "$MODE_LABEL" = "production" ]; then
+  DB_URL=$(get_env "DATABASE_URL")
+  DIRECT_DB_URL=$(get_env "DIRECT_DATABASE_URL")
+  BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
+  if [[ "$DB_URL" != *"@supabase-runtime:5432/conditera"* ]]; then
+    err "DATABASE_URL должен подключаться к единому supabase-runtime:5432/conditera"
+  fi
+  if [[ "$DIRECT_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
+    err "DIRECT_DATABASE_URL должен использовать loopback-only PG17 port 55432 для host-side backup verification"
+  fi
+  if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
+    err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
+  fi
   check_secret_value "APP_DATABASE_PASSWORD" "$(get_env "APP_DATABASE_PASSWORD")" 32
   check_secret_value "BACKUP_DATABASE_PASSWORD" "$(get_env "BACKUP_DATABASE_PASSWORD")" 32
   check_secret_value "POSTGRES_PASSWORD" "$(get_env "POSTGRES_PASSWORD")" 32
-  check_secret_value "NEXT_PUBLIC_SUPABASE_ANON_KEY" "$(get_env "NEXT_PUBLIC_SUPABASE_ANON_KEY")" 32
-  check_secret_value "SUPABASE_SERVICE_ROLE_KEY" "$(get_env "SUPABASE_SERVICE_ROLE_KEY")" 32
-  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "${APP_DATABASE_PASSWORD}"
-  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "conditera_app" "${APP_DATABASE_PASSWORD}"
-  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "${BACKUP_DATABASE_PASSWORD}"
+  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "$(get_env "APP_DATABASE_PASSWORD")"
+  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "supabase_admin" "$(get_env "POSTGRES_PASSWORD")"
+  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "$(get_env "BACKUP_DATABASE_PASSWORD")"
+  REALTIME_KEY=$(get_env "REALTIME_DB_ENC_KEY")
+  REALTIME_GCM_KEY=$(get_env "REALTIME_DB_ENC_KEY_GCM")
+  APP_DB_PASS=$(get_env "APP_DATABASE_PASSWORD")
+  POSTGRES_PASS=$(get_env "POSTGRES_PASSWORD")
+  SECRET_KEY_BASE=$(get_env "SUPABASE_SECRET_KEY_BASE")
+  META_CRYPTO_KEY=$(get_env "PG_META_CRYPTO_KEY")
+  if [ ${#REALTIME_KEY} -ne 16 ]; then err "REALTIME_DB_ENC_KEY должен содержать ровно 16 символов"; fi
+  if [ ${#REALTIME_GCM_KEY} -ne 32 ]; then err "REALTIME_DB_ENC_KEY_GCM должен содержать ровно 32 символа"; fi
+  if [ ${#APP_DB_PASS} -lt 32 ]; then err "APP_DATABASE_PASSWORD должен содержать не менее 32 символов"; fi
+  if [ ${#POSTGRES_PASS} -lt 32 ]; then err "POSTGRES_PASSWORD должен содержать не менее 32 символов"; fi
+  if [ ${#SECRET_KEY_BASE} -lt 32 ]; then err "SUPABASE_SECRET_KEY_BASE должен содержать не менее 32 символов"; fi
+  if [ ${#META_CRYPTO_KEY} -lt 32 ]; then err "PG_META_CRYPTO_KEY должен содержать не менее 32 символов"; fi
+fi
+
+if [ "$MODE_LABEL" = "production" ]; then
+  S3_ENDPOINT=$(get_env "BACKUP_S3_ENDPOINT")
+  AGE_RECIPIENT=$(get_env "BACKUP_AGE_RECIPIENT")
+  if [[ ! "$S3_ENDPOINT" =~ ^https://[^[:space:]]+$ ]]; then
+    err "BACKUP_S3_ENDPOINT должен быть корректным HTTPS URL внешнего S3"
+  fi
+  if [[ ! "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
+    err "BACKUP_AGE_RECIPIENT должен быть корректным age public recipient"
+  fi
+  BACKUP_LOCAL_ONLY=$(get_env "BACKUP_ALLOW_LOCAL_ONLY")
+  if [[ "$BACKUP_LOCAL_ONLY" != "false" ]]; then
+    err "BACKUP_ALLOW_LOCAL_ONLY должен быть false: production backup обязан выгружаться во внешнее S3"
+  fi
+  if ! command -v age >/dev/null 2>&1; then
+    err "Для client-side backup encryption установите age на production Docker host"
+  fi
+  if ! command -v aws >/dev/null 2>&1; then
+    err "Для off-host backup upload установите AWS CLI на production Docker host"
+  fi
+  RESTORE_DB_URL=$(get_env "BACKUP_RESTORE_DATABASE_URL")
+  if [[ -n "$DB_URL" && "$RESTORE_DB_URL" == "$DB_URL" ]]; then
+    err "BACKUP_RESTORE_DATABASE_URL не может указывать на production DATABASE_URL"
+  fi
+  SOURCE_HOST=$(printf '%s' "$DIRECT_DB_URL" | sed -E 's#^[^:]+://[^@]*@([^:/?]+).*#\1#')
+  RESTORE_HOST=$(printf '%s' "$RESTORE_DB_URL" | sed -E 's#^[^:]+://[^@]*@([^:/?]+).*#\1#')
+  if [[ -n "$SOURCE_HOST" && "$SOURCE_HOST" == "$RESTORE_HOST" ]]; then
+    err "BACKUP_RESTORE_DATABASE_URL должен указывать на отдельный PostgreSQL cluster, не на тот же host"
+  fi
 fi
 echo ""
 
 # ===== Auth / Security =====
-echo -e "${BOLD}[AUTH / SECURITY] ${NC}"
-check_required "JWT_SECRET" "секрет подписи access-токенов"
-check_required "JWT_REFRESH_SECRET" "отдельный секрет refresh-токенов"
-check_required "TFA_ENCRYPTION_KEY" "отдельный AES-256-GCM ключ TOTP"
+echo -e "${BOLD}[AUTH / SECURITY]${NC}"
+check_required "JWT_SECRET" "секрет подписи GoTrue JWT (совпадает с GOTRUE_JWT_SECRET, мин. 32 символа)"
+check_required "TFA_ENCRYPTION_KEY" "ключ шифрования 2FA backup codes"
 check_required "CRON_SECRET" "секрет для cron-задач"
-if [ "$MODE_LABEL" = "production" ]; then
-  check_secret_value "JWT_SECRET" "$(get_env "JWT_SECRET")" 32
-  check_secret_value "JWT_REFRESH_SECRET" "$(get_env "JWT_REFRESH_SECRET")" 32
-  check_secret_value "TFA_ENCRYPTION_KEY" "$(get_env "TFA_ENCRYPTION_KEY")" 64
-  check_secret_value "CRON_SECRET" "$(get_env "CRON_SECRET")" 32
-  TFA_VALUE=$(get_env "TFA_ENCRYPTION_KEY")
-  if [[ ! "$TFA_VALUE" =~ ^[a-fA-F0-9]{64}$ ]]; then
-    err "TFA_ENCRYPTION_KEY должен содержать ровно 64 hex-символа"
-  fi
-  JWT_VALUE=$(get_env "JWT_SECRET")
-  REFRESH_VALUE=$(get_env "JWT_REFRESH_SECRET")
-  CRON_VALUE=$(get_env "CRON_SECRET")
-  if [ "$JWT_VALUE" = "$REFRESH_VALUE" ]; then
-    err "JWT_SECRET и JWT_REFRESH_SECRET должны быть разными"
-  fi
-  if [ "$TFA_VALUE" = "$JWT_VALUE" ] || [ "$TFA_VALUE" = "$REFRESH_VALUE" ]; then
-    err "TFA_ENCRYPTION_KEY должен отличаться от JWT-секретов"
-  fi
-  if [ "$CRON_VALUE" = "$JWT_VALUE" ] || [ "$CRON_VALUE" = "$REFRESH_VALUE" ] || [ "$CRON_VALUE" = "$TFA_VALUE" ]; then
-    err "CRON_SECRET должен отличаться от JWT/TFA секретов"
-  fi
+JWT=$(get_env "JWT_SECRET")
+if [ ${#JWT} -lt 32 ] && [ ${#JWT} -gt 0 ]; then
+  warn "JWT_SECRET короче 32 символов — рекомендуется openssl rand -hex 32"
 fi
 echo ""
 
@@ -233,31 +285,24 @@ check_optional "YANDEX_GEOCODER_API_KEY" "API-ключ Геокодера (оп�
 echo ""
 
 # ===== OAuth =====
-echo -e "${BOLD}[OAUTH — вход через соцсети] ${NC}"
+echo -e "${BOLD}[OAUTH — вход через соцсети]${NC}"
+check_optional "YANDEX_CLIENT_ID" "Yandex OAuth — кнопка «Войти через Яндекс»"
+check_optional "YANDEX_OAUTH_REDIRECT" "Yandex OAuth — redirect URI"
+check_optional "GOOGLE_CLIENT_ID" "Google OAuth — кнопка «Войти через Google»"
+check_optional "GOOGLE_OAUTH_REDIRECT" "Google OAuth — redirect URI"
+check_optional "VK_CLIENT_ID" "VK OAuth — кнопка «Войти через VK»"
+check_optional "VK_OAUTH_REDIRECT" "VK OAuth — redirect URI"
 if [ "$MODE_LABEL" = "production" ]; then
-  check_required "YANDEX_CLIENT_ID" "Yandex OAuth client ID"
-  check_required "YANDEX_CLIENT_SECRET" "Yandex OAuth client secret"
+  check_required "YANDEX_CLIENT_ID" "Yandex ID OAuth client"
   check_required "YANDEX_OAUTH_REDIRECT" "Yandex OAuth callback URL"
-  check_required "GOOGLE_CLIENT_ID" "Google OAuth client ID"
+  check_required "GOOGLE_CLIENT_ID" "Google OAuth client"
   check_required "GOOGLE_CLIENT_SECRET" "Google OAuth client secret"
   check_required "GOOGLE_OAUTH_REDIRECT" "Google OAuth callback URL"
-  check_required "VK_CLIENT_ID" "VK ID client ID"
-  check_required "VK_OAUTH_REDIRECT" "VK ID callback URL"
-  check_secret_value "YANDEX_CLIENT_SECRET" "$(get_env "YANDEX_CLIENT_SECRET")" 16
-  check_secret_value "GOOGLE_CLIENT_SECRET" "$(get_env "GOOGLE_CLIENT_SECRET")" 16
-  if [ "$(get_env "YANDEX_OAUTH_REDIRECT")" != "https://conditera.ru/api/auth/oauth/yandex/callback" ]; then
-    err "YANDEX_OAUTH_REDIRECT должен указывать на production callback Conditera"
-  fi
-  if [ "$(get_env "GOOGLE_OAUTH_REDIRECT")" != "https://conditera.ru/api/auth/oauth/google/callback" ]; then
-    err "GOOGLE_OAUTH_REDIRECT должен указывать на production callback Conditera"
-  fi
-  if [ "$(get_env "VK_OAUTH_REDIRECT")" != "https://conditera.ru/api/auth/oauth/vk/callback" ]; then
-    err "VK_OAUTH_REDIRECT должен указывать на production callback Conditera"
-  fi
-else
-  check_optional "YANDEX_CLIENT_ID" "Yandex OAuth client ID"
-  check_optional "GOOGLE_CLIENT_ID" "Google OAuth client ID"
-  check_optional "VK_CLIENT_ID" "VK ID client ID"
+  check_required "VK_CLIENT_ID" "VK ID OAuth client"
+  check_required "VK_OAUTH_REDIRECT" "VK ID OAuth callback URL"
+  [[ "$(get_env "YANDEX_OAUTH_REDIRECT")" == "https://conditera.ru/api/auth/oauth/yandex/callback" ]] || err "YANDEX_OAUTH_REDIRECT должен совпадать с production callback URL"
+  [[ "$(get_env "GOOGLE_OAUTH_REDIRECT")" == "https://conditera.ru/api/auth/oauth/google/callback" ]] || err "GOOGLE_OAUTH_REDIRECT должен совпадать с production callback URL"
+  [[ "$(get_env "VK_OAUTH_REDIRECT")" == "https://conditera.ru/api/auth/oauth/vk/callback" ]] || err "VK_OAUTH_REDIRECT должен совпадать с production callback URL"
 fi
 echo ""
 
@@ -270,12 +315,14 @@ echo ""
 
 # ===== YooKassa =====
 echo -e "${BOLD}[YOOKASSA — платежи]${NC}"
-check_required "YOOKASSA_SHOP_ID" "Shop ID от YooKassa"
-check_required "YOOKASSA_SECRET_KEY" "Secret Key от YooKassa"
+check_optional "YOOKASSA_SHOP_ID" "Shop ID от YooKassa"
+check_optional "YOOKASSA_SECRET_KEY" "Secret Key от YooKassa"
 if [ "$MODE_LABEL" = "production" ]; then
-  YOOKASSA_KEY=$(get_env "YOOKASSA_SECRET_KEY")
-  if [[ ! "$YOOKASSA_KEY" =~ ^live_ ]]; then
-    err "YOOKASSA_SECRET_KEY должен быть production-ключом с префиксом live_"
+  check_required "YOOKASSA_SHOP_ID" "production Shop ID от YooKassa"
+  check_required "YOOKASSA_SECRET_KEY" "production Secret Key от YooKassa"
+  YOOKASSA_SECRET=$(get_env "YOOKASSA_SECRET_KEY")
+  if [[ "$YOOKASSA_SECRET" != live_* ]]; then
+    err "YOOKASSA_SECRET_KEY должен быть production live_ ключом"
   fi
 fi
 echo ""
@@ -287,6 +334,13 @@ check_required "SMTP_FROM" "адрес отправителя"
 if [ "$MODE_LABEL" = "production" ]; then
   check_required "SMTP_PORT" "порт SMTP"
   check_required "SMTP_SECURE" "true для 465, false для 587"
+  check_required "SMTP_USER" "SMTP authentication user"
+  check_required "SMTP_PASSWORD" "SMTP authentication password"
+  check_required "SMTP_TLS_REJECT_UNAUTHORIZED" "SMTP TLS certificate verification"
+  SMTP_TLS_VERIFY=$(get_env "SMTP_TLS_REJECT_UNAUTHORIZED")
+  if [[ "$SMTP_TLS_VERIFY" != "true" ]]; then
+    err "SMTP_TLS_REJECT_UNAUTHORIZED должен быть true в production"
+  fi
 fi
 echo ""
 
