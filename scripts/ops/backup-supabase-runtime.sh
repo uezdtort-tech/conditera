@@ -118,7 +118,7 @@ storage_volume=$STORAGE_VOLUME
 storage_archive=storage-objects.tar.gz
 storage_archive_bytes=$STORAGE_SIZE
 storage_archive_sha256=$STORAGE_SHA
-cluster_globals=cluster-globals.sql.gz
+cluster_globals=cluster-globals.sql.gz.age
 cluster_globals_bytes=$GLOBALS_SIZE
 cluster_globals_sha256=$GLOBALS_SHA
 format=postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip
@@ -133,6 +133,8 @@ chmod 600 "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
 command -v age >/dev/null 2>&1 || fail "age is required for client-side backup encryption"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/database.sql.gz.age" "$DB_FILE" || fail "database dump encryption failed"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/cluster-globals.sql.gz.age" "$GLOBALS_FILE" || fail "cluster globals encryption failed"
+GLOBALS_AGE_SHA="$(sha256sum "$TMP_DIR/cluster-globals.sql.gz.age" | awk '{print $1}')"
+printf "cluster_globals_encrypted_sha256=%s\n" "$GLOBALS_AGE_SHA" >> "$TMP_DIR/manifest.txt"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-objects.tar.gz.age" "$STORAGE_FILE" || fail "Storage archive encryption failed"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/manifest.txt.age" "$TMP_DIR/manifest.txt" || fail "manifest encryption failed"
 rm -f "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
