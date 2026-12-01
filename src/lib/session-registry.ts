@@ -1,15 +1,50 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { extractIp } from "@/lib/anti-fraud";
+import { createClient } from "@supabase/supabase-js";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 
 export type SessionAuthMethod = "password" | "oauth" | "two_factor" | "registration" | "magic_link" | "password_recovery" | "dev";
 
 export const NEW_DEVICE_LOGIN_BLOCKED = "ACCOUNT_NEW_DEVICE_REQUIRES_LOGOUT";
 export const SESSION_POLICY_UNAVAILABLE = "ACCOUNT_SESSION_POLICY_UNAVAILABLE";
 
+export async function revokeUnregisteredGoTrueSession(tokens: {
+  access_token: string;
+  refresh_token: string;
+}): Promise<boolean> {
+  // A GoTrue session must not remain usable when device policy or registry
+  // persistence rejects its registration. Revoke only this session, never
+  // the user's already-active device.
+  try {
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (!anonKey) return false;
+    const client = createClient(resolveSupabaseServerUrl(), anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
+    const { error: restoreError } = await client.auth.setSession(tokens);
+    if (restoreError) {
+      console.error("[session-registry] rejected-session restore failed:", restoreError.message);
+      return false;
+    }
+    const { error: revokeError } = await client.auth.signOut({ scope: "local" });
+    if (revokeError) {
+      console.error("[session-registry] rejected GoTrue session revocation failed:", revokeError.message);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("[session-registry] rejected GoTrue session cleanup failed:", error);
+    return false;
+  }
+}
+
 const SESSION_TTL_DAYS = 30;
 
 function requestMetadata(request?: Request) {
-  const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = (forwarded || request?.headers.get("x-real-ip") || "").slice(0, 64) || null;
+  // Use the same trusted-proxy IP resolution as anti-fraud; never trust the
+  // left-most client-supplied X-Forwarded-For value.
+  const resolvedIp = request ? extractIp(request).slice(0, 64) : null;
+  const ip = resolvedIp && resolvedIp !== "0.0.0.0" ? resolvedIp : null;
   const userAgent = request?.headers.get("user-agent")?.slice(0, 512) || null;
   const ua = userAgent || "";
   const platform = /Windows/i.test(ua) ? "Windows"
@@ -55,9 +90,14 @@ export async function createUserSession(
     console.error("[session-registry] prior-session lookup failed:", historyError.message);
     throw new Error(SESSION_POLICY_UNAVAILABLE);
   }
+  if (previousSessions?.length && (!userAgent || !ip)) {
+    // When an account already has an active session, missing device metadata
+    // must not silently disable the single-device policy.
+    throw new Error(SESSION_POLICY_UNAVAILABLE);
+  }
   const newDevice = Boolean(previousSessions?.length && !previousSessions.some(
     (session) =>
-      Boolean(userAgent && ip && session.user_agent && session.ip_address) &&
+      Boolean(session.user_agent && session.ip_address) &&
       session.user_agent === userAgent &&
       session.ip_address === ip
   ));
