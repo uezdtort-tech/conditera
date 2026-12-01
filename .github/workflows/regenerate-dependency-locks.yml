@@ -1,0 +1,46 @@
+name: Regenerate dependency lockfiles
+
+on:
+  push:
+    branches:
+      - integration/conditera-mainline-20261126
+    paths:
+      - "package.json"
+      - ".github/workflows/regenerate-dependency-locks.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Regenerate Bun lockfile with pinned security overrides
+        run: bun install --lockfile-only --no-progress
+      - name: Regenerate npm lockfile with the same overrides
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit only generated lockfiles
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git diff --check
+          if git diff --quiet -- bun.lock package-lock.json; then
+            echo "Both dependency lockfiles already match package.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock package-lock.json
+          git commit -m "chore(lockfile): resolve patched terser and ws releases"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
