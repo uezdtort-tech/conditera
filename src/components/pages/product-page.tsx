@@ -450,7 +450,7 @@ export function ProductPage() {
 
   return (
     <div className="marketplace-product container mx-auto px-4 py-8 lg:py-12">
-      {/* Breadcrumbs */>
+      {/* Breadcrumbs */}
       <Breadcrumbs
         items={[
           { label: "Каталог", view: "catalog" },
