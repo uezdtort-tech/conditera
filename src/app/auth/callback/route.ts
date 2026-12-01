@@ -8,6 +8,7 @@ import {
   revokeAllUserSessions,
   NEW_DEVICE_LOGIN_BLOCKED,
   SESSION_POLICY_UNAVAILABLE,
+  revokeUnregisteredGoTrueSession,
 } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
@@ -68,11 +69,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     },
   });
 
+  let unregisteredSessionTokens: { access_token: string; refresh_token: string } | null = null;
   try {
     const { data, error } = isSignupToken
       ? await auth.auth.verifyOtp({ token_hash: tokenHash!, type: "signup" })
       : await auth.auth.exchangeCodeForSession(code!);
+    if (data.session) {
+      unregisteredSessionTokens = {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      };
+    }
     if (error || !data.session || !data.user?.id) {
+      if (unregisteredSessionTokens) {
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens);
+        unregisteredSessionTokens = null;
+      }
       console.warn("[auth/callback] code exchange failed:", error?.message ?? "session missing");
       return redirectWithError(request, "Не удалось подтвердить ссылку. Запросите новую.");
     }
@@ -84,11 +96,31 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profile || profile.deleted_at || profile.is_blocked) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+      unregisteredSessionTokens = null;
       return redirectWithError(request, "Аккаунт недоступен. Обратитесь в поддержку.");
+    }
+
+    // GoTrue меняет email только после прохождения собственного подтверждения.
+    // Синхронизируем профиль по уже подтверждённому пользователю, не раньше.
+    const confirmedEmail = data.user.email?.trim().toLowerCase();
+    if (confirmedEmail && confirmedEmail !== profile.email?.toLowerCase()) {
+      const { error: emailSyncError } = await supabaseAdmin
+        .from("profiles")
+        .update({ email: confirmedEmail })
+        .eq("id", userId);
+      if (emailSyncError) {
+        console.error("[auth/callback] confirmed email profile sync failed:", emailSyncError.message);
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+        unregisteredSessionTokens = null;
+        return redirectWithError(request, "Не удалось обновить профиль после подтверждения email.");
+      }
     }
 
     const sessionId = readGoTrueSessionId(data.session.access_token);
     if (!sessionId) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+      unregisteredSessionTokens = null;
       return redirectWithError(request, "Не удалось подтвердить идентификатор сессии.");
     }
 
@@ -105,6 +137,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         ? "registration"
         : "magic_link";
     await createUserSession(userId, request, authMethod, sessionId);
+    unregisteredSessionTokens = null;
 
     const finalResponse = await setSessionCookies(response, request, {
       access_token: data.session.access_token,
@@ -123,6 +156,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     return finalResponse;
   } catch (error) {
+    if (unregisteredSessionTokens) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens);
+      unregisteredSessionTokens = null;
+    }
     const detail = error instanceof Error ? error.message : String(error);
     if (detail === NEW_DEVICE_LOGIN_BLOCKED) {
       return redirectWithError(request, "Вход с нового устройства заблокирован. Завершите активный сеанс на прежнем устройстве.");
