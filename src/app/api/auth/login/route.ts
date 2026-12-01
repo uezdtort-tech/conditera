@@ -23,7 +23,7 @@ import {
 } from "@/lib/auth";
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
-import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
+import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 
 export const runtime = "nodejs";
 
@@ -68,6 +68,7 @@ async function getUserRoles(userId: string): Promise<string[]> {
  * POST /api/auth/login — войти по email и паролю.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  let verifiedGoTrueSession: { access_token: string; refresh_token: string } | null = null;
   try {
     // 1. Anti-fraud: не более 20 попыток логина в час с IP
     const { checkFraudLimit } = await import("@/lib/anti-fraud");
@@ -151,7 +152,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // proof-of-knowledge, после чего пароль синхронизируется в GoTrue.
     // Ни при каких условиях app-JWT не выдаётся только по локальному хешу.
     let isValid = false;
-    let verifiedGoTrueSession: { access_token: string; refresh_token: string } | null = null;
     if (user.password_hash) {
       const legacyPasswordValid = await verifyPassword(password, user.password_hash);
       if (!legacyPasswordValid) {
@@ -285,6 +285,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     await createUserSession(user.id, request, "password", sessionClaims.session_id);
     return finalResponse;
   } catch (error: any) {
+    // No browser cookie was returned when registration failed; revoke the
+    // transient GoTrue session as well, preserving the previous active device.
+    if (verifiedGoTrueSession) {
+      await revokeUnregisteredGoTrueSession(verifiedGoTrueSession);
+      verifiedGoTrueSession = null;
+    }
     if (error?.message === NEW_DEVICE_LOGIN_BLOCKED) {
       return NextResponse.json({ error: "Вход с нового устройства заблокирован. Сначала завершите активный сеанс на прежнем устройстве." }, { status: 403 });
     }
