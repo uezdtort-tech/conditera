@@ -16,14 +16,16 @@
 `scripts/ops/backup-supabase-runtime.sh` создаёт полный комплект из:
 
 - `database.sql.gz.age` — age-зашифрованный логический PG17 dump базы `conditera`;
+- `cluster-globals.sql.gz.age` — age-зашифрованный `pg_dumpall --globals-only` с ролями и cluster-level grants;
 - `storage-objects.tar.gz.age` — age-зашифрованный архив фактического Docker volume Supabase Storage;
-- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256.
+- `storage-files.sha256.age` — age-зашифрованный SHA-256 manifest каждого Storage-объекта;
+- `manifest.txt.age` — age-зашифрованный manifest версий PostgreSQL/pg_dump, размеров, количества файлов и SHA-256 всех расшифрованных артефактов и дополнительных зашифрованных manifest-файлов.
 
-Скрипт проверяет gzip/tar, формирует комплект атомарно и отправляет все три файла в отдельный S3-compatible bucket. Перед сообщением об успехе он проверяет удалённый manifest и наличие каждого артефакта в bucket.
+Скрипт проверяет gzip/tar и формирование per-file manifest, шифрует каждый артефакт до сохранения, формирует комплект атомарно и отправляет его в отдельный S3-compatible bucket. Перед сообщением об успехе он сверяет удалённый manifest и наличие всех пяти зашифрованных артефактов в bucket.
 
 **Production не принимает local-only backup за резервную копию.** Без `BACKUP_S3_BUCKET` операция завершается ошибкой. `BACKUP_ALLOW_LOCAL_ONLY=true` разрешён только для явной локальной разработки.
 
-В комплект не входят cluster globals, роли, пароли ролей и ACL/grants. В целевом PG17 должны быть заранее подготовлены Supabase extensions и bootstrap-роли. Внешние OAuth/SMTP/YooKassa/DNS/TLS секреты этим комплектом не сохраняются.
+В комплект входят cluster globals, роли и grants. При восстановлении их нужно применять по отдельной процедуре с учётом уже существующих системных Supabase-ролей; автоматическое разрешение конфликтов ролей не выполняется. Внешние OAuth/SMTP/YooKassa/DNS/TLS секреты этим комплектом не сохраняются.
 
 ## Создание off-host копии
 
@@ -74,12 +76,15 @@ bash scripts/ops/verify-supabase-runtime-backup.sh \
 ```
 
 Проверка:
-1. скачивает encrypted bundle (или использует локальный encrypted bundle), расшифровывает его приватным age identity и сверяет SHA-256 manifest и целостность gzip/tar;
+1. скачивает encrypted bundle (или использует локальный encrypted bundle), расшифровывает его приватным age identity и сверяет SHA-256 базы, cluster globals, Storage archive, per-file manifest и целостность gzip/tar;
 2. восстанавливает SQL dump во временную БД с префиксом `conditera_restore_verify_` на отдельном PG17;
 3. сравнивает набор пользовательских таблиц и точные количества строк с источником;
 4. распаковывает Storage архив во временный Docker volume;
 5. сравнивает SHA-256 каждого Storage-файла с исходным volume;
-6. удаляет только временную БД с защищённым префиксом и созданный временный volume.
+6. проверяет целостность зашифрованного cluster-globals dump. Применение ролей выполняется отдельно по процедуре разрешения конфликтов;
+7. удаляет только временную БД с защищённым префиксом и созданный временный volume.
+
+Для отдельного restore host без доступа к исходному Storage volume используется `scripts/ops/verify-supabase-runtime-backup-remote.sh`: он извлекает Storage в изолированный volume и сверяет каждый объект с зашифрованным per-file manifest.
 
 Целевой restore-кластер должен содержать совместимые Supabase extensions и роли. Нельзя указывать production source в качестве restore target. Скрипт отказывается работать, если source и restore URL указывают на один PostgreSQL host.
 
