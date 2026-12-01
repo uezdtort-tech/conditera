@@ -211,6 +211,8 @@ services:
       REGION: ${REGION:-eu-central-1}
       GLOBAL_S3_BUCKET: ${GLOBAL_S3_BUCKET:-conditera-storage}
       IMGPROXY_AUTO_WEBP: ${IMGPROXY_AUTO_WEBP:-true}
+    ports:
+      - "127.0.0.1:${SUPABASE_DB_PORT:-55431}:5432"
     expose:
       - "8000"
       - "5432"
