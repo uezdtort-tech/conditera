@@ -118,8 +118,8 @@ jobs:
           assert services["backup-restore"]["image"].startswith("supabase/postgres:17."), services["backup-restore"].get("image")
           runtime_ports = services["supabase-runtime"].get("ports", [])
           restore_ports = services["backup-restore"].get("ports", [])
-          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55431" and p.get("target") == 5432 for p in runtime_ports), runtime_ports
-          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55432" and p.get("target") == 5432 for p in restore_ports), restore_ports
+          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55432" and p.get("target") == 5432 for p in runtime_ports), runtime_ports
+          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55433" and p.get("target") == 5432 for p in restore_ports), restore_ports
           assert "conditera_backup:" in web["environment"]["BACKUP_DATABASE_URL"]
           assert web["environment"]["BACKUP_DATABASE_URL"].endswith("@supabase-runtime:5432/conditera")
           assert any(v.get("target") == "/app/backups" and "conditera_backup_data" in v.get("source", "") for v in web.get("volumes", []))
