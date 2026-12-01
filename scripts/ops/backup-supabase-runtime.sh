@@ -111,7 +111,7 @@ DB_SIZE="$(wc -c < "$DB_FILE" | tr -d ' ')"
 GLOBALS_SIZE="$(wc -c < "$GLOBALS_FILE" | tr -d ' ')"
 STORAGE_SIZE="$(wc -c < "$STORAGE_FILE" | tr -d ' ')"
 STORAGE_FILES_SIZE="$(wc -c < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
-STORAGE_FILES_COUNT="$(wc -l < "$STORAGE_FILES_MANIFEST" | tr -d ' ')""
+STORAGE_FILES_COUNT="$(wc -l < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
 
 cat > "$TMP_DIR/manifest.txt" <<EOF
 created_utc=$TIMESTAMP
