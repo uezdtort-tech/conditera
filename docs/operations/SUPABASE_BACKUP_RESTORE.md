@@ -1,86 +1,96 @@
-# Резервное копирование и проверка восстановления единого Supabase Runtime
+# Резервное копирование и проверка восстановления Supabase PostgreSQL 17
 
-## Каноническая конфигурация
+## Каноническая конфигурация текущего Compose
 
-- Runtime-контейнер: `conditera-supabase-runtime`.
-- Рабочая логическая база: `conditera`.
-- Административная роль БД: `supabase_admin`.
-- Целевой PostgreSQL: 17.
-- Docker volume PostgreSQL: `supabase_runtime_pg17_data` (фактическое имя может включать Compose project prefix).
-- Docker volume Storage: `supabase_runtime_storage_data` (фактическое имя может включать Compose project prefix).
-- Внутренний путь Storage в runtime-контейнере: `/opt/supabase/services/storage/var/lib/storage`.
+- Runtime container: `conditera-supabase-runtime` (PostgreSQL + Supabase services in one container).
+- Storage volume: `supabase_runtime_storage_data` inside the runtime container.
+- Рабочая БД: `conditera`.
+- Административная роль: `supabase_admin`.
+- PostgreSQL: 17.x.
+- Storage volume определяется по mount point `/opt/supabase/services/storage/var/lib/storage`; имя volume не нужно угадывать.
 
-Скрипты определяют реальное имя Storage volume по mount point контейнера. При нестандартном Compose project name имя volume не нужно угадывать.
+Этот документ относится к `docker-compose.supabase-single-container.yml` + `Dockerfile.supabase-runtime-poc`; legacy multi-container Supabase services должны оставаться выключенными.
 
-## Что входит в резервную копию
+## Состав резервной копии
 
-`scripts/ops/backup-supabase-runtime.sh` атомарно создаёт каталог с тремя артефактами:
+`scripts/ops/backup-supabase-runtime.sh` создаёт полный комплект из:
 
-- `database.sql.gz` — полный логический SQL dump базы `conditera`;
-- `storage-objects.tar.gz` — файлы фактического Docker volume Supabase Storage;
-- `manifest.txt` — версия PostgreSQL/pg_dump, количество таблиц, размеры и SHA-256 артефактов.
+- `database.sql.gz.age` — age-зашифрованный логический PG17 dump базы `conditera`;
+- `storage-objects.tar.gz.age` — age-зашифрованный архив фактического Docker volume Supabase Storage;
+- `manifest.txt.age` — age-зашифрованный manifest с версиями PostgreSQL/pg_dump, числом таблиц, размерами и SHA-256.
 
-Копия публикуется атомарным переименованием временного каталога только после успешного завершения dump и проверки целостности. Права каталога и артефактов ограничиваются.
+Скрипт проверяет gzip/tar, формирует комплект атомарно и отправляет все три файла в отдельный S3-compatible bucket. Перед сообщением об успехе он проверяет удалённый manifest и наличие каждого артефакта в bucket.
 
-**Ограничения:** dump намеренно не содержит cluster globals, роли, пароли ролей и ACL/grants (`--no-owner --no-privileges`). Vault view `vault.decrypted_secrets`, если он присутствует как производное представление расширения, не экспортируется: его определение создаётся расширением на целевой системе. Исходные записи Vault остаются в базе. OAuth credentials, SMTP, DNS, TLS, YooKassa credentials/webhook configuration и прочие внешние секреты этим комплектом не сохраняются.
+**Production не принимает local-only backup за резервную копию.** Без `BACKUP_S3_BUCKET` операция завершается ошибкой. `BACKUP_ALLOW_LOCAL_ONLY=true` разрешён только для явной локальной разработки.
 
-## Создание копии
+В комплект не входят cluster globals, роли, пароли ролей и ACL/grants. В целевом PG17 должны быть заранее подготовлены Supabase extensions и bootstrap-роли. Внешние OAuth/SMTP/YooKassa/DNS/TLS секреты этим комплектом не сохраняются.
 
-Запускать на хосте, где работает единый Compose Runtime:
+## Создание off-host копии
+
+Host process должен получить секреты из защищённого environment/secret manager. Не выполняйте `source .env.production`: dotenv-файл не является shell-скриптом.
+
+Сгенерируйте age identity на отдельном restore host и не переносите private key на production backup host:
 
 ```bash
-export SUPABASE_DB_CONTAINER=conditera-supabase-runtime
-export SUPABASE_DB_NAME=conditera
-export SUPABASE_DB_USER=supabase_admin
-export SUPABASE_STORAGE_CONTAINER=conditera-supabase-runtime
-export SUPABASE_STORAGE_MOUNT=/opt/supabase/services/storage/var/lib/storage
-export SUPABASE_BACKUP_DIR=/var/backups/conditera/supabase
+age-keygen -o /secure/restore-only/conditera-backup.agekey
+age-keygen -y /secure/restore-only/conditera-backup.agekey
+```
 
+В production environment передаётся только публичный recipient из второй команды. На restore host задаётся путь к private identity через `BACKUP_AGE_IDENTITY_FILE`.
+
+Обязательные переменные:
+- `BACKUP_S3_ENDPOINT` — HTTPS endpoint;
+- `BACKUP_S3_BUCKET`;
+- `BACKUP_S3_REGION`;
+- `BACKUP_S3_ACCESS_KEY_ID`;
+- `BACKUP_S3_SECRET_ACCESS_KEY`;
+- `BACKUP_S3_PREFIX`;
+- `BACKUP_AGE_RECIPIENT` — публичный age recipient; private identity не хранится на production backup host;
+- `SUPABASE_BACKUP_DIR` (необязательно, по умолчанию `/var/backups/conditera/supabase`).
+
+Запуск на Docker-хосте:
+
+```bash
 bash scripts/ops/backup-supabase-runtime.sh
 ```
 
-Скрипт получает пароль из `POSTGRES_PASSWORD` внутри runtime-контейнера и подключается к PostgreSQL по TCP `127.0.0.1` внутри контейнера. Unix sockets и peer authentication не используются.
+Скрипт получает `POSTGRES_PASSWORD` изнутри работающего DB-контейнера, подключается к PostgreSQL по TCP loopback внутри контейнера, а Storage volume определяет по mount point `/opt/supabase/services/storage/var/lib/storage`. Исходные контейнеры, БД и volumes не останавливаются и не изменяются. Source PG17 `55431` и отдельный restore PG17 `55432` привязаны только к `127.0.0.1`; публичного PostgreSQL-порта нет. Внутри web-контейнера приложение подключается к `supabase-runtime:5432`, а не к loopback.
 
-После создания каталога его необходимо скопировать на отдельный носитель или хост. Копия в том же Docker host/volume не является независимой резервной копией.
+## Проверка восстановления на отдельном PG17
 
-## Проверка восстановления
+Для restore host требуются `age`, PostgreSQL 17 client (`psql`) и приватный identity-файл, соответствующий `BACKUP_AGE_RECIPIENT`. Приватный ключ хранить отдельно от production host, репозитория и S3 bucket; задавать только через `BACKUP_AGE_IDENTITY_FILE`.
 
-Проверка требует отдельный PostgreSQL-кластер PG17, не являющийся источником резервной копии. Нельзя указывать production source как restore target.
+Требуются:
+- `BACKUP_DATABASE_URL` — host-side подключение к исходной БД `conditera` через `127.0.0.1:55431`; Compose публикует source PG17 только на loopback. В web-контейнере `BACKUP_DATABASE_URL` отдельно переопределяется на внутренний адрес `supabase-runtime:5432`.
+- `BACKUP_RESTORE_DATABASE_URL` — административное подключение к отдельному PostgreSQL 17 restore-кластеру, не к production-кластеру; стандартный локальный target — `127.0.0.1:55432` (контейнер `backup-restore`), порт привязан только к loopback.
+- S3 credentials или локальная директория с ранее скачанным backup bundle.
+
+Запуск:
 
 ```bash
-export DIRECT_DATABASE_URL='postgresql://supabase_admin:***@SOURCE_HOST:5432/conditera'
-export BACKUP_RESTORE_DATABASE_URL='postgresql://restore_admin:***@SEPARATE_PG17_HOST:5432/postgres'
-export BACKUP_RESTORE_PSQL_URL='postgresql://restore_admin:***@SEPARATE_PG17_HOST:5432/conditera_restore_verify'
-
 bash scripts/ops/verify-supabase-runtime-backup.sh \
   /var/backups/conditera/supabase \
   conditera-supabase-YYYYMMDDTHHMMSSZ
 ```
 
 Проверка:
-1. сверяет SHA-256 и gzip/tar целостность;
-2. восстанавливает SQL dump в отдельную временную БД на отдельном кластере;
-3. сравнивает набор пользовательских таблиц и точное число строк;
-4. извлекает Storage archive во временный Docker volume;
-5. сравнивает SHA-256 каждого файла Storage с исходным volume;
-6. удаляет временную БД и volume.
+1. скачивает encrypted bundle (или использует локальный encrypted bundle), расшифровывает его приватным age identity и сверяет SHA-256 manifest и целостность gzip/tar;
+2. восстанавливает SQL dump во временную БД с префиксом `conditera_restore_verify_` на отдельном PG17;
+3. сравнивает набор пользовательских таблиц и точные количества строк с источником;
+4. распаковывает Storage архив во временный Docker volume;
+5. сравнивает SHA-256 каждого Storage-файла с исходным volume;
+6. удаляет только временную БД с защищённым префиксом и созданный временный volume.
 
-Для успешного восстановления целевой Supabase PG17 должен иметь совместимые расширения и bootstrap-роли. Это условие не заменяется наличием SQL dump.
+Целевой restore-кластер должен содержать совместимые Supabase extensions и роли. Нельзя указывать production source в качестве restore target. Скрипт отказывается работать, если source и restore URL указывают на один PostgreSQL host.
 
-## Production cutover и откат
+## Production release gate
 
-1. Назначить окно обслуживания и остановить запись приложения.
-2. Убедиться, что runtime и Storage контейнеры работают и имена соответствуют Compose.
-3. Создать backup bundle и скопировать его за пределы исходного Docker host.
-4. Выполнить полный restore rehearsal на отдельном PG17 кластере.
-5. Сверить Auth users, profiles, роли, миграционный ledger, заказы, payments/refunds, recipes, inventory, RLS, функции и реальные Storage objects.
-6. Проверить регистрацию, OAuth callback, корзину, checkout, webhook, возврат, загрузку/скачивание медиа, Realtime и CMS.
-7. Только после прохождения сверок переключать production traffic.
+Production backup/restore не считается готовым, пока владелец не предоставил реальные S3 credentials, age recipient/private restore identity и отдельный PG17 shadow endpoint и не выполнен успешный restore rehearsal.
 
-Старые volumes нельзя удалять до завершения периода наблюдения. Нельзя подключать физический PG15 data directory к серверу PG17. Major upgrade выполняется логическим переносом, а не повторным использованием каталога данных.
+До переключения production traffic необходимо сверить Auth users, profiles, роли, миграционный ledger, заказы, payments/refunds, RLS, функции и реальные Storage objects, а также пройти регистрацию, OAuth, checkout, webhook, возвраты, загрузку/скачивание медиа и Realtime.
 
-**Запрещено** использовать `docker compose down -v`, `docker volume rm` или `docker system prune --volumes` в процессе миграции и восстановления. Не восстанавливать поверх действующего production volume или БД без отдельного проверенного cutover/rollback плана.
+Старые volumes нельзя удалять до завершения периода наблюдения. Нельзя подключать PG15 data directory к PG17. Запрещены `docker compose down -v`, `docker volume rm` и `docker system prune --volumes` во время миграции и восстановления.
 
-## Release gate
+## Фактическое ограничение
 
-Автоматический CI может проверить синтаксис скриптов и отдельные restore-сценарии, но это не доказывает, что резервная копия фактической production-БД создана и восстановлена. Production backup readiness считается подтверждённой только после выполнения этих команд на реальном runtime-хосте и сохранения manifest + restore evidence.
+Скрипты и release gates добавлены в репозиторий. Это ещё не доказательство существования внешней копии: без настоящего S3 endpoint/credentials и отдельного PG17 restore target backup/restore остаётся незавершённым.
