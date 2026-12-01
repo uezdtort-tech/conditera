@@ -59,6 +59,31 @@ bash scripts/ops/backup-supabase-runtime.sh
 
 ## Проверка восстановления на отдельном PG17
 
+Для отдельного restore-хоста используйте только автономный Compose-файл, без запуска production Supabase Runtime:
+
+```bash
+export BACKUP_RESTORE_PASSWORD='REPLACE_WITH_A_LONG_RANDOM_PASSWORD'
+export BACKUP_RESTORE_PORT=55432
+docker compose -f docker-compose.backup-restore-pg17.yml up -d
+```
+
+Source PostgreSQL production публикуется только на loopback порту `55431`. С restore-хоста поднимите SSH-туннель к production-хосту:
+
+```bash
+ssh -N -L 55431:127.0.0.1:55431 <production-user>@<production-host>
+```
+
+На restore-хосте задайте `BACKUP_DATABASE_URL` через этот туннель, `BACKUP_RESTORE_DATABASE_URL` на локальный restore-кластер `127.0.0.1:55432`, S3 read credentials и `BACKUP_AGE_IDENTITY_FILE` с приватной age identity. Приватный ключ остаётся только на restore-хосте.
+
+Затем выполните проверку полного комплекта из S3:
+
+```bash
+./scripts/ops/verify-supabase-runtime-backup.sh \
+  "s3://<bucket>/<prefix>" \
+  "<conditera-supabase-UTC-timestamp>"
+```
+
+
 Для restore host требуются `age`, PostgreSQL 17 client (`psql`) и приватный identity-файл, соответствующий `BACKUP_AGE_RECIPIENT`. Приватный ключ хранить отдельно от production host, репозитория и S3 bucket; задавать только через `BACKUP_AGE_IDENTITY_FILE`.
 
 Требуются:
