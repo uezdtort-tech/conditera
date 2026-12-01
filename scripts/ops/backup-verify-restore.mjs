@@ -149,7 +149,7 @@ async function verifyFullArtifactManifest(sqlBackupPath) {
   if (manifest.format !== "conditera-full-backup-v1" || manifest.databaseEngine !== "PostgreSQL 17") {
     throw new Error("Unsupported or invalid full backup manifest");
   }
-  if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length < 4) {
+  if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length < 3) {
     throw new Error("Full backup manifest does not contain SQL and both object-storage snapshots");
   }
   const listed = new Set();
