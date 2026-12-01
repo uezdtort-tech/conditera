@@ -226,19 +226,6 @@ if [ "$MODE_LABEL" = "production" ]; then
 fi
 
 if [ "$MODE_LABEL" = "production" ]; then
-  BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
-  if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
-    err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
-  fi
-  check_secret_value "APP_DATABASE_PASSWORD" "$(get_env "APP_DATABASE_PASSWORD")" 32
-  check_secret_value "BACKUP_DATABASE_PASSWORD" "$(get_env "BACKUP_DATABASE_PASSWORD")" 32
-  check_secret_value "POSTGRES_PASSWORD" "$(get_env "POSTGRES_PASSWORD")" 32
-  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "$(get_env "APP_DATABASE_PASSWORD")"
-  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "supabase_admin" "$(get_env "POSTGRES_PASSWORD")"
-  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "$(get_env "BACKUP_DATABASE_PASSWORD")"
-fi
-
-if [ "$MODE_LABEL" = "production" ]; then
   S3_ENDPOINT=$(get_env "BACKUP_S3_ENDPOINT")
   AGE_RECIPIENT=$(get_env "BACKUP_AGE_RECIPIENT")
   if [[ ! "$S3_ENDPOINT" =~ ^https://[^[:space:]]+$ ]]; then
@@ -266,6 +253,19 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [[ -n "$SOURCE_HOST" && "$SOURCE_HOST" == "$RESTORE_HOST" ]]; then
     err "BACKUP_RESTORE_DATABASE_URL должен указывать на отдельный PostgreSQL cluster, не на тот же host"
   fi
+fi
+
+if [ "$MODE_LABEL" = "production" ]; then
+  BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
+  if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
+    err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
+  fi
+  check_secret_value "APP_DATABASE_PASSWORD" "$(get_env "APP_DATABASE_PASSWORD")" 32
+  check_secret_value "BACKUP_DATABASE_PASSWORD" "$(get_env "BACKUP_DATABASE_PASSWORD")" 32
+  check_secret_value "POSTGRES_PASSWORD" "$(get_env "POSTGRES_PASSWORD")" 32
+  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "$(get_env "APP_DATABASE_PASSWORD")"
+  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "supabase_admin" "$(get_env "POSTGRES_PASSWORD")"
+  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "$(get_env "BACKUP_DATABASE_PASSWORD")"
 fi
 echo ""
 
