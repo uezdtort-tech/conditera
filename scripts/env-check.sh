@@ -234,10 +234,6 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [[ ! "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
     err "BACKUP_AGE_RECIPIENT должен быть корректным age public recipient"
   fi
-  BACKUP_LOCAL_ONLY=$(get_env "BACKUP_ALLOW_LOCAL_ONLY")
-  if [[ "$BACKUP_LOCAL_ONLY" != "false" ]]; then
-    err "BACKUP_ALLOW_LOCAL_ONLY должен быть false: production backup обязан выгружаться во внешнее S3"
-  fi
   if ! command -v age >/dev/null 2>&1; then
     err "Для client-side backup encryption установите age на production Docker host"
   fi
@@ -256,6 +252,10 @@ if [ "$MODE_LABEL" = "production" ]; then
 fi
 
 if [ "$MODE_LABEL" = "production" ]; then
+  BACKUP_LOCAL_ONLY=$(get_env "BACKUP_ALLOW_LOCAL_ONLY")
+  if [[ "$BACKUP_LOCAL_ONLY" != "false" ]]; then
+    err "BACKUP_ALLOW_LOCAL_ONLY должен быть false: production backup обязан выгружаться во внешнее S3"
+  fi
   BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
   if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
     err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
