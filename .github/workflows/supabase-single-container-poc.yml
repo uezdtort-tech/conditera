@@ -148,7 +148,7 @@ jobs:
           assert set(config["services"]) == {"backup-restore"}
           service = config["services"]["backup-restore"]
           assert service["image"] == "supabase/postgres:17.12.0.005"
-          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55432" and p.get("target") == 5432 for p in service.get("ports", []))
+          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55433" and p.get("target") == 5432 for p in service.get("ports", []))
           assert "conditera_backup_restore_pg17_data" in config["volumes"]
           print("Standalone restore host is a single isolated PG17 service bound only to loopback.")
           PY
