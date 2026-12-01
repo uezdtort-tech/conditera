@@ -101,7 +101,7 @@ if ! docker run --rm -v "$STORAGE_VOLUME:/source:ro" alpine:3.21 \
   sh -ec 'cd /source && find . -type f -exec sha256sum {} \; | sort' > "$STORAGE_FILES_MANIFEST"; then
   fail "cannot create Storage per-file checksum manifest"
 fi
-[[ -s "$STORAGE_FILES_MANIFEST" ]] || fail "Storage per-file checksum manifest is empty"
+[[ -f "$STORAGE_FILES_MANIFEST" ]] || fail "Storage per-file checksum manifest was not created"
 
 DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
 GLOBALS_SHA="$(sha256sum "$GLOBALS_FILE" | awk '{print $1}')"
