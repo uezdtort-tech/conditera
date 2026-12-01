@@ -125,6 +125,18 @@ jobs:
           assert any(v.get("target") == "/app/backups" and "conditera_backup_data" in v.get("source", "") for v in web.get("volumes", []))
           print("Single-container Compose overlay is valid; legacy Supabase services are profiled; Caddy DNS alias and isolated PG17 volumes are present.")
           PY
+          docker compose -f docker-compose.backup-restore-pg17.yml config --format json > /tmp/conditera-restore-pg17.json
+          python3 - <<'PY'
+          import json
+          with open("/tmp/conditera-restore-pg17.json", encoding="utf-8") as stream:
+              config = json.load(stream)
+          assert set(config["services"]) == {"backup-restore"}
+          service = config["services"]["backup-restore"]
+          assert service["image"] == "supabase/postgres:17.12.0.005"
+          assert any(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == "55432" and p.get("target") == 5432 for p in service.get("ports", []))
+          assert "conditera_backup_restore_pg17_data" in config["volumes"]
+          print("Standalone restore host is a single isolated PG17 service bound only to loopback.")
+          PY
           node scripts/compose-single-runtime.mjs config
           if node scripts/compose-single-runtime.mjs --profile legacy-supabase config; then echo "Launcher must reject legacy profiles" >&2; exit 1; fi
           if node scripts/compose-single-runtime.mjs down --volumes; then echo "Launcher must protect named volumes" >&2; exit 1; fi
