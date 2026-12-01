@@ -53,28 +53,6 @@ jobs:
           --health-retries 15
           --health-start-period 45s
     env:
-          GOTRUE_API_HOST: 0.0.0.0
-          GOTRUE_API_PORT: 9999
-          API_EXTERNAL_URL: http://localhost:3000
-          GOTRUE_DB_DRIVER: postgres
-          GOTRUE_DB_DATABASE_URL: ${{ format('postgres://supabase_auth_admin:ci-pg17-{0}@postgres:5432/conditera?search_path=auth', github.run_id) }}
-          GOTRUE_SITE_URL: http://localhost:3000
-          GOTRUE_URI_ALLOW_LIST: http://localhost:3000/**,http://127.0.0.1:3000/**
-          GOTRUE_DISABLE_SIGNUP: "false"
-          GOTRUE_ENABLE_SIGNUP: "true"
-          GOTRUE_ENABLE_EMAIL_SIGNUP: "true"
-          GOTRUE_ENABLE_EMAIL_AUTOCONFIRM: "true"
-          GOTRUE_ENABLE_SMS_SIGNUP: "false"
-          GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-          GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
-          GOTRUE_JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
-          GOTRUE_JWT_EXP: 3600
-          GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-          GOTRUE_JWT_ADMIN_GROUPS: "service_role,admin"
-          GOTRUE_SMTP_ADMIN_EMAIL: noreply@conditera.test
-        ports:
-          - 9999:9999
-    env:
       NODE_VERSION: "26"
       JWT_SECRET: ${{ 'e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa' }}
       JWT_REFRESH_SECRET: ${{ 'e2e_test_refresh_secret_32_chars_min_aaaaaaaaaa' }}
