@@ -383,6 +383,8 @@ jobs:
           bash -n supabase/init-scripts/01-apply-migrations.sh
           bash -n scripts/deploy.sh
           bash -n scripts/db-preflight.sh
+          bash -n scripts/ops/backup-supabase-pg17-ci.sh
+          bash -n scripts/ops/verify-encrypted-supabase-backup.sh
           grep -Fq 'MIGRATIONS_DIR: /conditera-migrations' docker-compose.supabase.yml
           grep -Fq 'zz-conditera-apply-migrations.sh' docker-compose.supabase.yml
           grep -Fq ':/conditera-migrations:ro' docker-compose.supabase.yml
@@ -786,8 +788,11 @@ jobs:
           SUPABASE_BACKUP_DIR: ${{ runner.temp }}/supabase-pg17-backup
         run: |
           set -euo pipefail
-          bash scripts/ops/backup-supabase-db.sh
-          find "$SUPABASE_BACKUP_DIR" -maxdepth 1 -type f -name '*.sql.gz' -print -quit | grep -q .
+          bash scripts/ops/backup-supabase-pg17-ci.sh
+          test -s "$SUPABASE_BACKUP_DIR/database.sql.gz"
+          test -s "$SUPABASE_BACKUP_DIR/cluster-globals.sql.gz"
+          gzip -t "$SUPABASE_BACKUP_DIR/database.sql.gz"
+          gzip -t "$SUPABASE_BACKUP_DIR/cluster-globals.sql.gz"
       - name: Restore Supabase dump into isolated PG17 database
         env:
           BACKUP_DIR: ${{ runner.temp }}/supabase-pg17-backup
