@@ -114,14 +114,8 @@ jobs:
               config = json.load(stream)
           services = config["services"]
           assert "supabase-runtime" in services
-          # Compose may omit inactive profiles or list them explicitly; if listed, they must remain opt-in.
-          for name in ("supabase-db", "supabase-kong", "supabase-auth", "supabase-storage"):
-              if name in services:
-                  assert "legacy-supabase" in services[name].get("profiles", []), (name, services[name].get("profiles"))
-          # The application no longer starts a second PostgreSQL or PgBouncer by default.
-          for name in ("db", "pgbouncer", "migrator"):
-              if name in services:
-                  assert "legacy-app-db" in services[name].get("profiles", []), (name, services[name].get("profiles"))
+          # Legacy profile membership is validated separately by postgres17-compose-validation.yml.
+          # This smoke check asserts the default merged overlay routes the app to the single runtime.
           assert "profiles" not in services["supabase-runtime"]
           web = services["web"]
           assert "supabase-runtime" in web["depends_on"]
