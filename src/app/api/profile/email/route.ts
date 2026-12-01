@@ -37,26 +37,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Новый email совпадает с текущим" }, { status: 400 });
     }
 
-    const { data: existing, error: existingError } = await supabaseAdmin
+    const { data: existing } = await supabaseAdmin
       .from("profiles")
       .select("id")
       .eq("email", normalizedEmail)
       .neq("id", user.id)
       .maybeSingle();
-    if (existingError) {
-      console.error("[profile/email] duplicate-email lookup failed:", existingError.message);
-      return NextResponse.json({ error: "Не удалось проверить новый email. Повторите попытку позже." }, { status: 503 });
-    }
     if (existing) {
       return NextResponse.json({ error: "Этот email уже используется другим аккаунтом" }, { status: 409 });
     }
 
     const probe = createSupabaseAuthProbeClient();
-    const { data: verified, error: verifyError } = await probe.auth.signInWithPassword({
+    const { error: verifyError } = await probe.auth.signInWithPassword({
       email: user.email,
       password,
     });
-    if (verifyError || !verified.user || verified.user.id !== user.id || !verified.session) {
+    if (verifyError) {
+      return NextResponse.json({ error: "Текущий пароль неверен" }, { status: 403 });
+    }
+    const { data: verifiedUser, error: verifiedUserError } = await probe.auth.getUser();
+    const { data: verifiedSession, error: verifiedSessionError } = await probe.auth.getSession();
+    if (verifiedUserError || verifiedSessionError || verifiedUser.user?.id !== user.id || !verifiedSession.session) {
       return NextResponse.json({ error: "Текущий пароль неверен" }, { status: 403 });
     }
     const { error: probeSignOutError } = await probe.auth.signOut({ scope: "local" });
@@ -87,7 +88,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
 
-    const emailRedirectTo = new URL("/auth/callback?flow=email_change&returnTo=/dashboard", request.url).toString();
+    const emailRedirectTo = new URL("/auth/callback?flow=magic&returnTo=/dashboard", request.url).toString();
     const { error } = await supabase.auth.updateUser(
       { email: normalizedEmail },
       { emailRedirectTo },
