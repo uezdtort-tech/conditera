@@ -69,7 +69,7 @@ The source database connection traverses the SSH tunnel. The restore database is
 Run the full restore rehearsal against the off-host bundle:
 
 ```bash
-bash scripts/ops/verify-supabase-runtime-backup.sh \
+bash scripts/ops/verify-supabase-runtime-backup-remote.sh \
   "s3://<bucket>/conditera/supabase" \
   "<conditera-supabase-UTC-timestamp>"
 ```
