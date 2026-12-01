@@ -14,6 +14,9 @@
 -- ====================================================================
 
 -- ===== 1. Расширения =====
+-- Vanilla PostgreSQL 17 CI does not pre-create Supabase's extensions schema.
+-- On Supabase this is a safe no-op; on clean PG17 it makes extension placement deterministic.
+CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA extensions;
