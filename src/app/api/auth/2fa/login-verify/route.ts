@@ -294,6 +294,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "GoTrue access token has no session_id claim" }, { status: 503 });
     }
 
+    // Load active roles only after the native GoTrue session is restored.
+    const roles = await getUserRoles(user.id);
+
     // Sanitize response
     const safeUser: SanitizedUser = {
       id: user.id,
