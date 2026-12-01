@@ -6,14 +6,14 @@
 -- mirrors the post-migration local fixup but must exist during ordered migrations.
 CREATE OR REPLACE FUNCTION public.app_is_admin() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
-AS $
+AS $app_is_admin$
   SELECT EXISTS (
     SELECT 1 FROM public.user_roles ur
     WHERE ur.user_id = auth.uid()
       AND ur.role IN ('ADMIN', 'SUPER_ADMIN')
       AND ur.is_active = TRUE
   );
-$;
+$app_is_admin$;
 REVOKE ALL ON FUNCTION public.app_is_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.app_is_admin() TO authenticated, service_role;
 
