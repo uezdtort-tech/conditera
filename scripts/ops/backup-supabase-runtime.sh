@@ -88,10 +88,21 @@ docker run --rm \
 docker run --rm -v "$TMP_DIR:/backup:ro" alpine:3.21 sh -ec 'tar -tzf /backup/storage-objects.tar.gz >/dev/null' \
   || fail "Storage archive integrity check failed"
 
+# Capture a per-file source manifest while the real Storage volume is mounted
+# read-only. The restore host can verify extracted files without Docker access
+# to the production Storage volume or its private Docker daemon.
+STORAGE_FILES_MANIFEST="$TMP_DIR/storage-files.sha256"
+docker run --rm -v "$STORAGE_VOLUME:/source:ro" alpine:3.21 \
+  sh -ec 'cd /source && find . -type f -exec sha256sum {} \\; | sort' > "$STORAGE_FILES_MANIFEST" \
+  || fail "cannot create Storage per-file checksum manifest"
+
 DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
 STORAGE_SHA="$(sha256sum "$STORAGE_FILE" | awk '{print $1}')"
+STORAGE_FILES_SHA="$(sha256sum "$STORAGE_FILES_MANIFEST" | awk '{print $1}')"
 DB_SIZE="$(wc -c < "$DB_FILE" | tr -d ' ')"
 STORAGE_SIZE="$(wc -c < "$STORAGE_FILE" | tr -d ' ')"
+STORAGE_FILES_SIZE="$(wc -c < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
+STORAGE_FILES_COUNT="$(wc -l < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
 
 cat > "$TMP_DIR/manifest.txt" <<EOF
 created_utc=$TIMESTAMP
@@ -108,12 +119,16 @@ storage_volume=$STORAGE_VOLUME
 storage_archive=storage-objects.tar.gz
 storage_archive_bytes=$STORAGE_SIZE
 storage_archive_sha256=$STORAGE_SHA
+storage_file_manifest=storage-files.sha256
+storage_file_manifest_bytes=$STORAGE_FILES_SIZE
+storage_file_manifest_sha256=$STORAGE_FILES_SHA
+storage_files_count=$STORAGE_FILES_COUNT
 format=postgresql-plain-sql-gzip+supabase-storage-tar-gzip
 cluster_globals=NOT_INCLUDED
 database_roles=NOT_INCLUDED
 database_acl=NOT_INCLUDED
 EOF
-chmod 600 "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+chmod 600 "$DB_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
 
 # Encrypt every artifact before persistent storage or off-host upload. The
 # private age identity is never required on the production backup host.
@@ -121,8 +136,9 @@ chmod 600 "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
 command -v age >/dev/null 2>&1 || fail "age is required for client-side backup encryption"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/database.sql.gz.age" "$DB_FILE" || fail "database dump encryption failed"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-objects.tar.gz.age" "$STORAGE_FILE" || fail "Storage archive encryption failed"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-files.sha256.age" "$STORAGE_FILES_MANIFEST" || fail "Storage file manifest encryption failed"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/manifest.txt.age" "$TMP_DIR/manifest.txt" || fail "manifest encryption failed"
-rm -f "$DB_FILE" "$STORAGE_FILE" "$TMP_DIR/manifest.txt"
+rm -f "$DB_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
 chmod 600 "$TMP_DIR/"*.age
 mv "$TMP_DIR" "$FINAL_DIR"
 
@@ -149,7 +165,7 @@ else
     || fail "remote manifest verification failed"
   REMOTE_OBJECTS="$(AWS_DEFAULT_REGION="$S3_REGION" aws s3 ls "$REMOTE_URI" --recursive "${S3_ARGS[@]}")" \
     || fail "cannot list uploaded S3 backup objects"
-  for artifact in database.sql.gz.age storage-objects.tar.gz.age manifest.txt.age; do
+  for artifact in database.sql.gz.age storage-objects.tar.gz.age storage-files.sha256.age manifest.txt.age; do
     grep -Fq "$artifact" <<< "$REMOTE_OBJECTS" || fail "uploaded S3 backup is missing $artifact"
   done
   echo "off_host_backup=$REMOTE_URI"
