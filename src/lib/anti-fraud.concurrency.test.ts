@@ -34,8 +34,11 @@ const hoisted = vi.hoisted(() => {
     const chain: Record<string, unknown> = {}
     chain.insert = vi.fn((row: Row) => {
       records.push(row)
-      return Promise.resolve({ error: null })
+      return chain
     })
+    chain.single = vi.fn(() =>
+      Promise.resolve({ data: { id: 'fraud-log-test-id' }, error: null })
+    )
     chain.select = vi.fn(() => chain)
     chain.eq = (k: string, v: string) => {
       filters.push([k, v])
