@@ -13,8 +13,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   if (accessToken) {
     const payload = await verifyAccessToken(accessToken);
-    const userId = payload?.userId || (payload as { sub?: string } | null)?.sub;
-    const sessionId = payload?.session_id;
+    const rawUserId = payload?.userId || (payload as { sub?: unknown } | null)?.sub;
+    const rawSessionId = payload?.session_id;
+    const userId = typeof rawUserId === "string" ? rawUserId : null;
+    const sessionId = typeof rawSessionId === "string" ? rawSessionId : null;
     if (userId && sessionId) {
       const revoked = await revokeUserSession(sessionId, userId, "user_logout");
       if (!revoked) {
