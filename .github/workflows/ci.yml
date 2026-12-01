@@ -649,13 +649,13 @@ jobs:
           SQL
 
 
-  backup-restore-pg18:
-    name: Full backup and restore verification on PostgreSQL 18
+  backup-restore-pg17:
+    name: Full backup and restore verification on PostgreSQL 17
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
       source:
-        image: postgres:18-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: conditera
           POSTGRES_PASSWORD: ${{ 'ci-only-password' }}
@@ -668,7 +668,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
       restore:
-        image: postgres:18-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: conditera
           POSTGRES_PASSWORD: ${{ 'ci-only-password' }}
@@ -716,7 +716,7 @@ jobs:
           INSERT INTO public.inventory_items VALUES
             ('00000000-0000-4000-8000-000000000021', 250.5);
           SQL
-      - name: Verify full pg_dump and real restore into separate PostgreSQL 18 cluster
+      - name: Verify full pg_dump and real restore into separate PostgreSQL 17 cluster
         env:
           NODE_ENV: test
           BACKUP_REQUIRE_FULL_RESTORE: "true"
