@@ -8,7 +8,7 @@ CREATE POLICY uploads_insert_owner_or_admin ON public.uploads
   FOR INSERT TO authenticated
   WITH CHECK (
     uploaded_by = auth.uid()::text
-    OR public.is_admin(auth.uid())
+    OR public.app_is_admin()
   );
 
 DROP POLICY IF EXISTS "uploads_delete_owner" ON public.uploads;
@@ -16,14 +16,14 @@ CREATE POLICY uploads_delete_owner_or_admin ON public.uploads
   FOR DELETE TO authenticated
   USING (
     uploaded_by = auth.uid()::text
-    OR public.is_admin(auth.uid())
+    OR public.app_is_admin()
   );
 
 CREATE POLICY uploads_select_owner_or_admin ON public.uploads
   FOR SELECT TO authenticated
   USING (
     uploaded_by = auth.uid()::text
-    OR public.is_admin(auth.uid())
+    OR public.app_is_admin()
   );
 
 -- Current application consumers use the server upload API; do not expose this
