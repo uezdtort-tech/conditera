@@ -98,6 +98,7 @@ GLOBALS_FILE="$TMP_DIR/$GLOBALS_NAME"
 [[ -s "$GLOBALS_FILE" ]] || fail "cluster globals dump is missing or empty"
 [[ -s "$STORAGE_FILE" ]] || fail "Storage archive is missing or empty"
 [[ -f "$STORAGE_MANIFEST_FILE" ]] || fail "Storage per-file manifest is missing"
+gzip -t "$GLOBALS_FILE" || fail "cluster globals gzip integrity check failed"
 
 ACTUAL_DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
 ACTUAL_GLOBALS_SHA="$(sha256sum "$GLOBALS_FILE" | awk '{print $1}')"
