@@ -20,7 +20,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createTfaLoginToken } from "@/lib/auth";
 
 import { clearSessionCookies, setSessionCookies } from "@/lib/session-cookies";
-import { createUserSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
+import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import { isPlaceholderValue } from "@/lib/placeholder-value";
 
 type Provider = "google" | "yandex" | "vk";
@@ -304,6 +304,7 @@ async function handleOAuthCallback(
   if (!config) return finishRedirect("Провайдер не настроен", provider, returnTo, secureCookies);
 
   let createdUserForRollback: string | null = null;
+  let unregisteredSessionTokens: { access_token: string; refresh_token: string } | null = null;
   try {
     const code = searchParams.get("code");
     const state = searchParams.get("state");
@@ -544,6 +545,10 @@ async function handleOAuthCallback(
         refresh_token: verifiedOtp.session.refresh_token,
         user: { id: verifiedOtp.user.id },
       };
+      unregisteredSessionTokens = {
+        access_token: verifiedOtp.session.access_token,
+        refresh_token: verifiedOtp.session.refresh_token,
+      };
     }
 
     if (!nativeSession) throw new Error("OAuth GoTrue session was not established");
@@ -575,6 +580,9 @@ async function handleOAuthCallback(
         maxAge: 5 * 60,
         path: "/api/auth/2fa/oauth-challenge",
       });
+      // The encrypted 2FA challenge now owns these tokens; the second-factor
+      // endpoint will either register or revoke this exact GoTrue session.
+      unregisteredSessionTokens = null;
       createdUserForRollback = null;
       return challengeResponse;
     }
@@ -585,9 +593,14 @@ async function handleOAuthCallback(
       refresh_token: nativeSession.refresh_token,
     });
     await createUserSession(userId, request, "oauth", claims.session_id);
+    unregisteredSessionTokens = null;
     createdUserForRollback = null;
     return finalResponse;
   } catch (error: unknown) {
+    if (unregisteredSessionTokens) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens);
+      unregisteredSessionTokens = null;
+    }
     const detail = error instanceof Error ? error.message : String(error);
     console.error("[oauth/" + provider + "/callback]", detail);
     if (createdUserForRollback) {
