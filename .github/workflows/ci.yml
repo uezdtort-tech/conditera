@@ -480,9 +480,8 @@ jobs:
           docker cp supabase/init-scripts/01-apply-migrations.sh "$SVC":/init-scripts/
 
       - name: Bootstrap minimal Supabase Storage schema for migration contract
-        # В runtime эти таблицы создаёт Supabase Storage API. В миграционном CI
-        # сервис Storage не поднимается, поэтому готовим только структуру,
-        # необходимую миграции 0026 (не имитируем поведение Storage API).
+        # В runtime эти таблицы создаёт Supabase Storage API. CI не поднимает Storage,
+        # поэтому создаём только минимальный контракт, который использует миграция 0026.
         run: |
           SVC="${{ job.services.postgres.id }}"
           docker exec -i "$SVC" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 <<'SQL'
@@ -504,13 +503,28 @@ jobs:
           CREATE OR REPLACE FUNCTION storage.foldername(name text)
           RETURNS text[]
           LANGUAGE sql IMMUTABLE
-          AS $
-            SELECT string_to_array(
-              trim(both '/' from regexp_replace(name, '/[^/]*
-          docker exec "$SVC" psql -U supabase_admin -d postgres -tAc \
-            "SELECT count(*) FROM public.schema_migrations" > applied.txt
-          APPLIED=$(cat applied.txt)
-          TOTAL=$(ls supabase/migrations/*.sql | wc -l)
+          AS $$
+            SELECT CASE
+              WHEN array_length(parts, 1) > 1 THEN parts[1:array_length(parts, 1) - 1]
+              ELSE ARRAY[]::text[]
+            END
+            FROM (SELECT string_to_array(name, '/') AS parts) AS parsed;
+          $$;
+          SQL
+
+      - name: Apply all application migrations (ledger, fail-fast)
+        run: |
+          SVC="${{ job.services.postgres.id }}"
+          docker exec "$SVC" env \
+            PGUSER=supabase_admin \
+            PGDATABASE=postgres \
+            MIGRATIONS_DIR=/migrations \
+            SEEDS_DIR=/nonexistent \
+            SEED_MODE=none \
+            bash /init-scripts/01-apply-migrations.sh
+          APPLIED=$(docker exec "$SVC" psql -U supabase_admin -d postgres -tAc \
+            "SELECT count(*) FROM public.schema_migrations" | tr -d '[:space:]')
+          TOTAL=$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l | tr -d '[:space:]')
           echo "applied=$APPLIED total=$TOTAL"
           test "$APPLIED" -eq "$TOTAL" || { echo "FAIL: применены не все миграции"; exit 1; }
 
@@ -519,7 +533,7 @@ jobs:
           SVC="${{ job.services.postgres.id }}"
           docker exec "$SVC" bash /init-scripts/01-apply-migrations.sh \
             | tee rerun.log
-          if grep -qiE "Applying|applying" rerun.log; then
+          if grep -qiE "Applying|applying|Применяю" rerun.log; then
             echo "FAIL: повторный прогон пытался применять миграции повторно"; exit 1
           fi
           echo "OK: rerun no-op"
