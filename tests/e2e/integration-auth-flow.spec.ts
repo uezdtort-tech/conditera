@@ -99,15 +99,16 @@ test.describe('Integration: registration confirmation gate and auth boundary', (
     expect(body?.needsConfirmation).toBe(true)
     expect(body?.accessToken).toBeUndefined()
     expect(body?.refreshToken).toBeUndefined()
+    expect(response.headers()["set-cookie"] || "").not.toContain("cd_session")
     userId = body!.user.id
   })
 
   test('2. Session endpoint does not authenticate an unconfirmed registration', async ({ request }) => {
     expect(userId, 'registration did not return a GoTrue user id').toBeTruthy()
     const response = await request.get('/api/auth/session')
-    expect(response.status(), 'unconfirmed GoTrue user must not receive an application session').toBe(401)
+    expect(response.status()).toBe(200)
     const body = await response.json()
-    expect(body.user).toBeFalsy()
+    expect(body.user).toBeNull()
   })
 
   test('3. Refresh endpoint rejects a request without a confirmed GoTrue session', async ({ request }) => {
