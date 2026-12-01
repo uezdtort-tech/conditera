@@ -290,9 +290,9 @@ export function Header() {
     <>
       <TopPromoBar onNavigate={navigate} />
 
-      <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+      <header className="marketplace-header sticky top-0 z-40 w-full border-b border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/75">
         <div className="container mx-auto px-4">
-          <div className="flex h-16 items-center justify-between gap-3">
+          <div className="marketplace-header-main flex h-[4.5rem] items-center justify-between gap-1 sm:gap-3">
             {/* Logo */}
             <button onClick={() => navigateToView("home")} className="flex items-center gap-2 shrink-0 group" aria-label="Уездный кондитер — на главную">
               <img src="/logo.png" alt="Уездный кондитер" className="h-12 w-12 rounded-full object-cover shadow-md group-hover:scale-105 transition-transform" />
@@ -542,7 +542,7 @@ export function Header() {
         {/* ===== ВТОРАЯ СТРОКА — навигационное под-меню (десктоп) ===== */}
         <div className="hidden lg:block border-t border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
           <div className="container mx-auto px-4">
-            <nav className="flex items-center gap-0.5 h-11 overflow-x-auto">
+            <nav className="marketplace-primary-nav flex items-center gap-1 h-12 overflow-x-auto">
               {/* Каталог — мега-меню */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
