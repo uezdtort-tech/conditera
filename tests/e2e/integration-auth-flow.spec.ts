@@ -1,6 +1,6 @@
 /**
  * Интеграционный e2e тест — полный auth flow:
- * register → login → refresh → 2fa setup (CSRF-гейт)
+ * register → email confirmation gate → unauthenticated session → 2fa CSRF gate
  *
  * Использует Playwright's `request` fixture с baseURL из config.
  * Внимание: тесты создают реальные записи в БД (если доступна).
@@ -42,7 +42,7 @@ export const testPhone = `+7999${randomUUID().replace(/\D/g, '').padEnd(7, '0').
 const testPassword = 'TestPassword123!'
 const testName = 'E2E Test User'
 
-test.describe('Integration: full auth flow (порядок: register → login → refresh)', () => {
+test.describe('Integration: registration confirmation gate and auth boundary', () => {
   // Решение владельца 2026-10-17: register-лимит возвращён к исходным 3/час,
   // а реальная регистрация здесь жёстко падает на 429 (см. классификацию ниже).
   // Выделен собственный симулированный клиентский IP — прогон детерминирован
@@ -51,8 +51,6 @@ test.describe('Integration: full auth flow (порядок: register → login �
   // значение перезаписывает Caddy, подделка исключена (docs/DNS_SETUP.md).
   test.use({ extraHTTPHeaders: { 'x-real-ip': '10.20.0.22' } })
 
-  let accessToken: string | null = null
-  let sessionCookie: string | null = null
   let userId: string | null = null
 
   test('1. Register → creates GoTrue user', async ({ request }) => {
@@ -98,46 +96,23 @@ test.describe('Integration: full auth flow (порядок: register → login �
     }
 
     expect(body?.user).toBeDefined()
+    expect(body?.needsConfirmation).toBe(true)
     expect(body?.accessToken).toBeUndefined()
     expect(body?.refreshToken).toBeUndefined()
     userId = body!.user.id
   })
 
-  test('2. Login → returns native GoTrue access token', async ({ request }) => {
-    const response = await request.post('/api/auth/login', {
-      data: { email: uniqueEmail, password: testPassword },
-    })
-    // Контракт: сразу после успешной регистрации теми же учётными данными
-    // логин ОБЯЗАН вернуть 200. 401 здесь — провал регистрации (шаг 1) или
-    // потеря записи между шагами — честное падение, не skip.
-    expect(response.status(), 'login после успешной register обязан вернуть 200').toBe(200)
-    const json = await response.json()
-    expect(json.user).toBeDefined()
-    expect(json.accessToken).toBeDefined()
-    accessToken = json.accessToken
-    expect(json.refreshToken).toBeUndefined()
-    const setCookie = response.headers()["set-cookie"] || ""
-    const sessionMatch = setCookie.match(/sb-conditera-auth-token=([^;]+)/)
-    expect(sessionMatch, "login должен установить стандартную Supabase SSR-cookie").toBeTruthy()
-    sessionCookie = `sb-conditera-auth-token=${sessionMatch![1]}`
-    userId = json.user.id
+  test('2. Session endpoint does not authenticate an unconfirmed registration', async ({ request }) => {
+    expect(userId, 'registration did not return a GoTrue user id').toBeTruthy()
+    const response = await request.get('/api/auth/session')
+    expect(response.status(), 'unconfirmed GoTrue user must not receive an application session').toBe(401)
+    const body = await response.json()
+    expect(body.user).toBeFalsy()
   })
 
-  test('3. GoTrue refresh cookie → new access token', async ({ request }) => {
-    // Refresh token никогда не возвращается в JSON: Playwright request context
-    // получает его только через стандартную Supabase SSR-cookie.
-    expect(accessToken, 'login не выдал GoTrue access token').toBeTruthy();
-
-    expect(sessionCookie, 'login не установил GoTrue SSR-cookie').toBeTruthy()
-    const response = await request.post('/api/auth/refresh', {
-      data: {},
-      headers: { Cookie: sessionCookie! },
-    });
-    expect(response.status(), 'GoTrue refresh cookie должна обновлять сессию').toBe(200);
-    const json = await response.json();
-    expect(json.accessToken).toBeDefined();
-    expect(json.refreshToken).toBeUndefined();
-    accessToken = json.accessToken;
+  test('3. Refresh endpoint rejects a request without a confirmed GoTrue session', async ({ request }) => {
+    const response = await request.post('/api/auth/refresh', { data: {} })
+    expect(response.status(), 'refresh without a GoTrue refresh token must be rejected').toBe(400)
   })
 
   test('4. 2FA setup → returns QR code', async ({ request }) => {
