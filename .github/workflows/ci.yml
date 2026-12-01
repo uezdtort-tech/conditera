@@ -744,7 +744,11 @@ jobs:
           cat > "$RUNNER_TEMP/pgtools/psql" <<'SH'
           #!/usr/bin/env bash
           set -euo pipefail
-          exec docker exec -i -e "PGPASSWORD=${PGPASSWORD:-}" "$RESTORE_CONTAINER_ID" psql "$@"
+          args=()
+          for arg in "$@"; do
+            args+=("${arg//127.0.0.1:5433/127.0.0.1:5432}")
+          done
+          exec docker exec -i -e "PGPASSWORD=${PGPASSWORD:-}" "$RESTORE_CONTAINER_ID" psql "${args[@]}"
           SH
           chmod +x "$RUNNER_TEMP/pgtools/pg_dump" "$RUNNER_TEMP/pgtools/psql"
           export SOURCE_CONTAINER_ID="${{ job.services.source.id }}"
