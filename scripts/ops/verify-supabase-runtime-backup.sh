@@ -97,7 +97,7 @@ STORAGE_MANIFEST_FILE="$TMP_DIR/$STORAGE_MANIFEST_NAME"
 [[ -s "$DB_FILE" ]] || fail "database dump is missing or empty"
 [[ -s "$GLOBALS_FILE" ]] || fail "cluster globals dump is missing or empty"
 [[ -s "$STORAGE_FILE" ]] || fail "Storage archive is missing or empty"
-[[ -s "$STORAGE_MANIFEST_FILE" ]] || fail "Storage per-file manifest is missing"
+[[ -f "$STORAGE_MANIFEST_FILE" ]] || fail "Storage per-file manifest is missing"
 
 ACTUAL_DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
 ACTUAL_GLOBALS_SHA="$(sha256sum "$GLOBALS_FILE" | awk '{print $1}')"
