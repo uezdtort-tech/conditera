@@ -256,8 +256,8 @@ async function pgDumpBackup(
   } catch (error) {
     child.kill();
     try { unlinkSync(/* turbopackIgnore: true */ filepath); } catch { /* partial file cleanup */ }
-    for (const artifact of readdirSync(BACKUP_DIR).filter((name) => name.startsWith("backup-" + timestamp))) {
-      try { unlinkSync(join(BACKUP_DIR, artifact)); } catch { /* partial artifact cleanup */ }
+    for (const artifact of readdirSync(/* turbopackIgnore: true */ BACKUP_DIR).filter((name) => name.startsWith("backup-" + timestamp))) {
+      try { unlinkSync(join(/* turbopackIgnore: true */ BACKUP_DIR, artifact)); } catch { /* partial artifact cleanup */ }
     }
     throw error;
   }
