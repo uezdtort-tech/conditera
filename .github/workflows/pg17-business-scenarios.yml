@@ -52,9 +52,7 @@ jobs:
           --health-timeout 5s
           --health-retries 15
           --health-start-period 45s
-      gotrue:
-        image: supabase/gotrue:v2.164.0
-        env:
+    env:
           GOTRUE_API_HOST: 0.0.0.0
           GOTRUE_API_PORT: 9999
           API_EXTERNAL_URL: http://localhost:3000
@@ -112,14 +110,38 @@ jobs:
           # Keep credentials out of connection URLs so the repository secret scanner
           # does not treat a disposable CI service password as a leaked credential.
           echo "PGPASSWORD=ci-pg17-${{ github.run_id }}" >> "$GITHUB_ENV"
+          echo "PG17_HOST_PORT=$PG17_HOST_PORT" >> "$GITHUB_ENV"
           echo "DATABASE_URL=postgresql://supabase_admin@127.0.0.1:${PG17_HOST_PORT}/conditera" >> "$GITHUB_ENV"
           echo "PGURL=postgresql://supabase_admin@127.0.0.1:${PG17_HOST_PORT}/conditera" >> "$GITHUB_ENV"
           echo "ZV24_ADMIN_URL=postgresql://supabase_admin@127.0.0.1:${PG17_HOST_PORT}/postgres" >> "$GITHUB_ENV"
 
 
-      - name: Дождаться настоящего Supabase GoTrue
+      - name: Запустить Supabase GoTrue после готовности PostgreSQL 17
         shell: bash
         run: |
+          set -Eeuo pipefail
+          CONTAINER="conditera-pg17-gotrue-${GITHUB_RUN_ID}"
+          docker run -d --name "$CONTAINER" --network host \
+            -e GOTRUE_API_HOST=0.0.0.0 \
+            -e GOTRUE_API_PORT=9999 \
+            -e API_EXTERNAL_URL=http://localhost:3000 \
+            -e GOTRUE_DB_DRIVER=postgres \
+            -e "GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:${PGPASSWORD}@127.0.0.1:${PG17_HOST_PORT}/conditera?search_path=auth" \
+            -e GOTRUE_SITE_URL=http://localhost:3000 \
+            -e "GOTRUE_URI_ALLOW_LIST=http://localhost:3000/**,http://127.0.0.1:3000/**" \
+            -e GOTRUE_DISABLE_SIGNUP=false \
+            -e GOTRUE_ENABLE_SIGNUP=true \
+            -e GOTRUE_ENABLE_EMAIL_SIGNUP=true \
+            -e GOTRUE_ENABLE_EMAIL_AUTOCONFIRM=true \
+            -e GOTRUE_ENABLE_SMS_SIGNUP=false \
+            -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true \
+            -e GOTRUE_EXTERNAL_PHONE_ENABLED=false \
+            -e "GOTRUE_JWT_SECRET=${JWT_SECRET}" \
+            -e GOTRUE_JWT_EXP=3600 \
+            -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
+            -e GOTRUE_JWT_ADMIN_GROUPS=service_role,admin \
+            -e GOTRUE_SMTP_ADMIN_EMAIL=noreply@conditera.test \
+            supabase/gotrue:v2.164.0
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:9999/health >/dev/null; then
               echo "GoTrue health endpoint is ready"
@@ -127,8 +149,7 @@ jobs:
             fi
             sleep 2
           done
-          docker ps -a --filter ancestor=supabase/gotrue:v2.164.0
-          docker logs $(docker ps -aq --filter ancestor=supabase/gotrue:v2.164.0 | head -n 1) || true
+          docker logs "$CONTAINER" || true
           exit 1
 
       - name: Проверить все JSON-сценарии n8n и production allowlist
@@ -507,6 +528,11 @@ jobs:
           path: /tmp/conditera-pg17-next.log
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Очистить тестовый GoTrue container
+        if: always()
+        shell: bash
+        run: docker rm -f "conditera-pg17-gotrue-${{ github.run_id }}" >/dev/null 2>&1 || true
 
       - name: Сохранить отчёт Playwright
         if: always()
