@@ -321,7 +321,7 @@ describe("scanLineForSecrets B2 — test-fixture правило", () => {
   });
 
   it("вне тестового файла fixture-токены НЕ подавляют структурные находки", () => {
-    // AKIAIOSFODNN7EXAMPLE — канонический AWS docs-пример, содержит EXAMPLE,
+    // the canonical AWS documentation example key — канонический AWS docs-пример, содержит EXAMPLE,
     // но вне тестового файла структурный паттерн срабатывает безусловно
     expect(scanLineForSecrets(["AKIA", "IOSFODNN7EXAMPLE"].join("")).map((m) => m.category)).toEqual([
       "aws-access-key",
