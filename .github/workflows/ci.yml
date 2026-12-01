@@ -384,6 +384,9 @@ jobs:
           bash -n scripts/deploy.sh
           bash -n scripts/db-preflight.sh
           bash -n scripts/ops/backup-supabase-pg17-ci.sh
+          bash -n scripts/ops/backup-supabase-runtime.sh
+          bash -n scripts/ops/verify-supabase-runtime-backup.sh
+          bash -n scripts/ops/verify-supabase-runtime-backup-remote.sh
           grep -Fq 'MIGRATIONS_DIR: /conditera-migrations' docker-compose.supabase.yml
           grep -Fq 'zz-conditera-apply-migrations.sh' docker-compose.supabase.yml
           grep -Fq ':/conditera-migrations:ro' docker-compose.supabase.yml
