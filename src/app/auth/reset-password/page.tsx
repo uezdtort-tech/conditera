@@ -10,8 +10,6 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Lock, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabaseBrowser } from "@/lib/supabase/browser";
-import { useUpdatePassword } from "@/lib/supabase/use-auth";
 
 export default function ResetPasswordPage(): React.JSX.Element {
   const router = useRouter();
@@ -19,13 +17,13 @@ export default function ResetPasswordPage(): React.JSX.Element {
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(false);
   const [isSuccess, setIsSuccess] = React.useState(false);
-  const updatePassword = useUpdatePassword();
 
   React.useEffect(() => {
     // Проверяем, что у нас есть access_token от reset password ссылки
     const checkSession = async (): Promise<void> => {
-      const { data: { session } } = await supabaseBrowser.auth.getSession();
-      if (!session) {
+      const response = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
+      const sessionData = response.ok ? await response.json().catch(() => ({})) : {};
+      if (!sessionData?.user?.id) {
         // Нет сессии — значит пользователь не кликнул по ссылке из email
         toast.error("Ссылка недействительна", {
           description: "Запросите новую ссылку для сброса пароля",
@@ -48,16 +46,31 @@ export default function ResetPasswordPage(): React.JSX.Element {
     }
 
     setIsLoading(true);
-    updatePassword.mutate(
-      { newPassword: password },
-      {
-        onSuccess: () => {
-          setIsSuccess(true);
-          setTimeout(() => router.push("/dashboard"), 2000);
-        },
-        onSettled: () => setIsLoading(false),
-      }
-    );
+    try {
+      const response = await fetch("/api/auth/password/update", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: password }),
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Не удалось изменить пароль");
+
+      setIsSuccess(true);
+      toast.success("Пароль изменён", {
+        description: "Теперь вы можете войти с новым паролем.",
+      });
+
+      setTimeout(() => {
+        router.push("/dashboard");
+      }, 2000);
+    } catch (error) {
+      toast.error("Ошибка смены пароля", {
+        description: (error as Error).message,
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
