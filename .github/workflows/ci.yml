@@ -42,6 +42,7 @@ concurrency:
 
 env:
   NODE_VERSION: "26"
+  IP_HASH_SALT: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 jobs:
   # ===== 1. Lint + Type-check =====
