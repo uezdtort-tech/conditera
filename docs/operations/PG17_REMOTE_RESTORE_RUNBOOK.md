@@ -27,7 +27,7 @@ The restore verifier decrypts into a temporary directory, validates the PostgreS
 The canonical backup command is:
 
 ```bash
-bash scripts/ops/backup-supabase-runtime.sh
+bash scripts/ops/backup-supabase-runtime-offsite.sh
 ```
 
 A successful run requires upload to the configured off-host S3 bucket and remote object verification. A local encrypted directory alone is not production backup evidence.
