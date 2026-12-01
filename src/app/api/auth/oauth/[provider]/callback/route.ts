@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { createTfaLoginToken } from "@/lib/auth";
+import { createTfaLoginToken } from "@/lib/auth/tfa-challenge";
 
 import { clearSessionCookies, setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
