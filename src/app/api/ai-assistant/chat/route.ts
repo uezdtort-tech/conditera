@@ -110,15 +110,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // Роль контекста должна принадлежать самому пользователю.
-    const allowedRoleContexts = Array.isArray(user.roles) ? user.roles : [];
+    const allowedRoleContexts = (Array.isArray(user.roles) ? user.roles : []) as user_role[];
     if (allowedRoleContexts.length === 0) {
       return NextResponse.json({ error: "У аккаунта не назначена роль для AI-помощника" }, { status: 403 });
     }
-    if (body.role_context && !allowedRoleContexts.includes(body.role_context)) {
+    if (body.role_context && !allowedRoleContexts.includes(body.role_context as user_role)) {
       return NextResponse.json({ error: "Нельзя использовать контекст чужой роли" }, { status: 403 });
     }
     let roleContext: user_role =
-      body.role_context ??
+      (body.role_context as user_role | undefined) ??
       (allowedRoleContexts.includes("CUSTOMER") ? "CUSTOMER" : allowedRoleContexts[0]);
 
     // Получить или создать conversation
