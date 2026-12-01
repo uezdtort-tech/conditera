@@ -8,7 +8,7 @@ CREATE POLICY acceptances_select_published_or_participant
   FOR SELECT
   USING (
     user_id = auth.uid()
-    OR public.is_admin(auth.uid())
+    OR public.app_is_admin()
     OR EXISTS (
       SELECT 1
       FROM public.recipes recipe
