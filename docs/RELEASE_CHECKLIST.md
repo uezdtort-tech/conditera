@@ -106,3 +106,11 @@
 - [ ] Только после этого статус можно изменить на READY.
 
 **Текущий статус: NOT READY до завершения актуального PG17 CI и фактического запуска на целевом Windows ПК.**
+
+
+## 11. Off-host backup and separate PostgreSQL 17 restore
+
+- [ ] Encrypted database + Storage bundle uploaded to the configured S3-compatible off-host bucket.
+- [ ] Restore rehearsal passed on a separate PostgreSQL 17 cluster using [PG17 Remote Restore Runbook](operations/PG17_REMOTE_RESTORE_RUNBOOK.md).
+- [ ] Per-file Storage SHA-256 manifest and database schema/row-count comparison passed.
+- [ ] Age private identity remains only on the restore host; production contains only the public recipient.
