@@ -174,7 +174,7 @@ export async function POST(
         .eq("yookassa_payment_id", paymentId)
         .maybeSingle();
       const racedUrl = (racedPayment?.metadata as { confirmation_url?: string } | null)?.confirmation_url;
-      if (!racedLookupError && racedPayment?.order_id === row.order_id &&
+      if (!racedLookupError && racedPayment && racedPayment.order_id === row.order_id &&
           Number(racedPayment.amount) === Number(row.amount_rub) && racedUrl === paymentUrl) {
         return NextResponse.json({
           orderId: row.order_id,
