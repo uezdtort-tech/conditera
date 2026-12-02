@@ -119,6 +119,12 @@ export async function PATCH(
             { status: 422 }
           );
         }
+        if (actualUnit.toLowerCase() !== String(row.planned_unit).trim().toLowerCase()) {
+          return NextResponse.json(
+            { error: `Единица фактического выхода должна совпадать с плановой: ${row.planned_unit}` },
+            { status: 422 }
+          );
+        }
         updates.actual_qty = Math.round(actualQty * 1000) / 1000;
         updates.actual_unit = actualUnit;
         updates.completed_at = new Date().toISOString();
