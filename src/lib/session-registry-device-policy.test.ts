@@ -119,7 +119,7 @@ describe("personal account device-transfer protection", () => {
       }),
       "password",
       "33333333-3333-4333-8333-333333333333",
-    )).rejects.toThrow(NEW_DEVICE_LOGIN_BLOCKED);
+    )).rejects.toThrow(SESSION_POLICY_UNAVAILABLE);
 
     expect(mocked.inserts.some((x) => x.table === "user_sessions")).toBe(false);
   });
