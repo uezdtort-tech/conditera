@@ -104,6 +104,9 @@ export interface SerializedBatch {
   write_off_at?: string | null;
   planned_qty: number;
   planned_unit: string;
+  actual_qty?: number | null;
+  actual_unit?: string | null;
+  completed_at?: string | null;
   status: BatchStatus;
   notes: string | null;
   created_at: string;
