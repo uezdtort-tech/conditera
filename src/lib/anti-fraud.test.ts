@@ -195,6 +195,7 @@ const hoisted = vi.hoisted(() => {
   const calls: string[] = []
   const makeBuilder = () => {
     const builder: Record<string, unknown> = {}
+    builder.update = vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: null })) }))
     builder.insert = vi.fn(() => {
       calls.push('insert')
       return {
