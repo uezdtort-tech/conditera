@@ -142,11 +142,20 @@ export async function PATCH(
       .from("recipe_production_batches")
       .update(updates)
       .eq("id", row.id)
+      // Compare-and-set: конкурентный PATCH не должен перетирать переход,
+      // выполненный после первоначального чтения партии.
+      .eq("status", row.status)
       .select("*")
-      .single();
-    if (updErr || !updated) {
-      console.error("[production/batches/id] update failed:", updErr?.message);
+      .maybeSingle();
+    if (updErr) {
+      console.error("[production/batches/id] update failed:", updErr.message);
       return NextResponse.json({ error: "Не удалось обновить партию" }, { status: 500 });
+    }
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Партия уже изменилась в другом запросе. Обновите список и повторите действие." },
+        { status: 409 }
+      );
     }
 
     return NextResponse.json({ batch: serializeBatch(updated as unknown as BatchRowLite) });
