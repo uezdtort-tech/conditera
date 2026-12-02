@@ -193,8 +193,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       )
       .eq("payment_status", "escrow")
       .is("escrow_released_at", null)
-      .neq("status", "CANCELLED")
-      .neq("status", "REFUNDED")
+      .eq("status", "COMPLETED")
       .lt("created_at", cutoff.toISOString())
       .limit(BATCH_SIZE);
 
