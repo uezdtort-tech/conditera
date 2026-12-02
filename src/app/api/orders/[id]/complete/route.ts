@@ -71,16 +71,22 @@ export async function POST(
 
     // Repeat order foundation (ТЗ §38): событие + timestamp. Не CRM.
     const repeatAt = new Date(Date.now() + REPEAT_OFFER_DAYS * 86_400_000);
-    await recordEvent("order.repeat_offer_scheduled", {
-      entityType: "order",
-      entityId: id,
-      payload: {
-        orderNumber: order.number,
-        customerId: order.user_id,
-        suggestedAt: repeatAt.toISOString(),
-        repeatOf: null,
-      },
-    });
+    try {
+      await recordEvent("order.repeat_offer_scheduled", {
+        entityType: "order",
+        entityId: id,
+        payload: {
+          orderNumber: order.number,
+          customerId: order.user_id,
+          suggestedAt: repeatAt.toISOString(),
+          repeatOf: null,
+        },
+      });
+    } catch (eventError) {
+      // Заказ уже завершён в lifecycle engine; сбой вспомогательного
+      // события повторного заказа не должен возвращать клиенту ложный 500.
+      console.warn("[orders/complete] repeat offer event failed:", (eventError as Error).message);
+    }
 
     // ORDER_REVIEW_REQUEST создаётся правилом при следующем скане — форсируем
     void materializeOpsTasks(true).catch(() => {});
