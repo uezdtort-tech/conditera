@@ -672,6 +672,15 @@ export function CardFormDialog({
 // CreateBatchDialog — «Создать партию» от утверждённой версии карты
 // ============================================================================
 
+interface ProductionOrderLite {
+  id: string;
+  number: string | number | null;
+  status: string;
+  confectioner_id: string | null;
+  delivery_date: string | null;
+  items: Array<{ product_id: string | null; title: string | null; quantity: number }>;
+}
+
 interface CreateBatchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -679,6 +688,7 @@ interface CreateBatchDialogProps {
   approvedCards: SerializedCard[];
   /** Предвыбор карты (кнопка «Создать партию» в строке карты) */
   initialCardId?: string | null;
+  ownerId: string;
   /** Успех → родитель инвалидирует ["production-batches"] */
   onCreated: () => void;
 }
@@ -688,17 +698,42 @@ export function CreateBatchDialog({
   onOpenChange,
   approvedCards,
   initialCardId,
+  ownerId,
   onCreated,
 }: CreateBatchDialogProps) {
   const [cardId, setCardId] = useState("");
+  const [orderId, setOrderId] = useState("");
   const [plannedQty, setPlannedQty] = useState("");
   const [plannedUnit, setPlannedUnit] = useState<CanonicalUnit>("г");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const ordersQuery = useQuery({
+    queryKey: ["production-eligible-orders", ownerId],
+    queryFn: async (): Promise<ProductionOrderLite[]> => {
+      const res = await csrfFetch("/api/orders");
+      if (!res.ok) throw new Error(await apiError(res));
+      const json = await parseJson<{ orders?: ProductionOrderLite[] }>(res);
+      return (json?.orders ?? []).filter((order) =>
+        order.confectioner_id === ownerId && !["COMPLETED", "CANCELLED", "REFUNDED"].includes(order.status)
+      );
+    },
+    enabled: open && !!ownerId,
+    staleTime: 20_000,
+    retry: 1,
+  });
+
+  const selectedCard = approvedCards.find((card) => card.id === cardId) ?? null;
+  const eligibleOrders = useMemo(() => {
+    const orders = ordersQuery.data ?? [];
+    if (!selectedCard?.product_id) return orders;
+    return orders.filter((order) => order.items.some((item) => item.product_id === selectedCard.product_id));
+  }, [ordersQuery.data, selectedCard?.product_id]);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setOrderId("");
     setPlannedQty("");
     setPlannedUnit("г");
     setNotes("");
@@ -721,6 +756,7 @@ export function CreateBatchDialog({
           card_version_id: card.latest_card_version_id,
           planned_qty: qty,
           planned_unit: plannedUnit,
+          ...(orderId ? { order_id: orderId } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         }),
       });
@@ -784,6 +820,29 @@ export function CreateBatchDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Заказ (необязательно)</Label>
+              <Select value={orderId || "none"} onValueChange={(value) => setOrderId(value === "none" ? "" : value)} disabled={ordersQuery.isLoading || eligibleOrders.length === 0}>
+                <SelectTrigger className="h-11 w-full">
+                  <SelectValue placeholder={ordersQuery.isLoading ? "Загрузка заказов…" : "Без привязки к заказу"} />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <SelectItem value="none">Без привязки к заказу</SelectItem>
+                  {eligibleOrders.map((order) => (
+                    <SelectItem key={order.id} value={order.id}>
+                      Заказ №{order.number ?? order.id.slice(0, 8)} · {order.status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedCard?.product_id && !ordersQuery.isLoading && eligibleOrders.length === 0 && (
+                <p className="text-xs text-muted-foreground">Нет активных заказов на этот товар. Партию можно создать без привязки.</p>
+              )}
+              {ordersQuery.isError && (
+                <p className="text-xs text-muted-foreground">Не удалось загрузить заказы. Партию можно создать без привязки.</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
