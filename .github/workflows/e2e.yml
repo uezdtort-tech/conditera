@@ -112,12 +112,12 @@ env:
   # payment provider for browser/integration scenarios without live credentials.
   E2E_PAYMENT_STUB_ENABLED: "true"
   YANDEX_CLIENT_ID: e2e-yandex-client
-  YANDEX_OAUTH_REDIRECT: https://conditera.ru/api/auth/oauth/yandex/callback
+  YANDEX_OAUTH_REDIRECT: http://localhost:3000/api/auth/oauth/yandex/callback
   VK_CLIENT_ID: e2e-vk-client
-  VK_OAUTH_REDIRECT: https://conditera.ru/api/auth/oauth/vk/callback
+  VK_OAUTH_REDIRECT: http://localhost:3000/api/auth/oauth/vk/callback
   GOOGLE_CLIENT_ID: e2e-google-client
   GOOGLE_CLIENT_SECRET: ${{ github.run_id }}
-  GOOGLE_OAUTH_REDIRECT: https://conditera.ru/api/auth/oauth/google/callback
+  GOOGLE_OAUTH_REDIRECT: http://localhost:3000/api/auth/oauth/google/callback
   CI: "true"
 
 jobs:
@@ -249,15 +249,16 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Start application
+        timeout-minutes: 5
         run: |
           # Сохраняем stdout/stderr Next.js для диагностики серверных 500.
-          PORT=3000 HOSTNAME=0.0.0.0 node .next/standalone/server.js > /tmp/conditera-next.log 2>&1 &
+          PORT=3000 HOSTNAME=0.0.0.0 node scripts/start-standalone.mjs > /tmp/conditera-next.log 2>&1 &
           echo $! > /tmp/conditera-next.pid
           READY=0
           for i in {1..30}; do
             # theirs: STATUS-захват для диагностики; URL 127.0.0.1 (наш фикс
             # ::1-резолва localhost, см. E2E_BASE_URL ниже) — сервер слушает 0.0.0.0
-            STATUS="$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health || true)"
+            STATUS="$(curl --connect-timeout 2 --max-time 5 -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health || true)"
             if [ "$STATUS" = "200" ]; then
               echo "✓ Application is up"
               READY=1
