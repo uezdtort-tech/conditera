@@ -335,7 +335,7 @@ jobs:
 
       - name: Запустить приложение на PostgreSQL 17
         run: |
-          bun run start > /tmp/conditera-pg17-next.log 2>&1 &
+          node scripts/start-standalone.mjs > /tmp/conditera-pg17-next.log 2>&1 &
           echo $! > /tmp/conditera-pg17-next.pid
           READY=0
           for i in {1..45}; do
@@ -367,6 +367,7 @@ jobs:
         run: |
           if [ -f /tmp/conditera-pg17-next.log ]; then
             grep -E '\\[webhook\\]|\\[pgrst\\].*(payments|orders)|payment ledger|exact provider|Failed to fetch order' /tmp/conditera-pg17-next.log | tail -n 240 || true
+            docker logs "conditera-pg17-gotrue-${GITHUB_RUN_ID}" 2>&1 | tail -n 200 || true
           else
             echo "Next.js runtime log is missing"
           fi
