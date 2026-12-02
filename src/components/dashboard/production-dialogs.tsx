@@ -131,7 +131,11 @@ export interface BatchDetail {
     price_basis: string | null;
     computed_at: string | null;
   } | null;
-  write_off: { id: string; created_at: string } | null;
+  write_off: {
+    id: string;
+    created_at: string;
+    items: Array<{ item_id: string; quantity: number; unit: string | null }>;
+  } | null;
 }
 
 /** Ответ POST /api/production/cards/[id]/approve (201 новая версия | 200 идемпотентный replay) */
@@ -971,7 +975,12 @@ export function WriteOffDialog({ batchId, open, onOpenChange, onWrittenOff }: Wr
   useEffect(() => {
     if (!open || !detail) return;
     const next: Record<string, string> = {};
-    for (const it of detail.expected_items) next[it.item_id] = String(it.expected_qty);
+    for (const it of detail.expected_items) {
+      next[it.item_id] = detail.write_off ? "0" : String(it.expected_qty);
+    }
+    for (const item of detail.write_off?.items ?? []) {
+      next[item.item_id] = String(item.quantity);
+    }
     setQuantities(next);
     setError(null);
     setDeviations([]);
@@ -1164,7 +1173,7 @@ export function WriteOffDialog({ batchId, open, onOpenChange, onWrittenOff }: Wr
                     <TableCell>
                       {alreadyWritten ? (
                         <div className="text-right text-sm tabular-nums">
-                          {quantities[it.item_id] ?? String(it.expected_qty)} {it.unit}
+                          {quantities[it.item_id] ?? (alreadyWritten ? "0" : String(it.expected_qty))} {it.unit}
                         </div>
                       ) : (
                         <Input
