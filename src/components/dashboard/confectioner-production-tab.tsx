@@ -285,12 +285,7 @@ export function ConfectionerProductionTab() {
       const res = await csrfFetch(`/api/production/cards/${input.cardId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: input.status,
-          ...(input.status === "completed"
-            ? { actual_qty: input.actual_qty, actual_unit: input.actual_unit }
-            : {}),
-        }),
+        body: JSON.stringify({ status: input.status }),
       });
       if (!res.ok) throw new Error(await apiError(res));
       return input.status;
@@ -314,7 +309,12 @@ export function ConfectionerProductionTab() {
       const res = await csrfFetch(`/api/production/batches/${input.batchId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: input.status }),
+        body: JSON.stringify({
+          status: input.status,
+          ...(input.status === "completed"
+            ? { actual_qty: input.actual_qty, actual_unit: input.actual_unit }
+            : {}),
+        }),
       });
       if (!res.ok) throw new Error(await apiError(res));
     },
@@ -792,12 +792,29 @@ export function ConfectionerProductionTab() {
                                       variant="outline"
                                       size="sm"
                                       className="h-11"
-                                      onClick={() =>
+                                      onClick={() => {
+                                        const rawQty = window.prompt(
+                                          "Фактический выход готовой продукции:",
+                                          String(batch.planned_qty)
+                                        );
+                                        if (rawQty === null) return;
+                                        const actualQty = Number(rawQty.replace(",", "."));
+                                        if (!Number.isFinite(actualQty) || actualQty <= 0) {
+                                          toast.error("Укажите фактический выход больше нуля");
+                                          return;
+                                        }
+                                        const actualUnit = window.prompt(
+                                          "Единица измерения фактического выхода:",
+                                          batch.planned_unit
+                                        );
+                                        if (actualUnit === null || !actualUnit.trim()) return;
                                         patchBatchStatus.mutate({
                                           batchId: batch.id,
                                           status: "completed",
-                                        })
-                                      }
+                                          actual_qty: actualQty,
+                                          actual_unit: actualUnit.trim(),
+                                        });
+                                      }}
                                       disabled={patchBatchStatus.isPending || !woKnown}
                                       title={!woKnown ? "Сначала выполните списание сырья по технологической карте" : undefined}
                                     >
