@@ -128,7 +128,7 @@ async function api(method, path, { token, body, raw, extraHeaders } = {}) {
     headers["Content-Type"] = "application/json";
   }
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-    const r = await fetch(`${BASE}/api/csrf-token`, { headers: { "x-real-ip": RUN_IP } });
+    const r = await fetch(`${BASE}/api/csrf-token`, { headers: { "x-real-ip": RUN_IP }, signal: AbortSignal.timeout(15_000) });
     const j = await r.json().catch(() => ({}));
     const sc = r.headers.getSetCookie().find((c) => c.startsWith("csrf_token="));
     const cv = sc ? sc.split(";")[0].split("=").slice(1).join("=") : j.token;
@@ -139,6 +139,7 @@ async function api(method, path, { token, body, raw, extraHeaders } = {}) {
     method,
     headers,
     body: raw ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30_000),
   });
   const text = await res.text();
   let json;
