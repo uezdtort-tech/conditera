@@ -94,7 +94,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (orderId) {
       const { data: order, error: orderErr } = await supabaseAdmin
         .from("orders")
-        .select("id, confectioner_id")
+        .select("id, confectioner_id, status")
         .eq("id", orderId)
         .maybeSingle();
       if (orderErr) {
@@ -103,6 +103,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
       if (!order) {
         return NextResponse.json({ error: "Заказ не найден" }, { status: 422 });
+      }
+      if ((order as { status: string }).status !== "PREPARING") {
+        return NextResponse.json({ error: "Привязать партию можно только к заказу на этапе производства" }, { status: 409 });
       }
       // Заказ должен принадлежать кондитеру (или запрос от админа)
       if (
