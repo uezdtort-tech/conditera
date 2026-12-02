@@ -54,7 +54,7 @@ export async function POST(
     } catch {
       body = {};
     }
-    const executor = (body.executor ?? user.name ?? "staff").slice(0, 200);
+    const executor = (typeof body.executor === "string" ? body.executor : user.name ?? "staff").trim().slice(0, 200) || "staff";
 
     if (order.status !== "READY") {
       return NextResponse.json(
@@ -103,7 +103,7 @@ export async function POST(
             orderNumber: order.number,
             executor,
             handoffType: "courier",
-            code: body.code ? "provided" : null,
+            code: typeof body.code === "string" && body.code.trim() ? "provided" : null,
           },
         });
       } catch (eventError) {
