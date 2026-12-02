@@ -41,3 +41,14 @@ ON CONFLICT (id) DO UPDATE SET
   is_verified = true;
 
 -- 3. Роль не даём (бот не логинится) — только отправка сообщений через API.
+
+-- GoTrue scans these nullable token columns into strings; SQL-seeded users must use empty strings.
+UPDATE auth.users
+SET confirmation_token = COALESCE(confirmation_token, ''),
+    recovery_token = COALESCE(recovery_token, ''),
+    email_change_token = COALESCE(email_change_token, ''),
+    email_change = COALESCE(email_change, '')
+WHERE confirmation_token IS NULL
+   OR recovery_token IS NULL
+   OR email_change_token IS NULL
+   OR email_change IS NULL;
