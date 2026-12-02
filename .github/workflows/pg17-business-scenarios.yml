@@ -334,12 +334,13 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Запустить приложение на PostgreSQL 17
+        timeout-minutes: 5
         run: |
           node scripts/start-standalone.mjs > /tmp/conditera-pg17-next.log 2>&1 &
           echo $! > /tmp/conditera-pg17-next.pid
           READY=0
           for i in {1..45}; do
-            STATUS="$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health || true)"
+            STATUS="$(curl --connect-timeout 2 --max-time 5 -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health || true)"
             if [ "$STATUS" = "200" ]; then READY=1; break; fi
             sleep 2
           done
