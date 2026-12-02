@@ -253,24 +253,49 @@ export async function GET(
           (i) => [i.id, i]
         )
       );
-      expectedItems = normItems.map((n) => {
+      const grouped = new Map<string, {
+        item_id: string; name: string; unit: string; qty_per_unit: number;
+        waste_weight: number; expected_qty: number; is_optional: boolean;
+      }>();
+      for (const n of normItems) {
         const itemId = String(n.inventory_item_id);
         const qtyPerUnit = Number(n.qty_per_unit) || 0;
         const wastePct = Number(n.waste_pct) || 0;
         const inv = invById.get(itemId);
-        return {
-          item_id: itemId,
-          name: inv?.name ?? "Позиция склада",
-          unit: typeof n.unit === "string" && n.unit ? n.unit : (inv?.unit ?? "шт"),
-          qty_per_unit: qtyPerUnit,
-          waste_pct: wastePct,
-          is_optional: n.is_optional === true,
-          expected_qty:
-            Number.isFinite(plannedQty) && plannedQty > 0
-              ? Math.round(qtyPerUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000
-              : 0,
-        };
-      });
+        const unit = typeof n.unit === "string" && n.unit ? n.unit : (inv?.unit ?? "шт");
+        const expectedQty = Number.isFinite(plannedQty) && plannedQty > 0
+          ? Math.round(qtyPerUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000
+          : 0;
+        const current = grouped.get(itemId);
+        if (current) {
+          if (current.unit.toLowerCase() !== unit.toLowerCase()) {
+            return NextResponse.json({ error: "Одна складская позиция привязана к нормам в разных единицах измерения" }, { status: 422 });
+          }
+          current.qty_per_unit += qtyPerUnit;
+          current.waste_weight += qtyPerUnit * wastePct;
+          current.expected_qty = Math.round((current.expected_qty + expectedQty) * 1000) / 1000;
+          current.is_optional = current.is_optional && n.is_optional === true;
+        } else {
+          grouped.set(itemId, {
+            item_id: itemId,
+            name: inv?.name ?? "Позиция склада",
+            unit,
+            qty_per_unit: qtyPerUnit,
+            waste_weight: qtyPerUnit * wastePct,
+            expected_qty: expectedQty,
+            is_optional: n.is_optional === true,
+          });
+        }
+      }
+      expectedItems = [...grouped.values()].map((item) => ({
+        item_id: item.item_id,
+        name: item.name,
+        unit: item.unit,
+        qty_per_unit: Math.round(item.qty_per_unit * 1000) / 1000,
+        waste_pct: item.qty_per_unit > 0 ? Math.round(item.waste_weight / item.qty_per_unit * 100) / 100 : 0,
+        is_optional: item.is_optional,
+        expected_qty: item.expected_qty,
+      }));
     }
 
     // Фактическое списание партии (реестр-первый, 0071)
