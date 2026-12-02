@@ -677,6 +677,7 @@ export function ConfectionerProductionTab() {
                     <TableHeader className="sticky top-0 z-10 bg-card">
                       <TableRow>
                         <TableHead>Партия</TableHead>
+                        <TableHead>Заказ</TableHead>
                         <TableHead>Объём</TableHead>
                         <TableHead>Статус</TableHead>
                         <TableHead>Списание</TableHead>
@@ -698,6 +699,13 @@ export function ConfectionerProductionTab() {
                                   {batch.notes}
                                 </div>
                               )}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-sm">
+                              {batch.order_id
+                                ? batch.order_number !== null && batch.order_number !== undefined
+                                  ? `№${batch.order_number}`
+                                  : shortId(batch.order_id)
+                                : <span className="text-muted-foreground">Без заказа</span>}
                             </TableCell>
                             <TableCell className="whitespace-nowrap tabular-nums">
                               {batch.planned_qty} {batch.planned_unit}
