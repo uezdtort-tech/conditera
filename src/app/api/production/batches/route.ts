@@ -229,8 +229,31 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Не удалось получить партии" }, { status: 500 });
     }
 
+    const batchRows = (data ?? []) as unknown as BatchRow[];
+    const orderIds = [...new Set(batchRows.map((batch) => batch.order_id).filter((id): id is string => !!id))];
+    let orderNumberById = new Map<string, string | number>();
+    if (orderIds.length > 0) {
+      const { data: orderRows, error: orderRowsErr } = await supabaseAdmin
+        .from("orders")
+        .select("id, number")
+        .in("id", orderIds);
+      if (orderRowsErr) {
+        // Обогащение необязательное: список партий не должен падать из-за номера заказа.
+        console.error("[production/batches] order number enrichment failed:", orderRowsErr.message);
+      } else {
+        orderNumberById = new Map(
+          ((orderRows ?? []) as Array<{ id: string; number: string | number | null }>)
+            .filter((order) => order.number !== null)
+            .map((order) => [order.id, order.number as string | number])
+        );
+      }
+    }
+
     return NextResponse.json({
-      batches: ((data ?? []) as unknown as BatchRow[]).map(serializeBatch),
+      batches: batchRows.map((batch) => ({
+        ...serializeBatch(batch),
+        order_number: batch.order_id ? orderNumberById.get(batch.order_id) ?? null : null,
+      })),
       total: count ?? (data?.length ?? 0),
       limit,
       offset,
