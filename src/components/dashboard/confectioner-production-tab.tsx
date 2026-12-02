@@ -689,7 +689,7 @@ export function ConfectionerProductionTab() {
                       {batches.map((batch) => {
                         const badge = BATCH_STATUS_BADGE[batch.status];
                         const woKnown =
-                          batch.status === "completed" || writeOffKnown[batch.id] === true;
+                          !!batch.write_off_at || batch.status === "completed" || writeOffKnown[batch.id] === true;
                         return (
                           <TableRow key={batch.id}>
                             <TableCell className="min-w-44 max-w-64">
