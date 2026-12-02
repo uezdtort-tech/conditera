@@ -204,11 +204,6 @@
   --sidebar-ring: oklch(0.65 0.15 30);
 }
 
-/* Clip transformed marquee tracks at the document boundary on narrow screens. */
-html {
-  overflow-x: clip;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -2167,17 +2162,4 @@ h3, h4 {
   .marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) {
     min-height: 14rem;
   }
-}
-/* CMS design settings: site-wide layout and motion controls. */
-html[data-cms-layout] .container {
-  max-width: min(var(--cms-max-width, 1280px), calc(100vw - 2rem));
-}
-
-html[data-cms-animations="off"] *,
-html[data-cms-animations="off"] *::before,
-html[data-cms-animations="off"] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
 }
