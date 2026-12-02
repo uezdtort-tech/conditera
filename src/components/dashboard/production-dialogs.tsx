@@ -1059,6 +1059,23 @@ export function WriteOffDialog({ batchId, open, onOpenChange, onWrittenOff }: Wr
           </DialogDescription>
         </DialogHeader>
 
+        {detail?.cost_snapshot && (
+          <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+            <div className="font-medium">Себестоимость зафиксированной версии карты</div>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+              <span>
+                {detail.cost_snapshot.cost_per_unit_rub.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽ / ед.
+              </span>
+              <span>
+                {detail.cost_snapshot.cost_per_batch_rub.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽ / базовую партию
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Историческая оценка на момент утверждения карты; фактическое списание сырья фиксируется отдельно.
+            </p>
+          </div>
+        )}
+
         {isError && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
