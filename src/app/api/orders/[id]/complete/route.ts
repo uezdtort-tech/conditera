@@ -61,9 +61,10 @@ export async function POST(
       });
     } catch (err) {
       if (err instanceof LifecycleError) {
+        const status = err.code === "FORBIDDEN_ROLE" ? 403 : 409;
         return NextResponse.json(
           { error: err.code, message: err.message, detail: err.detail },
-          { status: 409 }
+          { status }
         );
       }
       throw err;
