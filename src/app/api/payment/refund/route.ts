@@ -19,9 +19,8 @@
  *    вызов не задвоит деньги, частичные возвраты не конфликтуют.
  *
  * PAY-1 (аудит платёжного контура @ 688afc9):
- *  - атомарное резервирование остатка через RPC reserve_refund (миграция 0035) —
- *    параллельные возвраты не превышают сумму платежа (fallback на read-check,
- *    если 0035 ещё не применена на живой БД);
+ *  - атомарное резервирование по reservation_id через RPC reserve_refund (0140) —
+ *    параллельные возвраты не превышают сумму платежа; при отсутствии RPC — fail-closed;
  *  - двухступенчатость: после 2xx провайдера refunds.status='processing',
  *    финальный 'processed' и payments/orders 'refunded' выставляет только
  *    подтверждённый webhook refund.succeeded.
@@ -341,7 +340,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: missingRpc ? 503 : 409 }
       );
     }
-    const newRefunded = reserved;
 
     const { data: refund, error: refundErr } = await supabaseAdmin
       .from("refunds")
