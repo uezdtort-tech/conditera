@@ -730,6 +730,30 @@ export async function checkReadyGate(
     if (!row.is_done) missing.push(row.label);
   }
 
+  // Если к заказу привязаны производственные партии, каждая должна быть
+  // закрыта с фактическим выходом. Проверка выполняется внутри транзакции
+  // lifecycle и потому защищает все входы в READY, включая общий PATCH API.
+  const batches = await client.query(
+    `SELECT id::text, status, actual_qty, actual_unit
+       FROM public.recipe_production_batches
+      WHERE order_id = $1::uuid`,
+    [orderId]
+  );
+  for (const batch of batches.rows as Array<{
+    id: string;
+    status: string;
+    actual_qty: number | string | null;
+    actual_unit: string | null;
+  }>) {
+    if (
+      batch.status !== "completed" ||
+      batch.actual_qty === null ||
+      !String(batch.actual_unit ?? "").trim()
+    ) {
+      missing.push(`Производственная партия ${batch.id.slice(0, 8)} — не завершена или не указан фактический выход`);
+    }
+  }
+
   const photoRequired = readyPhotoRequiredForCategory(categorySlug);
   let photoMissing = false;
   if (photoRequired) {
