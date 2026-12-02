@@ -198,10 +198,11 @@ jobs:
             v_profile_email text;
           BEGIN
             INSERT INTO auth.users (
-              id, email, encrypted_password, email_confirmed_at,
+              instance_id, id, email, encrypted_password, email_confirmed_at,
               raw_user_meta_data, created_at, updated_at
             ) VALUES (
-              v_id, v_old_email, '', now(), '{"name":"Email Sync Test"}'::jsonb, now(), now()
+              '00000000-0000-0000-0000-000000000000'::uuid, v_id, v_old_email, '', now(),
+              '{"name":"Email Sync Test"}'::jsonb, now(), now()
             );
             UPDATE auth.users SET email = v_new_email, updated_at = now() WHERE id = v_id;
             SELECT email INTO v_profile_email FROM public.profiles WHERE id = v_id;
