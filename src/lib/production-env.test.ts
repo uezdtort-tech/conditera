@@ -124,7 +124,7 @@ describe("assertProductionEnvironment", () => {
     expect(() => assertProductionEnvironment(env)).toThrow(/Пароль в DATABASE_URL/);
   });
 
-  it("allows HTTP loopback and passwordless local PostgreSQL only for CI E2E", () => {
+  it("allows CI E2E payment and email stubs without live SMTP or YooKassa secrets", () => {
     const env = validEnv();
     env.CI = "true";
     env.E2E_PAYMENT_STUB_ENABLED = "true";
@@ -133,6 +133,14 @@ describe("assertProductionEnvironment", () => {
     env.YANDEX_OAUTH_REDIRECT = "http://localhost:3000/api/auth/oauth/yandex/callback";
     env.DATABASE_URL = "postgresql://postgres@127.0.0.1:54329/conditera";
     env.DIRECT_DATABASE_URL = env.DATABASE_URL;
+    delete env.SMTP_HOST;
+    delete env.SMTP_USER;
+    delete env.SMTP_PASSWORD;
+    delete env.SMTP_FROM;
+    delete env.SMTP_PORT;
+    delete env.SMTP_SECURE;
+    delete env.YOOKASSA_SHOP_ID;
+    delete env.YOOKASSA_SECRET_KEY;
     expect(() => assertProductionEnvironment(env)).not.toThrow();
   });
 
