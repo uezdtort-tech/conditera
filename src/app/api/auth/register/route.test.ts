@@ -111,7 +111,7 @@ vi.mock("@/lib/telegram-bot", () => ({
   sendToChannel: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/email", () => ({
-  sendTemplateEmail: vi.fn().mockResolvedValue(undefined),
+  sendTemplateEmail: vi.fn().mockResolvedValue({ success: true }),
 }));
 
 import { POST } from "./route";
