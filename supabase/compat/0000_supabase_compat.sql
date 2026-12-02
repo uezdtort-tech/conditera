@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
   role text DEFAULT 'authenticated'::text,
   email text UNIQUE,
   encrypted_password text,
-  email_confirmed_at timestamptz DEFAULT now(),
+  email_confirmed_at timestamptz GENERATED ALWAYS AS (email_confirmed_at) STORED,
   confirmed_at timestamptz DEFAULT now(),
   invited_at timestamptz,
   confirmation_token text,
@@ -92,7 +92,7 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS role text DEFAULT 'authenticated
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS encrypted_password text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz DEFAULT now();
-ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmed_at timestamptz DEFAULT now();
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmed_at timestamptz GENERATED ALWAYS AS (email_confirmed_at) STORED;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS invited_at timestamptz;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmation_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS recovery_token text;
