@@ -373,6 +373,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           .eq("idempotency_key", idempotencyKey)
           .maybeSingle();
         if (existing) {
+          const { error: duplicateReleaseErr } = await supabaseAdmin.rpc("release_refund_reservation", {
+            p_reservation_id: reservationId,
+          });
+          if (duplicateReleaseErr) {
+            console.error("[payment/refund] duplicate request reservation release failed:", duplicateReleaseErr.message);
+          }
           return NextResponse.json(
             { refund: existing, duplicate: true, message: "Возврат уже был принят ранее" },
             { status: 200 }
@@ -388,6 +394,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         console.error("[payment/refund] failed to release reservation after insert failure:", releaseErr.message);
       }
       return NextResponse.json({ error: "Не удалось создать возврат" }, { status: 500 });
+    }
+
+    const { error: reservationLinkErr } = await supabaseAdmin
+      .from("refund_reservations")
+      .update({ refund_id: refund.id })
+      .eq("reservation_id", reservationId);
+    if (reservationLinkErr) {
+      console.error("[payment/refund] failed to link reservation to refund row:", reservationLinkErr.message);
     }
 
     if (payment.yookassa_payment_id) {
