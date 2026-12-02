@@ -32,6 +32,7 @@ const hoisted = vi.hoisted(() => {
   const makeBuilder = () => {
     const filters: Array<[string, string]> = []
     const chain: Record<string, unknown> = {}
+    chain.update = vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: null })) }))
     chain.insert = vi.fn((row: Row) => {
       records.push(row)
       return chain
