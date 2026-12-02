@@ -40,8 +40,7 @@
  * компенсация исчезают. Формула — единая computeOrderPayout (payout-math),
  * та же, что в payouts/request (P1-E: прежде формулы дублировались,
  * в заявке был без clamp — расхождение начисления и выплаты).
- * Fallback: если 0037 не применена (PGRST202) — прежний CAS-цикл с
- * компенсацией (сохранён ниже как releaseEscrowLegacy).
+ * Fail-closed: без атомарного RPC эскроу не освобождается.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
