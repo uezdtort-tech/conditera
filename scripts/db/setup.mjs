@@ -342,8 +342,8 @@ async function upsertDemoUsers(client) {
   ]) {
     const id = `00000000-0000-0000-0000-00000000000${idx}`;
     await client.query(
-      `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
-       VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, '', now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
+      `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+       VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, '', now(), now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
        ON CONFLICT (id) DO NOTHING`,
       [id, `system-${idx}@conditera.local`, JSON.stringify({ name: meta })]
     );
@@ -353,8 +353,8 @@ async function upsertDemoUsers(client) {
     try {
       await client.query("BEGIN");
       await client.query(
-        `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
-         VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, '', now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
+        `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+         VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, '', now(), now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
          ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, updated_at = now()`,
         [u.id, u.email, JSON.stringify({ name: u.name, demo: true })]
       );
