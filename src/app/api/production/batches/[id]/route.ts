@@ -215,7 +215,15 @@ export async function GET(
     }
 
     const snapshot = (versionRow as { snapshot: unknown }).snapshot as
-      | { ingredients?: unknown }
+      | {
+          ingredients?: unknown;
+          cost?: {
+            cost_per_unit_rub?: unknown;
+            cost_per_batch_rub?: unknown;
+            price_basis?: unknown;
+            computed_at?: unknown;
+          };
+        }
       | null;
     const rawNorms = snapshot && Array.isArray(snapshot.ingredients) ? snapshot.ingredients : [];
 
@@ -280,6 +288,14 @@ export async function GET(
         card_id: String((versionRow as { card_id: string }).card_id),
       },
       expected_items: expectedItems,
+      cost_snapshot: snapshot?.cost
+        ? {
+            cost_per_unit_rub: Number(snapshot.cost.cost_per_unit_rub) || 0,
+            cost_per_batch_rub: Number(snapshot.cost.cost_per_batch_rub) || 0,
+            price_basis: typeof snapshot.cost.price_basis === "string" ? snapshot.cost.price_basis : null,
+            computed_at: typeof snapshot.cost.computed_at === "string" ? snapshot.cost.computed_at : null,
+          }
+        : null,
       write_off: woRow
         ? {
             id: String((woRow as { id: string }).id),
