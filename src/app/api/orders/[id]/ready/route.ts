@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { loadOrderLite, canOperateOrder } from "@/lib/ops/order-access";
 import { applyOrderTransition, LifecycleError } from "@/lib/ops/lifecycle";
 import { materializeOpsTasks } from "@/lib/ops/rules";
@@ -45,6 +46,36 @@ export async function POST(
       return NextResponse.json(
         { error: "FORBIDDEN", message: "Нет доступа к производственному контуру заказа" },
         { status: 403 }
+      );
+    }
+
+    // Если заказ ведётся через производственные партии, READY разрешён
+    // только после завершения каждой партии с зафиксированным фактическим выходом.
+    // Заказы без партий сохраняют существующий checklist/photo workflow.
+    const { data: productionBatches, error: batchesError } = await supabaseAdmin
+      .from("recipe_production_batches")
+      .select("id, status, actual_qty, actual_unit")
+      .eq("order_id", id);
+    if (batchesError) {
+      console.error("[orders/[id]/ready] production batch check failed:", batchesError.message);
+      return NextResponse.json(
+        { error: "PRODUCTION_BATCH_CHECK_FAILED", message: "Не удалось проверить производственные партии" },
+        { status: 503 }
+      );
+    }
+    const incompleteBatches = (productionBatches ?? []).filter((batch) =>
+      batch.status !== "completed" ||
+      batch.actual_qty == null ||
+      !String(batch.actual_unit ?? "").trim()
+    );
+    if (incompleteBatches.length > 0) {
+      return NextResponse.json(
+        {
+          error: "PRODUCTION_BATCHES_INCOMPLETE",
+          message: "Нельзя отметить заказ готовым: завершите все производственные партии и внесите фактический выход",
+          detail: { incomplete_batch_ids: incompleteBatches.map((batch) => batch.id) },
+        },
+        { status: 409 }
       );
     }
 
