@@ -208,7 +208,7 @@ describe("POST /api/auth/register — GoTrue обязателен", () => {
 
   it("GoTrue healthy → 201 needsConfirmation без app-токенов и cd_session", async () => {
     createUserMock.mockResolvedValue({
-      data: { user: { id: "00000000-0000-4000-8000-00000000000a" } },
+      data: { user: { id: "00000000-0000-4000-8000-00000000000a" }, properties: { hashed_token: "confirmation-token-a" } },
       error: null,
     });
 
@@ -285,7 +285,7 @@ describe("POST /api/auth/register — GoTrue обязателен", () => {
     }
 
     createUserMock.mockResolvedValue({
-      data: { user: { id: "00000000-0000-4000-8000-00000000000b" } },
+      data: { user: { id: "00000000-0000-4000-8000-00000000000b" }, properties: { hashed_token: "confirmation-token-b" } },
       error: null,
     });
     const ok = await withNodeEnv("production", () =>
