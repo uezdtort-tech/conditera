@@ -135,8 +135,8 @@ async function createFixtures(client, ts) {
   const names = { customer: "RT customer", courier1: "RT courier1", courier2: "RT courier2" };
   for (const key of ["customer", "courier1", "courier2"]) {
     await client.query(
-      `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
-       VALUES ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', $2, (SELECT encrypted_password FROM auth.users WHERE email='customer@demo.ru'), now(), now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('name', $3::text), false, now(), now())`,
+      `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+       VALUES ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', $2, (SELECT encrypted_password FROM auth.users WHERE email='customer@demo.ru'), now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('name', $3::text), false, now(), now())`,
       [ids[key], emails[key], names[key]]
     );
     await client.query(
