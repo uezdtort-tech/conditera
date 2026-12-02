@@ -354,9 +354,16 @@ async function upsertDemoUsers(client) {
       await client.query("BEGIN");
       await client.query(
         `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
-         VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, '', now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
-         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, updated_at = now()`,
-        [u.id, u.email, JSON.stringify({ name: u.name, demo: true })]
+         VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, $4, now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
+         ON CONFLICT (id) DO UPDATE SET
+           email = EXCLUDED.email,
+           encrypted_password = EXCLUDED.encrypted_password,
+           aud = EXCLUDED.aud,
+           role = EXCLUDED.role,
+           raw_app_meta_data = EXCLUDED.raw_app_meta_data,
+           raw_user_meta_data = EXCLUDED.raw_user_meta_data,
+           updated_at = now()`,
+        [u.id, u.email, JSON.stringify({ name: u.name, demo: true }), passwordHash]
       );
 
       await client.query(
@@ -366,7 +373,7 @@ async function upsertDemoUsers(client) {
            email = EXCLUDED.email,
            name = EXCLUDED.name,
            is_verified = true,
-           password_hash = EXCLUDED.password_hash`,
+           password_hash = NULL`,
         [u.id, u.email, u.name, passwordHash]
       );
 
