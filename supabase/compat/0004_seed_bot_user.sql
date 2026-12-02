@@ -45,6 +45,7 @@ ON CONFLICT (id) DO UPDATE SET
 -- GoTrue scans nullable identity/token columns into strings; SQL-seeded users must be normalized.
 UPDATE auth.users
 SET instance_id = COALESCE(instance_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    confirmed_at = COALESCE(confirmed_at, email_confirmed_at, now()),
     aud = COALESCE(aud, 'authenticated'),
     role = COALESCE(role, 'authenticated'),
     raw_app_meta_data = COALESCE(raw_app_meta_data, '{"provider":"email","providers":["email"]}'::jsonb),
