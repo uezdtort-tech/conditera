@@ -730,6 +730,13 @@ export function CreateBatchDialog({
     return orders.filter((order) => order.items.some((item) => item.product_id === selectedCard.product_id));
   }, [ordersQuery.data, selectedCard?.product_id]);
 
+  // Не оставляем заказ, который перестал соответствовать выбранной карте.
+  useEffect(() => {
+    if (orderId && !eligibleOrders.some((order) => order.id === orderId)) {
+      setOrderId("");
+    }
+  }, [orderId, eligibleOrders]);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
