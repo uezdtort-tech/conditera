@@ -786,7 +786,8 @@ export function ConfectionerProductionTab() {
                                           status: "completed",
                                         })
                                       }
-                                      disabled={patchBatchStatus.isPending}
+                                      disabled={patchBatchStatus.isPending || !woKnown}
+                                      title={!woKnown ? "Сначала выполните списание сырья по технологической карте" : undefined}
                                     >
                                       <CheckCheck className="h-4 w-4" /> Завершить
                                     </Button>
