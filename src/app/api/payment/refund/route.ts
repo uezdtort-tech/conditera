@@ -27,6 +27,7 @@
  *    подтверждённый webhook refund.succeeded.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 // Единый auth-контракт (Bearer + cookie cd_session) вместо getCurrentUser
 // (GoTrue-зависимый, в локальном runtime всегда 401).
@@ -177,7 +178,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Загрузить платёж
     const { data: payment, error: payErr } = await supabaseAdmin
       .from("payments")
-      .select("id, order_id, amount, status, yookassa_payment_id, refund_amount")
+      .select("id, order_id, amount, status, yookassa_payment_id, refund_amount, refund_reserved_amount")
       .eq("id", paymentId)
       .single();
     if (payErr || !payment) {
@@ -209,7 +210,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // Лимит: не больше остатка к возврату
     const alreadyRefunded = Number(payment.refund_amount) || 0;
-    const remaining = Number(payment.amount) - alreadyRefunded;
+    const alreadyReserved = Number(payment.refund_reserved_amount) || 0;
+    const remaining = Number(payment.amount) - alreadyRefunded - alreadyReserved;
     if (amount > remaining) {
       return NextResponse.json(
         { error: `Сумма возврата превышает доступную (макс ${remaining} ₽)` },
@@ -323,27 +325,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // === Админ: исполняем возврат ===
     // PAY-1: атомарное резервирование остатка ДО обращения к провайдеру —
     // два параллельных возврата не могут совместно превысить сумму платежа.
-    let newRefunded: number;
+    const reservationId = randomUUID();
     const { data: reserved, error: reserveErr } = await supabaseAdmin
-      .rpc("reserve_refund", { p_payment_id: paymentId, p_amount: amount });
+      .rpc("reserve_refund", {
+        p_payment_id: paymentId,
+        p_amount: amount,
+        p_reservation_id: reservationId,
+      });
 
-    if (!reserveErr && typeof reserved === "number") {
-      newRefunded = reserved;
-    } else if (
-      reserveErr &&
-      (reserveErr as { code?: string }).code === "PGRST202" // функции нет — 0035 не применена
-    ) {
-      // Fallback: прежняя read-check семантика (remaining проверен выше)
-      console.warn("[payment/refund] reserve_refund RPC отсутствует — fallback на read-check");
-      newRefunded = alreadyRefunded + amount;
-    } else {
-      // REFUND_LIMIT / платёж не succeeded / прочая ошибка БД — отказ
+    if (reserveErr || typeof reserved !== "number") {
+      const missingRpc = (reserveErr as { code?: string } | null)?.code === "PGRST202";
       console.error("[payment/refund] reserve_refund отказ:", reserveErr?.message);
       return NextResponse.json(
-        { error: "Не удалось зарезервировать остаток возврата (недостаточно средств или платёж не в статусе succeeded)" },
-        { status: 409 }
+        { error: missingRpc ? "Возвраты временно недоступны: не применена миграция резервирования" : "Не удалось зарезервировать остаток возврата" },
+        { status: missingRpc ? 503 : 409 }
       );
     }
+    const newRefunded = reserved;
 
     const { data: refund, error: refundErr } = await supabaseAdmin
       .from("refunds")
@@ -385,11 +383,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
       console.error("[payment/refund] insert failed:", refundErr.message);
       // Компенсация: снимаем резерв при невозможности создать запись
-      if (!reserveErr && typeof reserved === "number") {
-        await supabaseAdmin
-          .from("payments")
-          .update({ refund_amount: alreadyRefunded })
-          .eq("id", paymentId);
+      const { error: releaseErr } = await supabaseAdmin.rpc("release_refund_reservation", {
+        p_reservation_id: reservationId,
+      });
+      if (releaseErr) {
+        console.error("[payment/refund] failed to release reservation after insert failure:", releaseErr.message);
       }
       return NextResponse.json({ error: "Не удалось создать возврат" }, { status: 500 });
     }
@@ -407,10 +405,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (!result.success) {
         // refund остаётся 'approved', резерв снимаем — можно повторить
         console.error("[payment/refund] YooKassa refund failed:", result.error);
-        await supabaseAdmin
-          .from("payments")
-          .update({ refund_amount: alreadyRefunded })
-          .eq("id", paymentId);
+        const { error: releaseErr } = await supabaseAdmin.rpc("release_refund_reservation", {
+          p_reservation_id: reservationId,
+        });
+        if (releaseErr) {
+          console.error("[payment/refund] failed to release reservation after provider failure:", releaseErr.message);
+        }
         // PAY-2: журнал — провайдер ОТКАЗАЛ (след компенсации резерва)
         void recordFinancialEntrySafe({
           entryType: "refund_send_failed",
@@ -428,28 +428,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         );
       }
 
-      // Финальную сумму refund_amount пишет ОДИН писатель — webhook
-      // refund.succeeded через атомарный RPC apply_yookassa_refund (0039,
-      // дедуп по refund id). Резерв reserve_refund (0035) — ВРЕМЕННЫЙ, только
-      // на время обращения к провайдеру: снимаем его сразу после принятия
-      // возврата, иначе webhook добавит ту же сумму ПОВЕРХ резерва и
-      // refund_amount удвоится (аудит 18651d4: возврат 400₽ учитывался
-      // как 800₽; fully_refunded наступал вдвое раньше, следующие частичные
-      // возвраты блокировались завышенным остатком).
-      // Окно до доставки webhook'а, когда резерв не виден guard'у
-      // «remaining» — осознанный компромисс до ledger-учёта (PAY-2).
-      const { error: unreserveErr } = await supabaseAdmin
-        .from("payments")
-        .update({ refund_amount: alreadyRefunded })
-        .eq("id", paymentId);
+      // Снимаем только этот reservation_id. Подтверждённый refund_amount
+      // пишет исключительно webhook; если webhook уже пришёл, снятие резерва
+      // не затронет подтверждённую сумму и не создаст двойной учёт.
+      const { error: unreserveErr } = await supabaseAdmin.rpc("release_refund_reservation", {
+        p_reservation_id: reservationId,
+      });
       if (unreserveErr) {
-        // Если снять резерв не удалось — webhook задвоит сумму (прежнее
-        // поведение). Кричим в лог: нужна ручная сверка refund_amount.
-        console.error(
-          "[payment/refund] FAILED to release temporary refund reservation — refund_amount будет удвоен webhook'ом, нужна ручная сверка:",
-          unreserveErr.message,
-          { paymentId, alreadyRefunded }
-        );
+        console.error("[payment/refund] failed to release temporary refund reservation:", unreserveErr.message, {
+          paymentId,
+          reservationId,
+        });
       }
 
       // PAY-1: провайдер ПРИНЯЛ возврат (pending) — финальный 'processed'
@@ -482,10 +471,35 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     } else {
       // Mock/legacy платёж без provider id — фиксируем только в БД
       console.warn("[payment/refund] платёж без yookassa_payment_id — DB-only refund");
-      await supabaseAdmin
+      const { data: dbOnlyResult, error: dbOnlyErr } = await supabaseAdmin
+        .rpc("apply_db_only_refund", {
+          p_payment_id: paymentId,
+          p_refund_id: refund.id,
+          p_reservation_id: reservationId,
+        })
+        .single();
+      if (dbOnlyErr || !dbOnlyResult) {
+        console.error("[payment/refund] DB-only refund application failed:", dbOnlyErr?.message);
+        return NextResponse.json({ error: "Не удалось завершить возврат в финансовом реестре" }, { status: 500 });
+      }
+      const { error: dbOnlyRefundStatusErr } = await supabaseAdmin
         .from("refunds")
         .update({ status: "processed", processed_at: new Date().toISOString() })
         .eq("id", refund.id);
+      if (dbOnlyRefundStatusErr) {
+        console.error("[payment/refund] DB-only refund status update failed:", dbOnlyRefundStatusErr.message);
+        return NextResponse.json({ error: "Возврат проведён, но статус заявки требует сверки" }, { status: 500 });
+      }
+      if (dbOnlyResult.fully_refunded) {
+        const { error: orderRefundErr } = await supabaseAdmin
+          .from("orders")
+          .update({ payment_status: "refunded" })
+          .eq("id", payment.order_id);
+        if (orderRefundErr) {
+          console.error("[payment/refund] DB-only order status update failed:", orderRefundErr.message);
+          return NextResponse.json({ error: "Возврат проведён, но статус заказа требует сверки" }, { status: 500 });
+        }
+      }
 
       // PAY-2: журнал — DB-only возврат ПОДТВЕРЖДЁН (−amount; provider db-only:
       // реального провайдера нет — это легаси/mock-dev платёж, production
@@ -515,23 +529,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         }
       } catch (e) {
         console.warn("[payment/refund] notification failed (non-blocking):", e);
-      }
-    }
-
-    // PAY-1: финальные статусы payments/orders ('refunded') выставляет
-    // webhook refund.succeeded после подтверждения провайдера. Здесь —
-    // только fallback-режим (RPC отсутствует, подтверждения ждать неоткуда).
-    if (reserveErr) {
-      const fullyRefunded = newRefunded >= Number(payment.amount);
-      if (fullyRefunded) {
-        await supabaseAdmin
-          .from("payments")
-          .update({ status: "refunded" })
-          .eq("id", paymentId);
-        await supabaseAdmin
-          .from("orders")
-          .update({ payment_status: "refunded" })
-          .eq("id", payment.order_id);
       }
     }
 
