@@ -11,12 +11,12 @@ const PLACEHOLDER_PREFIX =
   /^(CHANGE_ME|change_me|stub[-_]|fallback-|dev-|dev_|placeholder|example|dummy|test[_-])/i;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
+function isExplicitCiE2E(env: RuntimeEnv): boolean {
+  return env.CI === "true" && env.E2E_PAYMENT_STUB_ENABLED === "true";
+}
+
 function isExplicitCiE2ELoopback(env: RuntimeEnv, hostname: string): boolean {
-  return (
-    env.CI === "true" &&
-    env.E2E_PAYMENT_STUB_ENABLED === "true" &&
-    LOOPBACK_HOSTS.has(hostname)
-  );
+  return isExplicitCiE2E(env) && LOOPBACK_HOSTS.has(hostname);
 }
 
 function requireValue(env: RuntimeEnv, name: string, minLength = 1): string {
@@ -76,20 +76,24 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
   const tfaKey = requireValue(env, "TFA_ENCRYPTION_KEY", 32);
   const cronSecret = requireValue(env, "CRON_SECRET", 24);
 
-  // Core production flows must not silently boot without mail, payments or Yandex OAuth.
-  requireValue(env, "SMTP_HOST");
-  requireValue(env, "SMTP_USER");
-  requireValue(env, "SMTP_PASSWORD", 16);
-  requireValue(env, "SMTP_FROM");
-  const smtpPort = Number(requireValue(env, "SMTP_PORT"));
-  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
-    throw new Error("[production-env] SMTP_PORT должен быть целым числом от 1 до 65535.");
+  // Production requires live mail and payment credentials. The isolated CI E2E
+  // workflow uses a guarded payment stub and never sends real email, so those
+  // integrations are intentionally not configured there.
+  if (!isExplicitCiE2E(env)) {
+    requireValue(env, "SMTP_HOST");
+    requireValue(env, "SMTP_USER");
+    requireValue(env, "SMTP_PASSWORD", 16);
+    requireValue(env, "SMTP_FROM");
+    const smtpPort = Number(requireValue(env, "SMTP_PORT"));
+    if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+      throw new Error("[production-env] SMTP_PORT должен быть целым числом от 1 до 65535.");
+    }
+    if (env.SMTP_SECURE !== "true" && env.SMTP_SECURE !== "false") {
+      throw new Error("[production-env] SMTP_SECURE должен быть true или false.");
+    }
+    requireValue(env, "YOOKASSA_SHOP_ID");
+    requireValue(env, "YOOKASSA_SECRET_KEY", 16);
   }
-  if (env.SMTP_SECURE !== "true" && env.SMTP_SECURE !== "false") {
-    throw new Error("[production-env] SMTP_SECURE должен быть true или false.");
-  }
-  requireValue(env, "YOOKASSA_SHOP_ID");
-  requireValue(env, "YOOKASSA_SECRET_KEY", 16);
   if (env.EXTERNAL_YANDEX_ENABLED !== "true") {
     throw new Error("[production-env] EXTERNAL_YANDEX_ENABLED должен быть true для production-релиза.");
   }
