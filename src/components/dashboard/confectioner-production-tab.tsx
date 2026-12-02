@@ -803,16 +803,11 @@ export function ConfectionerProductionTab() {
                                           toast.error("Укажите фактический выход больше нуля");
                                           return;
                                         }
-                                        const actualUnit = window.prompt(
-                                          "Единица измерения фактического выхода:",
-                                          batch.planned_unit
-                                        );
-                                        if (actualUnit === null || !actualUnit.trim()) return;
                                         patchBatchStatus.mutate({
                                           batchId: batch.id,
                                           status: "completed",
                                           actual_qty: actualQty,
-                                          actual_unit: actualUnit.trim(),
+                                          actual_unit: batch.planned_unit,
                                         });
                                       }}
                                       disabled={patchBatchStatus.isPending || !woKnown}
