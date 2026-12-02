@@ -156,6 +156,12 @@ export interface RecipeLite {
   title: string;
 }
 
+/** Товар владельца для необязательной привязки производственной карты. */
+interface ProductLite {
+  id: string;
+  title: string;
+}
+
 // ============================================================================
 // Хелперы
 // ============================================================================
@@ -240,6 +246,7 @@ export function CardFormDialog({
   onSaved,
 }: CardFormDialogProps) {
   const [recipeId, setRecipeId] = useState("");
+  const [productId, setProductId] = useState("");
   const [title, setTitle] = useState("");
   const [yieldQty, setYieldQty] = useState("");
   const [yieldUnit, setYieldUnit] = useState("");
@@ -252,12 +259,27 @@ export function CardFormDialog({
     [inventoryItems]
   );
 
+  // Товары загружаются из личного каталога; сервер сам проверяет ownership и UNIQUE.
+  const productsQuery = useQuery({
+    queryKey: ["production-card-products"],
+    queryFn: async (): Promise<ProductLite[]> => {
+      const res = await csrfFetch("/api/products?mine=1&limit=100");
+      if (!res.ok) throw new Error(await apiError(res));
+      const json = await parseJson<{ products?: ProductLite[] }>(res);
+      return json?.products ?? [];
+    },
+    enabled: open,
+    staleTime: 30_000,
+    retry: 1,
+  });
+
   // Инициализация при открытии (create — пустая форма, edit — данные карты).
   // card?.id в deps: не ре-инициализируем при рефetchе списка, пока открыт диалог.
   useEffect(() => {
     if (!open) return;
     setError(null);
     if (mode === "edit" && card) {
+      setProductId(card.product_id ?? "");
       setTitle(card.title);
       setYieldQty(card.batch_yield_qty !== null ? String(card.batch_yield_qty) : "");
       setYieldUnit(card.batch_yield_unit ?? "");
@@ -276,6 +298,7 @@ export function CardFormDialog({
           : [emptyNormRow()]
       );
     } else {
+      setProductId("");
       setTitle("");
       setYieldQty("");
       setYieldUnit("");
@@ -337,6 +360,7 @@ export function CardFormDialog({
         mode === "create"
           ? {
               recipe_id: recipeId,
+              product_id: productId || null,
               title: title.trim(),
               norms,
               ...(yqValid !== null ? { batch_yield_qty: yqValid } : {}),
@@ -345,6 +369,7 @@ export function CardFormDialog({
             }
           : // PATCH: полная замена перечисленных полей (null — очистить), нормы — REPLACE
             {
+              product_id: productId || null,
               title: title.trim(),
               batch_yield_qty: yqValid,
               batch_yield_unit: yieldUnit || null,
@@ -415,6 +440,30 @@ export function CardFormDialog({
               </Select>
             </div>
           )}
+
+          <div className="space-y-2">
+            <Label htmlFor="prod-card-product">Товар в каталоге (необязательно)</Label>
+            <Select
+              value={productId || "none"}
+              onValueChange={(value) => setProductId(value === "none" ? "" : value)}
+              disabled={productsQuery.isLoading}
+            >
+              <SelectTrigger id="prod-card-product" className="h-11 w-full">
+                <SelectValue placeholder={productsQuery.isLoading ? "Загрузка товаров…" : "Без привязки к товару"} />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                <SelectItem value="none">Без привязки к товару</SelectItem>
+                {(productsQuery.data ?? []).map((product) => (
+                  <SelectItem key={product.id} value={product.id}>
+                    {product.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {productsQuery.isError && (
+              <p className="text-xs text-muted-foreground">Не удалось загрузить каталог товаров. Карту можно сохранить без привязки.</p>
+            )}
+          </div>
 
           <div className="space-y-2">
             <Label htmlFor="prod-card-title">Название карты *</Label>
