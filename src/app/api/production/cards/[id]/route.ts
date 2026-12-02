@@ -185,6 +185,19 @@ export async function PATCH(
         updates.product_id = null;
       } else if (isUuid(body.product_id)) {
         const productId = (body.product_id as string).trim();
+        const { data: product, error: productErr } = await supabaseAdmin
+          .from("products")
+          .select("id, confectioner_id")
+          .eq("id", productId)
+          .maybeSingle();
+        if (productErr) {
+          console.error("[production/cards/id] product ownership lookup failed:", productErr.message);
+          return NextResponse.json({ error: "Ошибка проверки владельца товара" }, { status: 500 });
+        }
+        if (!product || (product as { confectioner_id: string | null }).confectioner_id !== card.owner_id) {
+          return NextResponse.json({ error: "Можно привязать только собственный товар" }, { status: 422 });
+        }
+
         const { data: dup, error: dupErr } = await supabaseAdmin
           .from("recipe_production_cards")
           .select("id")
