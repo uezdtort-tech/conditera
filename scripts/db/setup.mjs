@@ -342,8 +342,8 @@ async function upsertDemoUsers(client) {
   ]) {
     const id = `00000000-0000-0000-0000-00000000000${idx}`;
     await client.query(
-      `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-       VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
+      `INSERT INTO auth.users (instance_id, id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
+       VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, $2, '', now(), $3::jsonb, now(), now())
        ON CONFLICT (id) DO NOTHING`,
       [id, `system-${idx}@conditera.local`, JSON.stringify({ name: meta })]
     );
@@ -353,8 +353,8 @@ async function upsertDemoUsers(client) {
     try {
       await client.query("BEGIN");
       await client.query(
-        `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-         VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
+        `INSERT INTO auth.users (instance_id, id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
+         VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, $2, '', now(), $3::jsonb, now(), now())
          ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, updated_at = now()`,
         [u.id, u.email, JSON.stringify({ name: u.name, demo: true })]
       );
