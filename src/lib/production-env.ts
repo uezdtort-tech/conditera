@@ -28,14 +28,24 @@ function requireHttpsUrl(env: RuntimeEnv, name: string): string {
   } catch {
     throw new Error(`[production-env] ${name} должен быть корректным HTTPS URL.`);
   }
-  if (parsed.protocol !== "https:") {
+  const loopbackHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+  const isExplicitCiE2ELoopback =
+    env.CI === "true" &&
+    env.E2E_PAYMENT_STUB_ENABLED === "true" &&
+    loopbackHosts.has(parsed.hostname);
+
+  // The optimized standalone server runs with NODE_ENV=production even in
+  // Playwright. Permit HTTP only for loopback in the isolated CI payment-stub
+  // environment; public/production hosts still require HTTPS.
+  if (parsed.protocol !== "https:" && !isExplicitCiE2ELoopback) {
     throw new Error(`[production-env] ${name} должен использовать HTTPS в production.`);
   }
   if (
-    parsed.hostname === "localhost" ||
-    parsed.hostname === "example.com" ||
-    parsed.hostname.endsWith(".example") ||
-    parsed.hostname.endsWith(".invalid")
+    !isExplicitCiE2ELoopback &&
+    (parsed.hostname === "localhost" ||
+      parsed.hostname === "example.com" ||
+      parsed.hostname.endsWith(".example") ||
+      parsed.hostname.endsWith(".invalid"))
   ) {
     throw new Error(`[production-env] ${name} содержит тестовый hostname.`);
   }
