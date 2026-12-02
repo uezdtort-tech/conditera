@@ -111,6 +111,18 @@ export async function PATCH(
         );
       }
       if (requested === "completed") {
+        const actualQty = Number(body.actual_qty);
+        const actualUnit = typeof body.actual_unit === "string" ? body.actual_unit.trim() : "";
+        if (!Number.isFinite(actualQty) || actualQty <= 0 || !actualUnit || actualUnit.length > 50) {
+          return NextResponse.json(
+            { error: "Для завершения партии укажите фактический выход: actual_qty > 0 и actual_unit" },
+            { status: 422 }
+          );
+        }
+        updates.actual_qty = Math.round(actualQty * 1000) / 1000;
+        updates.actual_unit = actualUnit;
+        updates.completed_at = new Date().toISOString();
+
         // Гейт (RB.15): completed требует существующего списания этой партии
         const { data: writeOff, error: woErr } = await supabaseAdmin
           .from("inventory_write_offs")
@@ -158,7 +170,14 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json({ batch: serializeBatch(updated as unknown as BatchRowLite) });
+    return NextResponse.json({
+      batch: {
+        ...serializeBatch(updated as unknown as BatchRowLite),
+        actual_qty: updated.actual_qty == null ? null : Number(updated.actual_qty),
+        actual_unit: updated.actual_unit ?? null,
+        completed_at: updated.completed_at ?? null,
+      },
+    });
   } catch (error) {
     console.error("[production/batches/id] PATCH error:", (error as Error).message);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });
@@ -315,7 +334,14 @@ export async function GET(
       .maybeSingle();
 
     return NextResponse.json({
-      batch: serializeBatch(row),
+      batch: {
+        ...serializeBatch(row),
+        actual_qty: (row as BatchRowLite & { actual_qty?: number | string | null }).actual_qty == null
+          ? null
+          : Number((row as BatchRowLite & { actual_qty?: number | string | null }).actual_qty),
+        actual_unit: (row as BatchRowLite & { actual_unit?: string | null }).actual_unit ?? null,
+        completed_at: (row as BatchRowLite & { completed_at?: string | null }).completed_at ?? null,
+      },
       card_version: {
         id: String((versionRow as { id: string }).id),
         version_no: Number((versionRow as { version_no: number }).version_no),
