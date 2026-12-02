@@ -194,7 +194,11 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
   ],
 };
 
-export function isTransitionAllowed(from: string, to: string): TransitionDef | null {
+export function COALESCE_DELIVERY_TYPE(value: string | null): string {
+  return value ?? "delivery";
+}
+
+function isTransitionAllowed(from: string, to: string): TransitionDef | null {
   const defs = ORDER_TRANSITIONS[from];
   if (!defs) return null;
   return defs.find((d) => d.to === to) ?? null;
@@ -353,6 +357,7 @@ interface OrderRow {
   payment_status: string;
   payment_method: string | null;
   delivery_type: string | null;
+  delivery_address: string | null;
   category_slug: string | null;
 }
 
@@ -379,7 +384,7 @@ export async function applyOrderTransition(
     const res = await client.query<Omit<OrderRow, "category_slug">>(
       `SELECT o.id::text, o.number, o.status::text, o.user_id::text,
               o.confectioner_id::text, o.payment_status::text,
-              o.payment_method, o.delivery_type
+              o.payment_method, o.delivery_type, o.delivery_address
        FROM public.orders o
        WHERE o.id = $1::uuid
        LIMIT 1
@@ -541,6 +546,17 @@ export async function applyOrderTransition(
       }
     }
 
+    // До передачи в курьерскую доставку проверяем те же обязательные
+    // данные, которые затем потребует assign_order_delivery. Иначе заказ
+    // зависнет в IN_DELIVERY без возможности назначить курьера.
+    if (from === "READY" && input.to === "IN_DELIVERY") {
+      if (COALESCE_DELIVERY_TYPE(order.delivery_type) !== "delivery") {
+        throw new LifecycleError("DELIVERY_INVARIANT_VIOLATION", "Курьерская доставка не соответствует типу получения заказа");
+      }
+      if (!String(order.delivery_address ?? "").trim()) {
+        throw new LifecycleError("DELIVERY_ASSIGNMENT_REQUIRED", "Укажите полный адрес доставки до передачи заказа курьеру");
+      }
+    }
     // --- 4. Атомарное изменение (CAS) ---
     const updates: Record<string, unknown> = { status: input.to };
     if (input.to === "CONFIRMED") updates.confirmed_at = new Date().toISOString();
