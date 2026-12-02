@@ -39,17 +39,6 @@ BEGIN
      OR raw_user_meta_data IS NULL
      OR is_super_admin IS NULL;
 
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'auth' AND table_name = 'users' AND column_name = 'confirmed_at'
-  ) AND EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'auth' AND table_name = 'users' AND column_name = 'email_confirmed_at'
-  ) THEN
-    UPDATE auth.users
-    SET confirmed_at = COALESCE(confirmed_at, email_confirmed_at)
-    WHERE confirmed_at IS NULL AND email_confirmed_at IS NOT NULL;
-  END IF;
 
   FOREACH token_column IN ARRAY ARRAY[
     'confirmation_token',
