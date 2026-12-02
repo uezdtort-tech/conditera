@@ -56,11 +56,16 @@ CREATE TABLE IF NOT EXISTS auth.users (
   email text UNIQUE,
   encrypted_password text,
   email_confirmed_at timestamptz DEFAULT now(),
+  confirmed_at timestamptz DEFAULT now(),
   invited_at timestamptz,
   confirmation_token text,
   recovery_token text,
   email_change text,
+  email_change_token text,
   email_change_token_new text,
+  email_change_token_current text,
+  phone_change text,
+  phone_change_token text,
   action_token text,
   reauthentication_token text,
   phone text,
@@ -87,11 +92,16 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS role text DEFAULT 'authenticated
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS encrypted_password text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz DEFAULT now();
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmed_at timestamptz DEFAULT now();
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS invited_at timestamptz;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmation_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS recovery_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change_token_new text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change_token_current text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS phone_change text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS phone_change_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS action_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS reauthentication_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS phone text;
