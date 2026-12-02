@@ -12,12 +12,14 @@ BEGIN
 
   UPDATE auth.users
   SET instance_id = COALESCE(instance_id, '00000000-0000-0000-0000-000000000000'::uuid),
+      confirmed_at = COALESCE(confirmed_at, email_confirmed_at, now()),
       aud = COALESCE(aud, 'authenticated'),
       role = COALESCE(role, 'authenticated'),
       raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb),
       raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb),
       is_super_admin = COALESCE(is_super_admin, false)
   WHERE instance_id IS NULL
+     OR confirmed_at IS NULL
      OR aud IS NULL
      OR role IS NULL
      OR raw_app_meta_data IS NULL
