@@ -430,11 +430,12 @@ jobs:
           key: nextjs-build-${{ github.sha }}
 
       - name: Start application
+        timeout-minutes: 5
         run: |
-          PORT=3000 HOSTNAME=0.0.0.0 node .next/standalone/server.js > /tmp/conditera-integration-next.log 2>&1 &
+          PORT=3000 HOSTNAME=0.0.0.0 node scripts/start-standalone.mjs > /tmp/conditera-integration-next.log 2>&1 &
           echo $! > /tmp/conditera-integration-next.pid
           for i in {1..30}; do
-            if curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health | grep -q "200"; then
+            if curl --connect-timeout 2 --max-time 5 -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health | grep -q "200"; then
               echo "✓ Application is up"
               break
             fi
@@ -442,7 +443,7 @@ jobs:
             sleep 2
           done
         env:
-          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
           E2E_PAYMENT_STUB_ENABLED: "true"
 
       - name: Run integration verifies
