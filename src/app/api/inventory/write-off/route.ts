@@ -46,6 +46,7 @@ const MAX_WRITE_OFF_ITEMS = 50;
 interface WriteOffRequestItem {
   item_id: string;
   quantity: number;
+  unit?: string;
 }
 
 interface AppliedItem {
@@ -182,9 +183,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 });
     }
 
+    // batch_id — отдельный производственный сценарий; он всегда имеет приоритет
+    // над ручным/заказным списанием и создаёт реестровую запись для RB.15.
+    const batchId =
+      typeof body.batch_id === "string" && body.batch_id.trim() ? body.batch_id.trim() : null;
+    if (batchId && !UUID_RE.test(batchId)) {
+      return NextResponse.json({ error: "batch_id должен быть uuid" }, { status: 400 });
+    }
+
     // order_id — опциональная привязка к заказу (uuid)
     const orderId =
       typeof body.order_id === "string" && body.order_id.trim() ? body.order_id.trim() : null;
+    if (batchId && orderId) {
+      return NextResponse.json({ error: "Для списания партии order_id берётся из самой партии" }, { status: 422 });
+    }
     if (orderId && !UUID_RE.test(orderId)) {
       return NextResponse.json({ error: "order_id должен быть uuid" }, { status: 400 });
     }
@@ -260,7 +272,142 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           { status: 400 }
         );
       }
-      parsed.push({ item_id: itemId, quantity });
+      const unit = typeof entry?.unit === "string" && entry.unit.trim() ? entry.unit.trim() : undefined;
+      parsed.push({ item_id: itemId, quantity, ...(unit ? { unit } : {}) });
+    }
+
+    // Производственное списание: сервер заново читает неизменяемый snapshot карты,
+    // сверяет полный комплект норм с допуском 5% и вызывает атомарный RPC 0071.
+    // Никакой клиентский batch_id/owner/order не считается доверенным.
+    if (batchId) {
+      const { data: batch, error: batchErr } = await supabaseAdmin
+        .from("recipe_production_batches")
+        .select("id, owner_id, card_version_id, order_id, planned_qty, status")
+        .eq("id", batchId)
+        .maybeSingle();
+      if (batchErr) {
+        console.error("[inventory/write-off] batch lookup failed:", batchErr.message);
+        return NextResponse.json({ error: "Не удалось загрузить производственную партию" }, { status: 500 });
+      }
+      if (!batch) return NextResponse.json({ error: "Производственная партия не найдена" }, { status: 404 });
+      const batchRow = batch as {
+        id: string; owner_id: string; card_version_id: string; order_id: string | null;
+        planned_qty: number | string; status: string;
+      };
+      if (batchRow.owner_id !== user.id) {
+        return NextResponse.json({ error: "Списывать сырьё может только владелец партии" }, { status: 403 });
+      }
+      if (batchRow.status !== "in_progress") {
+        return NextResponse.json({ error: "Списание возможно только для партии в статусе «В работе»" }, { status: 409 });
+      }
+      if (batchRow.order_id) {
+        const linkedOrder = await loadOrderLite(batchRow.order_id);
+        if (!linkedOrder || !(await canOperateOrder(linkedOrder, user.id))) {
+          return NextResponse.json({ error: "Нет доступа к заказу, связанному с партией" }, { status: 403 });
+        }
+        if (linkedOrder.status !== "PREPARING") {
+          return NextResponse.json({ error: "Списание по заказу возможно только на этапе производства" }, { status: 409 });
+        }
+      }
+
+      const { data: version, error: versionErr } = await supabaseAdmin
+        .from("recipe_production_card_versions")
+        .select("snapshot")
+        .eq("id", batchRow.card_version_id)
+        .maybeSingle();
+      if (versionErr || !version) {
+        console.error("[inventory/write-off] batch snapshot lookup failed:", versionErr?.message);
+        return NextResponse.json({ error: "Не удалось загрузить snapshot технологической карты" }, { status: 500 });
+      }
+      const snapshot = (version as { snapshot: unknown }).snapshot as { ingredients?: unknown } | null;
+      const norms = Array.isArray(snapshot?.ingredients)
+        ? (snapshot.ingredients as Array<Record<string, unknown>>)
+        : [];
+      const expected = new Map<string, { quantity: number; unit: string; optional: boolean }>();
+      const plannedQty = Number(batchRow.planned_qty);
+      if (!Number.isFinite(plannedQty) || plannedQty <= 0) {
+        return NextResponse.json({ error: "У партии некорректный плановый объём" }, { status: 422 });
+      }
+      for (const norm of norms) {
+        const itemId = typeof norm.inventory_item_id === "string" ? norm.inventory_item_id : "";
+        if (!itemId) continue;
+        const perUnit = Number(norm.qty_per_unit);
+        const wastePct = Number(norm.waste_pct) || 0;
+        const unit = typeof norm.unit === "string" ? norm.unit.trim() : "";
+        if (!Number.isFinite(perUnit) || perUnit <= 0 || !unit) {
+          return NextResponse.json({ error: "В snapshot технологической карты обнаружена некорректная норма сырья" }, { status: 422 });
+        }
+        expected.set(itemId, {
+          quantity: Math.round(perUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000,
+          unit,
+          optional: norm.is_optional === true,
+        });
+      }
+      if (expected.size === 0) {
+        return NextResponse.json({ error: "В технологической карте нет привязанных складских норм" }, { status: 422 });
+      }
+
+      const supplied = new Map<string, WriteOffRequestItem>();
+      for (const item of parsed) {
+        if (supplied.has(item.item_id) || !expected.has(item.item_id)) {
+          return NextResponse.json({ error: "Список списания содержит повторную или отсутствующую в snapshot позицию" }, { status: 422 });
+        }
+        supplied.set(item.item_id, item);
+      }
+      const deviations: Array<{ item_id: string; expected: number; got: number; unit: string }> = [];
+      for (const [itemId, norm] of expected) {
+        const actual = supplied.get(itemId);
+        if (!actual) {
+          if (!norm.optional) deviations.push({ item_id: itemId, expected: norm.quantity, got: 0, unit: norm.unit });
+          continue;
+        }
+        if (actual.unit && actual.unit.toLowerCase() !== norm.unit.toLowerCase()) {
+          return NextResponse.json({ error: `Единица измерения не совпадает с нормой для позиции ${itemId}` }, { status: 422 });
+        }
+        if (Math.abs(actual.quantity - norm.quantity) > Math.max(norm.quantity * 0.05, 0.001)) {
+          deviations.push({ item_id: itemId, expected: norm.quantity, got: actual.quantity, unit: norm.unit });
+        }
+      }
+      if (deviations.length > 0) {
+        return NextResponse.json({
+          error: "WRITE_OFF_SNAPSHOT_MISMATCH",
+          message: "Фактическое списание должно соответствовать snapshot технологической карты с допуском 5%",
+          deviations,
+        }, { status: 422 });
+      }
+
+      const signature = batchSignature(parsed);
+      const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc("apply_inventory_write_off_batch", {
+        p_owner_id: batchRow.owner_id,
+        p_items: parsed,
+        p_order_id: batchRow.order_id,
+        p_batch_id: batchRow.id,
+        p_idempotency_key: `pb:${batchRow.id}`,
+        p_signature: signature,
+      }) as unknown as {
+        data: { idempotent?: boolean; write_off_id?: string; result?: { applied?: Array<Record<string, unknown>> } } | null;
+        error: (Error & { code?: string }) | null;
+      };
+      if (rpcErr) {
+        const message = `${rpcErr.code ?? ""} ${rpcErr.message ?? ""}`;
+        console.error("[inventory/write-off] batch RPC failed:", message);
+        if (message.includes("insufficient:")) return NextResponse.json({ error: "Недостаточно сырья на складе" }, { status: 409 });
+        if (message.includes("forbidden_item:")) return NextResponse.json({ error: "Нет доступа к одной из складских позиций" }, { status: 403 });
+        if (message.includes("not_found:")) return NextResponse.json({ error: "Складская позиция не найдена" }, { status: 404 });
+        if (message.includes("unit_mismatch:")) return NextResponse.json({ error: "Единица измерения складской позиции не совпадает с технологической картой" }, { status: 422 });
+        if (message.includes("PGRST202")) return NextResponse.json({ error: "Атомарное списание недоступно: проверьте миграцию 0071 и schema cache PostgREST" }, { status: 503 });
+        return NextResponse.json({ error: "Не удалось выполнить атомарное списание партии" }, { status: 503 });
+      }
+      if (!rpcData) return NextResponse.json({ error: "RPC списания не вернул результат" }, { status: 503 });
+      const applied = Array.isArray(rpcData.result?.applied) ? rpcData.result.applied : [];
+      return NextResponse.json({
+        batch_id: batchRow.id,
+        write_off_id: rpcData.write_off_id ?? null,
+        applied,
+        failed: [],
+        idempotent: rpcData.idempotent === true,
+        ...(rpcData.idempotent ? { message: "Списание этой партии уже было выполнено ранее" } : {}),
+      }, { status: rpcData.idempotent ? 200 : 201 });
     }
 
     const actor: InventoryActor = { id: user.id, roles: (user.roles as string[]) || [] };
