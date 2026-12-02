@@ -177,8 +177,8 @@ async function main() {
   console.log("\n─── Поведение (синтетические данные) ───");
   const U = "24622222-2222-4222-8222-2222222222ab";
   await c.query(
-    `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
-     VALUES ($1, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', 'zv24-cartverify@conditera.local', '', now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, '{"synthetic":true}'::jsonb, false, now(), now())
+    `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+     VALUES ($1, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', 'zv24-cartverify@conditera.local', '', now(), now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, '{"synthetic":true}'::jsonb, false, now(), now())
      ON CONFLICT (id) DO NOTHING`, [U]);
   await c.query(
     `INSERT INTO public.profiles (id, email, name, is_verified, is_blocked, loyalty_level, bonus_balance)
