@@ -480,56 +480,8 @@ export async function applyOrderTransition(
       }
     }
 
-    // Передача READY → IN_DELIVERY — физическая передача заказа назначенному
-    // курьеру. Назначение и pickup фиксируются в той же транзакции, что статус заказа.
-    if (from === "READY" && input.to === "IN_DELIVERY") {
-      const activeDeliveries = await client.query<{ id: string; courier_id: string | null; status: string }>(
-        `SELECT id::text, courier_id::text, status
-           FROM public.deliveries
-          WHERE order_id = $1::uuid
-            AND status IN ('assigned', 'picked_up', 'on_the_way')
-          ORDER BY created_at ASC
-          LIMIT 2
-          FOR UPDATE`,
-        [input.orderId]
-      );
-      if (activeDeliveries.rows.length !== 1) {
-        throw new LifecycleError(
-          "DELIVERY_ASSIGNMENT_REQUIRED",
-          activeDeliveries.rows.length === 0
-            ? "Нельзя передать заказ в доставку: сначала назначьте курьера и создайте доставку"
-            : "У заказа несколько активных доставок; требуется исправление назначений"
-        );
-      }
-      const delivery = activeDeliveries.rows[0];
-      if (!delivery.courier_id) {
-        throw new LifecycleError("DELIVERY_ASSIGNMENT_REQUIRED", "Нельзя передать заказ: у доставки не назначен курьер");
-      }
-      const actorIsAdmin = input.actorRoles.includes("ADMIN") || input.actorRoles.includes("SUPER_ADMIN");
-      const actorIsAssignedConfectioner = input.actorRoles.includes("CONFECTIONER") && order.confectioner_id === input.actorId;
-      const actorIsAssignedCourier = input.actorRoles.includes("COURIER") && delivery.courier_id === input.actorId;
-      if (!actorIsAdmin && !actorIsAssignedConfectioner && !actorIsAssignedCourier) {
-        throw new LifecycleError("FORBIDDEN_ROLE", "Передать заказ в доставку может назначенный кондитер, курьер или администратор");
-      }
-      if (delivery.status !== "assigned") {
-        throw new LifecycleError("DELIVERY_INVARIANT_VIOLATION", "Доставка уже передана или находится в пути");
-      }
-      const pickup = await client.query(
-        `UPDATE public.deliveries
-            SET status = 'picked_up', pickup_at = COALESCE(pickup_at, now()), updated_at = now()
-          WHERE id = $1::uuid AND status = 'assigned'
-          RETURNING id::text`,
-        [delivery.id]
-      );
-      if (pickup.rowCount !== 1) {
-        throw new LifecycleError("DELIVERY_ASSIGNMENT_REQUIRED", "Назначение доставки изменилось параллельно; повторите передачу");
-      }
-      deliverySync = "ok";
-    }
-
-    // При подтверждении доставки курьером одновременно закрываем его
-    // delivery assignment в той же транзакции. Если назначения нет, статус
-    // заказа не изменится и запись доставки не потеряется.
+    // Назначение доставки создаётся курьером после перехода заказа
+    // в IN_DELIVERY (assign_order_delivery требует этот статус).
     const courierCompleting =
       input.to === "DELIVERED" &&
       input.actorRoles.includes("COURIER") &&
