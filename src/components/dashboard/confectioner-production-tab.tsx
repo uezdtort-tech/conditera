@@ -715,7 +715,12 @@ export function ConfectionerProductionTab() {
                                 : <span className="text-muted-foreground">Без заказа</span>}
                             </TableCell>
                             <TableCell className="whitespace-nowrap tabular-nums">
-                              {batch.planned_qty} {batch.planned_unit}
+                              <div>{batch.planned_qty} {batch.planned_unit} <span className="text-xs text-muted-foreground">план</span></div>
+                              {batch.actual_qty != null && batch.actual_unit && (
+                                <div className="text-sm font-medium text-emerald-700">
+                                  {batch.actual_qty} {batch.actual_unit} <span className="text-xs font-normal">факт</span>
+                                </div>
+                              )}
                             </TableCell>
                             <TableCell>
                               <Badge variant={badge?.variant ?? "secondary"} className={badge?.className}>
