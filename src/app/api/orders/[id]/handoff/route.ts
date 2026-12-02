@@ -94,17 +94,23 @@ export async function POST(
     // Самовывоз уже фиксируется lifecycle engine. Для доставки
     // записываем отдельное событие передачи заказа курьеру.
     if (!isPickup) {
-      await recordEvent("order.handed_off", {
-        entityType: "order",
-        entityId: id,
-        actorId: user.id,
-        payload: {
-          orderNumber: order.number,
-          executor,
-          handoffType: "courier",
-          code: body.code ? "provided" : null,
-        },
-      });
+      try {
+        await recordEvent("order.handed_off", {
+          entityType: "order",
+          entityId: id,
+          actorId: user.id,
+          payload: {
+            orderNumber: order.number,
+            executor,
+            handoffType: "courier",
+            code: body.code ? "provided" : null,
+          },
+        });
+      } catch (eventError) {
+        // Статус уже атомарно изменён lifecycle engine; ошибка
+        // дополнительного аудита не должна превращать успешную передачу в 500.
+        console.warn("[orders/handoff] supplementary event failed:", (eventError as Error).message);
+      }
     }
 
     void materializeOpsTasks(true).catch(() => {});
