@@ -125,6 +125,12 @@ export interface BatchDetail {
   batch: SerializedBatch;
   card_version: { id: string; version_no: number; card_id: string };
   expected_items: ExpectedItem[];
+  cost_snapshot: {
+    cost_per_unit_rub: number;
+    cost_per_batch_rub: number;
+    price_basis: string | null;
+    computed_at: string | null;
+  } | null;
   write_off: { id: string; created_at: string } | null;
 }
 
