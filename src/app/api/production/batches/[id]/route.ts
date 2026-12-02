@@ -325,6 +325,13 @@ export async function GET(
         ? {
             id: String((woRow as { id: string }).id),
             created_at: String((woRow as { created_at: string }).created_at),
+            items: Array.isArray((woRow as { items?: unknown }).items)
+              ? ((woRow as { items: Array<Record<string, unknown>> }).items).map((item) => ({
+                  item_id: String(item.item_id ?? ""),
+                  quantity: Number(item.quantity) || 0,
+                  unit: typeof item.unit === "string" ? item.unit : null,
+                })).filter((item) => item.item_id)
+              : [],
           }
         : null,
     });
