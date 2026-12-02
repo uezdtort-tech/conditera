@@ -101,6 +101,7 @@ export interface SerializedBatch {
   owner_id: string;
   order_id: string | null;
   order_number?: string | number | null;
+  write_off_at?: string | null;
   planned_qty: number;
   planned_unit: string;
   status: BatchStatus;
