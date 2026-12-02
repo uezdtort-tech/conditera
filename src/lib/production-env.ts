@@ -9,6 +9,15 @@ type RuntimeEnv = Record<string, string | undefined>;
 
 const PLACEHOLDER_PREFIX =
   /^(CHANGE_ME|change_me|stub[-_]|fallback-|dev-|dev_|placeholder|example|dummy|test[_-])/i;
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function isExplicitCiE2ELoopback(env: RuntimeEnv, hostname: string): boolean {
+  return (
+    env.CI === "true" &&
+    env.E2E_PAYMENT_STUB_ENABLED === "true" &&
+    LOOPBACK_HOSTS.has(hostname)
+  );
+}
 
 function requireValue(env: RuntimeEnv, name: string, minLength = 1): string {
   const value = env[name]?.trim();
@@ -28,20 +37,16 @@ function requireHttpsUrl(env: RuntimeEnv, name: string): string {
   } catch {
     throw new Error(`[production-env] ${name} должен быть корректным HTTPS URL.`);
   }
-  const loopbackHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-  const isExplicitCiE2ELoopback =
-    env.CI === "true" &&
-    env.E2E_PAYMENT_STUB_ENABLED === "true" &&
-    loopbackHosts.has(parsed.hostname);
+  const allowLoopbackHttp = isExplicitCiE2ELoopback(env, parsed.hostname);
 
   // The optimized standalone server runs with NODE_ENV=production even in
   // Playwright. Permit HTTP only for loopback in the isolated CI payment-stub
   // environment; public/production hosts still require HTTPS.
-  if (parsed.protocol !== "https:" && !isExplicitCiE2ELoopback) {
+  if (parsed.protocol !== "https:" && !allowLoopbackHttp) {
     throw new Error(`[production-env] ${name} должен использовать HTTPS в production.`);
   }
   if (
-    !isExplicitCiE2ELoopback &&
+    !allowLoopbackHttp &&
     (parsed.hostname === "localhost" ||
       parsed.hostname === "example.com" ||
       parsed.hostname.endsWith(".example") ||
@@ -123,7 +128,7 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
       !/^postgres(?:ql)?:$/i.test(parsedUrl.protocol) ||
       !parsedUrl.hostname ||
       !parsedUrl.username ||
-      !parsedUrl.password
+      (!parsedUrl.password && !isExplicitCiE2ELoopback(env, parsedUrl.hostname))
     ) {
       throw new Error("[production-env] " + name + " должен содержать PostgreSQL host, user и password.");
     }
@@ -133,7 +138,10 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
     } catch {
       throw new Error("[production-env] " + name + " содержит некорректно закодированный пароль.");
     }
-    if (password.length < 16 || PLACEHOLDER_PREFIX.test(password)) {
+    if (
+      !isExplicitCiE2ELoopback(env, parsedUrl.hostname) &&
+      (password.length < 16 || PLACEHOLDER_PREFIX.test(password))
+    ) {
       throw new Error("[production-env] Пароль в " + name + " пустой, слишком короткий или является заглушкой.");
     }
   }
