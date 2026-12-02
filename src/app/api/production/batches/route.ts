@@ -232,6 +232,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const batchRows = (data ?? []) as unknown as BatchRow[];
     const orderIds = [...new Set(batchRows.map((batch) => batch.order_id).filter((id): id is string => !!id))];
     let orderNumberById = new Map<string, string | number>();
+    let writeOffAtByBatchId = new Map<string, string>();
+    const batchIds = batchRows.map((batch) => batch.id);
+    if (batchIds.length > 0) {
+      const { data: writeOffRows, error: writeOffRowsErr } = await supabaseAdmin
+        .from("inventory_write_offs")
+        .select("batch_id, created_at")
+        .in("batch_id", batchIds);
+      if (writeOffRowsErr) {
+        console.error("[production/batches] write-off enrichment failed:", writeOffRowsErr.message);
+      } else {
+        writeOffAtByBatchId = new Map(
+          ((writeOffRows ?? []) as Array<{ batch_id: string | null; created_at: string }>)
+            .filter((entry): entry is { batch_id: string; created_at: string } => !!entry.batch_id)
+            .map((entry): [string, string] => [entry.batch_id, entry.created_at])
+        );
+      }
+    }
     if (orderIds.length > 0) {
       const { data: orderRows, error: orderRowsErr } = await supabaseAdmin
         .from("orders")
@@ -253,6 +270,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       batches: batchRows.map((batch) => ({
         ...serializeBatch(batch),
         order_number: batch.order_id ? orderNumberById.get(batch.order_id) ?? null : null,
+        write_off_at: writeOffAtByBatchId.get(batch.id) ?? null,
       })),
       total: count ?? (data?.length ?? 0),
       limit,
