@@ -132,7 +132,7 @@ jobs:
             -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
             -e GOTRUE_JWT_ADMIN_GROUPS=service_role,admin \
             -e GOTRUE_SMTP_ADMIN_EMAIL=noreply@conditera.test \
-            supabase/gotrue:v2.164.0
+            supabase/gotrue:v2.199.0
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:9999/health >/dev/null; then
               echo "GoTrue health endpoint is ready"
