@@ -715,7 +715,7 @@ export function CreateBatchDialog({
       if (!res.ok) throw new Error(await apiError(res));
       const json = await parseJson<{ orders?: ProductionOrderLite[] }>(res);
       return (json?.orders ?? []).filter((order) =>
-        order.confectioner_id === ownerId && !["COMPLETED", "CANCELLED", "REFUNDED"].includes(order.status)
+        order.confectioner_id === ownerId && order.status === "PREPARING"
       );
     },
     enabled: open && !!ownerId,
@@ -844,8 +844,8 @@ export function CreateBatchDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {selectedCard?.product_id && !ordersQuery.isLoading && eligibleOrders.length === 0 && (
-                <p className="text-xs text-muted-foreground">Нет активных заказов на этот товар. Партию можно создать без привязки.</p>
+              {!ordersQuery.isLoading && !ordersQuery.isError && eligibleOrders.length === 0 && (
+                <p className="text-xs text-muted-foreground">Нет заказов на этапе производства. Партию можно создать без привязки.</p>
               )}
               {ordersQuery.isError && (
                 <p className="text-xs text-muted-foreground">Не удалось загрузить заказы. Партию можно создать без привязки.</p>
