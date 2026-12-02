@@ -112,7 +112,6 @@ export async function PATCH(
         const status =
           err.code === "ORDER_NOT_FOUND" ? 404 :
           err.code === "FORBIDDEN_ROLE" ? 403 :
-          err.code === "DELIVERY_ASSIGNMENT_REQUIRED" ? 403 :
           err.code === "DELIVERY_ADDRESS_REQUIRED" ||
           err.code === "PAYMENT_NOT_CONFIRMED" ||
           err.code === "QC_GATE_FAILED" ||
