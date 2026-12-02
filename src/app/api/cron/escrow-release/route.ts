@@ -7,7 +7,7 @@
  * Для каждого заказа:
  * 1. payment_status = "escrow" AND escrow_released_at IS NULL
  * 2. Создан > 24 часов назад
- * 3. Статус не CANCELLED/REFUNDED (COMPLETED — успешный заказ, выплачивается)
+ * 3. Статус строго COMPLETED — покупатель подтвердил получение заказа
  * → Релизует эскроу, инкрементирует balance кондитера
  *
  * Auth: X-Cron-Secret header (CRON_SECRET env var)
@@ -182,7 +182,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const cutoff = new Date();
     cutoff.setHours(cutoff.getHours() - ESCROW_HOLD_HOURS);
 
-    // Найти заказы с эскроу старше 24 часов
+    // Найти только завершённые покупателем заказы с эскроу старше 24 часов
     const { data: orders, error } = await supabaseAdmin
       .from("orders")
       .select(
