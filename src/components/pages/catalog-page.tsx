@@ -62,7 +62,7 @@ export function CatalogPage() {
   const navigate = useAppStore((s) => s.navigate);
   const storeProducts = useAppStore((s) => s.products);
   const confectioners = useAppStore((s) => s.confectioners);
-    const nav = useAppStore((s) => s.nav);
+  const nav = useAppStore((s) => s.nav);
 
   // ZV31-017: витрина рендерит только live-данные /api/products.
   // Mock-товары из store больше не показываются (demo-escape-hatch —
@@ -227,9 +227,6 @@ export function CatalogPage() {
       .map((d) => byId.get(d.id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
-    // Город уже применён сервером в GET /api/products по выбранной cookie.
-    // Повторная клиентская фильтрация по отдельному списку кондитеров могла
-    // скрыть валидные товары при разной готовности двух независимых запросов.
     if (activeCategory !== "all") {
       result = result.filter((p) => p.category === activeCategory);
     }
@@ -680,7 +677,7 @@ export function CatalogPage() {
       {/* P2 §20: мобильные быстрые фильтры — горизонтальная лента под поиском,
           первая — доступная кнопка «Помочь выбрать» */}
       <div
-        className="flex w-full min-w-0 max-w-full gap-1.5 overflow-x-auto overscroll-x-contain pb-1 mb-4 lg:hidden"
+        className="flex gap-1.5 overflow-x-auto pb-1 mb-4 lg:hidden"
         role="toolbar"
         aria-label="Быстрые фильтры"
       >
