@@ -132,8 +132,7 @@ async function releaseEscrowLegacy(
     .eq("id", order.id)
     .eq("payment_status", "escrow")
     .is("escrow_released_at", null)
-    .neq("status", "CANCELLED")
-    .neq("status", "REFUNDED")
+    .eq("status", "COMPLETED")
     .select("id");
 
   if (orderUpdateErr) {
