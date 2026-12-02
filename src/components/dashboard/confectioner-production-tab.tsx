@@ -285,7 +285,12 @@ export function ConfectionerProductionTab() {
       const res = await csrfFetch(`/api/production/cards/${input.cardId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: input.status }),
+        body: JSON.stringify({
+          status: input.status,
+          ...(input.status === "completed"
+            ? { actual_qty: input.actual_qty, actual_unit: input.actual_unit }
+            : {}),
+        }),
       });
       if (!res.ok) throw new Error(await apiError(res));
       return input.status;
@@ -303,6 +308,8 @@ export function ConfectionerProductionTab() {
     mutationFn: async (input: {
       batchId: string;
       status: "in_progress" | "completed" | "cancelled";
+      actual_qty?: number;
+      actual_unit?: string;
     }) => {
       const res = await csrfFetch(`/api/production/batches/${input.batchId}`, {
         method: "PATCH",
