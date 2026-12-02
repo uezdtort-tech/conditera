@@ -80,7 +80,7 @@ export async function writeOffOrderRecipe(
   // запрос мог содержать позиции, которые завершились failed.
   const { data: priorRows, error: priorError } = await supabaseAdmin
     .from("inventory_write_offs")
-    .select("result")
+    .select("result, batch_id")
     .eq("owner_id", order.confectioner_id)
     .eq("order_id", orderId)
     .limit(100);
@@ -93,7 +93,10 @@ export async function writeOffOrderRecipe(
   for (const row of priorRows ?? []) {
     const result = row.result as { source?: string; applied?: AppliedItem[]; failed?: FailedItem[] } | null;
     if (result?.source === "manual") continue;
-    if (!result || !Array.isArray(result.applied) || !Array.isArray(result.failed)) {
+    // 0071 batch-RPC хранит атомарный результат как {applied, applied_at};
+    // batch_id подтверждает, что отсутствие failed — штатный формат, а не незавершённая запись.
+    const isCompletedBatchWriteOff = !!row.batch_id && Array.isArray(result?.applied);
+    if (!result || !Array.isArray(result.applied) || (!Array.isArray(result.failed) && !isCompletedBatchWriteOff)) {
       return { ok: false, status: 409, error: "Предыдущее списание ещё выполняется; повторите позже" };
     }
     for (const item of result.applied) {
