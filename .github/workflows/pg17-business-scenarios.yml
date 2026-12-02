@@ -356,6 +356,7 @@ jobs:
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NEXT_PUBLIC_APP_URL: ${{ env.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
+          DIRECT_DATABASE_URL: ${{ env.DATABASE_URL }}
           NODE_ENV: test
 
       - name: Полный путь заказа — регистрация, оплата, производство, передача
