@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
   raw_app_meta_data jsonb DEFAULT '{}'::jsonb,
   raw_user_meta_data jsonb DEFAULT '{}'::jsonb,
   is_sso_user boolean DEFAULT false,
+  is_super_admin boolean DEFAULT false,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now(),
   deleted_at timestamptz
@@ -110,6 +111,7 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS last_sign_in_at timestamptz;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb DEFAULT '{}'::jsonb;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_user_meta_data jsonb DEFAULT '{}'::jsonb;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS is_sso_user boolean DEFAULT false;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS is_super_admin boolean DEFAULT false;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
