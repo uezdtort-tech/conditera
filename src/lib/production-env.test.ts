@@ -124,6 +124,24 @@ describe("assertProductionEnvironment", () => {
     expect(() => assertProductionEnvironment(env)).toThrow(/Пароль в DATABASE_URL/);
   });
 
+  it("allows HTTP loopback only for the explicit CI E2E payment-stub environment", () => {
+    const env = validEnv();
+    env.CI = "true";
+    env.E2E_PAYMENT_STUB_ENABLED = "true";
+    env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+    env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:3000";
+    env.YANDEX_OAUTH_REDIRECT = "http://localhost:3000/api/auth/oauth/yandex/callback";
+    expect(() => assertProductionEnvironment(env)).not.toThrow();
+  });
+
+  it("does not allow public HTTP URLs even when the CI E2E payment stub is enabled", () => {
+    const env = validEnv();
+    env.CI = "true";
+    env.E2E_PAYMENT_STUB_ENABLED = "true";
+    env.NEXT_PUBLIC_APP_URL = "http://conditera.ru";
+    expect(() => assertProductionEnvironment(env)).toThrow(/HTTPS/);
+  });
+
   it("requires HTTPS public URLs", () => {
     const env = validEnv();
     env.NEXT_PUBLIC_APP_URL = "http://conditera.ru";
