@@ -834,6 +834,7 @@ export function ConfectionerProductionTab() {
         onOpenChange={setBatchDialogOpen}
         approvedCards={approvedCards}
         initialCardId={batchDialogCardId}
+        ownerId={userId ?? ""}
         onCreated={() => void qc.invalidateQueries({ queryKey: ["production-batches"] })}
       />
       <WriteOffDialog
