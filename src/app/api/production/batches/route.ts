@@ -244,7 +244,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         orderNumberById = new Map(
           ((orderRows ?? []) as Array<{ id: string; number: string | number | null }>)
             .filter((order) => order.number !== null)
-            .map((order) => [order.id, order.number as string | number])
+            .map((order): [string, string | number] => [order.id, order.number as string | number])
         );
       }
     }
