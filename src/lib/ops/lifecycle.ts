@@ -194,11 +194,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
   ],
 };
 
-export function COALESCE_DELIVERY_TYPE(value: string | null): string {
-  return value ?? "delivery";
-}
-
-function isTransitionAllowed(from: string, to: string): TransitionDef | null {
+export function isTransitionAllowed(from: string, to: string): TransitionDef | null {
   const defs = ORDER_TRANSITIONS[from];
   if (!defs) return null;
   return defs.find((d) => d.to === to) ?? null;
@@ -550,7 +546,7 @@ export async function applyOrderTransition(
     // данные, которые затем потребует assign_order_delivery. Иначе заказ
     // зависнет в IN_DELIVERY без возможности назначить курьера.
     if (from === "READY" && input.to === "IN_DELIVERY") {
-      if (COALESCE_DELIVERY_TYPE(order.delivery_type) !== "delivery") {
+      if ((order.delivery_type ?? "delivery") !== "delivery") {
         throw new LifecycleError("DELIVERY_INVARIANT_VIOLATION", "Курьерская доставка не соответствует типу получения заказа");
       }
       if (!String(order.delivery_address ?? "").trim()) {
