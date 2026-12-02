@@ -1,15 +1,18 @@
 /**
  * /api/inventory/write-off — списание ингредиентов по заказу (Модуль «Склад»).
  *
- * POST { order_id?, items: [{ item_id, quantity }], reason? }
+ * POST { batch_id? | order_id?, items: [{ item_id, quantity, unit? }], reason? }
  *   → 201 { applied: [...], failed: [...] }
  *
  * Назначение:
- *   • штатный путь: { order_id, mode: "recipe" } — сервер получает рецептуру
- *     через order_items → products.recipe_id → recipe_ingredients, проверяет
- *     остатки, конвертирует единицы и списывает ингредиенты автоматически;
- *   • ручной путь: { order_id?, items: [{ item_id, quantity }] } — для
- *     корректировок и нестандартных списаний.
+ *   • производственный путь: { batch_id, items } — сервер загружает immutable
+ *     snapshot утверждённой карты, проверяет обязательные нормы и допуск 5%,
+ *     затем вызывает apply_inventory_write_off_batch (0071): реестр + движения
+ *     склада фиксируются одной транзакцией, batch_id идемпотентен;
+ *   • штатный путь заказа: { order_id, mode: "recipe" } — сервер получает
+ *     рецептуру через order_items → products.recipe_id → recipe_ingredients;
+ *   • ручной путь: { order_id?, items } — для корректировок и нестандартных
+ *     списаний; order-bound движения остаются транзакционными.
  *
  * Каждая позиция проходит через applyInventoryMovement (src/lib/inventory.ts)
  * как обычное OUT-движение: владение (owner_id === user.id, админ — обход),
