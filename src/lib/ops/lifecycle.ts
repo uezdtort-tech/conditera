@@ -212,6 +212,7 @@ export type LifecycleErrorCode =
   | "QC_GATE_FAILED"
   | "READY_PHOTO_REQUIRED"
   | "DELIVERY_ASSIGNMENT_REQUIRED"
+  | "DELIVERY_ADDRESS_REQUIRED"
   | "DELIVERY_INVARIANT_VIOLATION"
   | "ORDER_NOT_FOUND";
 
@@ -550,7 +551,7 @@ export async function applyOrderTransition(
         throw new LifecycleError("DELIVERY_INVARIANT_VIOLATION", "Курьерская доставка не соответствует типу получения заказа");
       }
       if (!String(order.delivery_address ?? "").trim()) {
-        throw new LifecycleError("DELIVERY_ASSIGNMENT_REQUIRED", "Укажите полный адрес доставки до передачи заказа курьеру");
+        throw new LifecycleError("DELIVERY_ADDRESS_REQUIRED", "Укажите полный адрес доставки до передачи заказа курьеру");
       }
     }
     // --- 4. Атомарное изменение (CAS) ---
