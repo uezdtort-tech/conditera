@@ -335,11 +335,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         if (!Number.isFinite(perUnit) || perUnit <= 0 || !unit) {
           return NextResponse.json({ error: "В snapshot технологической карты обнаружена некорректная норма сырья" }, { status: 422 });
         }
-        expected.set(itemId, {
-          quantity: Math.round(perUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000,
-          unit,
-          optional: norm.is_optional === true,
-        });
+        const expectedQty = Math.round(perUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000;
+        const current = expected.get(itemId);
+        if (current) {
+          if (current.unit.toLowerCase() !== unit.toLowerCase()) {
+            return NextResponse.json({ error: "Одна складская позиция привязана к нормам в разных единицах измерения" }, { status: 422 });
+          }
+          current.quantity = Math.round((current.quantity + expectedQty) * 1000) / 1000;
+          current.optional = current.optional && norm.is_optional === true;
+        } else {
+          expected.set(itemId, {
+            quantity: expectedQty,
+            unit,
+            optional: norm.is_optional === true,
+          });
+        }
       }
       if (expected.size === 0) {
         return NextResponse.json({ error: "В технологической карте нет привязанных складских норм" }, { status: 422 });
