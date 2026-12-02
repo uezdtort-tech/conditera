@@ -48,13 +48,17 @@ export async function POST(
       );
     }
 
-    let body: { executor?: string; code?: string };
+    let body: { executor?: unknown; code?: unknown } = {};
     try {
-      body = await request.json();
+      const parsed: unknown = await request.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        body = parsed as { executor?: unknown; code?: unknown };
+      }
     } catch {
-      body = {};
+      // Передача не требует тела; пустой/битый JSON не должен ломать операцию.
     }
-    const executor = (typeof body.executor === "string" ? body.executor : user.name ?? "staff").trim().slice(0, 200) || "staff";
+    const executorValue = typeof body.executor === "string" ? body.executor : user.name ?? "staff";
+    const executor = executorValue.trim().slice(0, 200) || "staff";
 
     if (order.status !== "READY") {
       return NextResponse.json(
