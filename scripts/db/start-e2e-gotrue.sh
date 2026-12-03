@@ -4,6 +4,10 @@ set -Eeuo pipefail
 : "${DATABASE_URL:?DATABASE_URL is required}"
 : "${JWT_SECRET:?JWT_SECRET is required}"
 
+# GoTrue stores its migration ledger in the connection search_path. Keep it
+# inside auth so it cannot collide with Conditera public.schema_migrations(filename). 
+GOTRUE_DATABASE_URL="${DATABASE_URL}${DATABASE_URL == *\?* ? "&" : "?"}options=-c%20search_path%3Dauth"
+
 CONTAINER_NAME="conditera-e2e-gotrue"
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 
@@ -16,7 +20,7 @@ docker run --detach \
   --env GOTRUE_API_PORT=9999 \
   --env GOTRUE_DB_DRIVER=postgres \
   --env GOTRUE_DB_NAMESPACE=auth \
-  --env "GOTRUE_DB_DATABASE_URL=$DATABASE_URL" \
+  --env "GOTRUE_DB_DATABASE_URL=$GOTRUE_DATABASE_URL" \
   --env "GOTRUE_JWT_SECRET=$JWT_SECRET" \
   --env GOTRUE_JWT_EXP=3600 \
   --env GOTRUE_JWT_AUD=authenticated \
