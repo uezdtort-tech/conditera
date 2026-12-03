@@ -50,7 +50,7 @@ GRANT ALL ON SCHEMA auth, storage TO service_role;
 -- updated_at) + поля, которые читает/пишет GoTrue-совместимый код.
 CREATE TABLE IF NOT EXISTS auth.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  instance_id uuid,
+  instance_id uuid DEFAULT '00000000-0000-0000-0000-000000000000'::uuid,
   aud text DEFAULT 'authenticated'::text,
   role text DEFAULT 'authenticated'::text,
   email text UNIQUE,
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
 -- с «column "email_confirmed_at" of relation "users" does not exist».
 -- ADD COLUMN IF NOT EXISTS идемпотентно доуплотняет схему до контракта,
 -- который использует код и seed_vitrine.sql (совпадает с блоком CREATE выше).
-ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid DEFAULT '00000000-0000-0000-0000-000000000000'::uuid;
 
 -- GoTrue сравнивает instance_id как UUID. Старый shim-тип text несовместим
 -- с реальными Auth-запросами, поэтому нормализуем только валидные UUID-значения.
