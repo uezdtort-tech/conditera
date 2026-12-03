@@ -373,7 +373,7 @@ async function upsertDemoUsers(client) {
            email = EXCLUDED.email,
            name = EXCLUDED.name,
            is_verified = true,
-           password_hash = NULL`,
+           password_hash = EXCLUDED.password_hash`,
         [u.id, u.email, u.name, passwordHash]
       );
 
