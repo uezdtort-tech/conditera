@@ -128,6 +128,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 
     if (error || !user) {
+      console.warn("[login] credential lookup rejected", {
+        profileFound: Boolean(user),
+        queryFailed: Boolean(error),
+      });
       return NextResponse.json(
         { error: "Неверный email или пароль" },
         { status: 401 }
@@ -153,6 +157,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (user.password_hash) {
       const legacyPasswordValid = await verifyPassword(password, user.password_hash);
       if (!legacyPasswordValid) {
+        console.warn("[login] legacy password proof rejected");
         return NextResponse.json(
           { error: "Неверный email или пароль" },
           { status: 401 }
