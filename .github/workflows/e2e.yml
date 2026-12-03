@@ -107,6 +107,7 @@ env:
   NEXT_PUBLIC_APP_URL: "http://localhost:3000"
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3000"
   SUPABASE_INTERNAL_URL: "http://127.0.0.1:3000"
+  SUPABASE_AUTH_URL: "http://127.0.0.1:9999"
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-only-anon-key-not-for-deploy-00000000"
   NODE_ENV: test
   # Only this CI workflow runs against loopback; enables the guarded mock
@@ -218,6 +219,12 @@ jobs:
           TFA_ENCRYPTION_KEY: ${{ env.TFA_ENCRYPTION_KEY }}
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NODE_ENV: ${{ env.NODE_ENV }}
+
+      - name: Start real GoTrue against the isolated PostgreSQL 17 database
+        run: bash scripts/db/start-e2e-gotrue.sh
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
 
       - name: Seed isolated buyer and confectioner accounts for profile and order E2E
         shell: bash
@@ -412,6 +419,12 @@ jobs:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
           JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
           SEED_MODE: demo
+
+      - name: Start real GoTrue against the isolated PostgreSQL 17 database
+        run: bash scripts/db/start-e2e-gotrue.sh
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
 
       - name: Export generated Supabase service-role key to integration runtime
         run: |
