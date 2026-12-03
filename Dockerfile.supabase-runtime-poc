@@ -10,7 +10,7 @@ FROM darthsim/imgproxy:v4.0.21 AS imgproxy
 FROM kong:3.9.3 AS kong
 FROM supabase/edge-runtime:v1.77.9 AS edge-runtime
 
-FROM alpine:3.20 AS runtime
+FROM alpine:3.24 AS runtime
 
 RUN apk add --no-cache bash coreutils curl ca-certificates openssl supervisor
 
