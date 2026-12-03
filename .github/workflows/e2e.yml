@@ -82,6 +82,9 @@ on:
       - develop
     paths:
       - ".github/workflows/e2e.yml"
+      - "scripts/db/**"
+      - "scripts/verify/**"
+      - "supabase/migrations/**"
       - "src/app/api/**"
       - "src/components/**"
       - "src/lib/**"
