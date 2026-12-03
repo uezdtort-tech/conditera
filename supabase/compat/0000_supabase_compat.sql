@@ -91,7 +91,7 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid DEFAULT '000000
 
 -- GoTrue сравнивает instance_id как UUID. Старый shim-тип text несовместим
 -- с реальными Auth-запросами, поэтому нормализуем только валидные UUID-значения.
-DO $
+DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -102,8 +102,7 @@ BEGIN
       ALTER COLUMN instance_id TYPE uuid
       USING NULLIF(instance_id::text, '')::uuid;
   END IF;
-END
-$;
+END$$;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS aud text DEFAULT 'authenticated'::text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS role text DEFAULT 'authenticated'::text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email text;
