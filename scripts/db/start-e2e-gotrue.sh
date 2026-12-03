@@ -6,7 +6,13 @@ set -Eeuo pipefail
 
 # GoTrue stores its migration ledger in the connection search_path. Keep it
 # inside auth so it cannot collide with Conditera public.schema_migrations(filename). 
-GOTRUE_DATABASE_URL="${DATABASE_URL}${DATABASE_URL == *\?* ? "&" : "?"}options=-c%20search_path%3Dauth"
+GOTRUE_DATABASE_URL="$DATABASE_URL"
+if [[ "$GOTRUE_DATABASE_URL" == *\?* ]]; then
+  GOTRUE_DATABASE_URL+="&"
+else
+  GOTRUE_DATABASE_URL+="?"
+fi
+GOTRUE_DATABASE_URL+="options=-c%20search_path%3Dauth"
 
 CONTAINER_NAME="conditera-e2e-gotrue"
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
