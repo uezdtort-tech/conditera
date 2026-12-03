@@ -483,13 +483,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     } else {
       // Mock/legacy платёж без provider id — фиксируем только в БД
       console.warn("[payment/refund] платёж без yookassa_payment_id — DB-only refund");
-      const { data: dbOnlyResult, error: dbOnlyErr } = await supabaseAdmin
+      const { data: rawDbOnlyResult, error: dbOnlyErr } = await supabaseAdmin
         .rpc("apply_db_only_refund", {
           p_payment_id: paymentId,
           p_refund_id: refund.id,
           p_reservation_id: reservationId,
         })
         .single();
+      // The generated Supabase client has no typed signature for this local RPC.
+      // Keep the database contract explicit instead of allowing an untyped {} result.
+      const dbOnlyResult = rawDbOnlyResult as unknown as {
+        total_refunded: number;
+        fully_refunded: boolean;
+        already_processed: boolean;
+      } | null;
       if (dbOnlyErr || !dbOnlyResult) {
         console.error("[payment/refund] DB-only refund application failed:", dbOnlyErr?.message);
         return NextResponse.json({ error: "Не удалось завершить возврат в финансовом реестре" }, { status: 500 });
