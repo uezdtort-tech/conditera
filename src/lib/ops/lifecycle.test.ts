@@ -130,7 +130,7 @@ describe("applyOrderTransition — атомарные переходы", () => {
   it("курьер закрывает назначенную доставку и фиксирует заработок из cost", async () => {
     mocks.state.order.status = "IN_DELIVERY";
     mocks.state.order.payment_status = "escrow";
-    mocks.state.deliveryRows = [{ id: "delivery-1", cost: 350 }];
+    mocks.state.deliveryRows = [{ id: "delivery-1", status: "picked_up", cost: 350 }];
 
     const result = await applyOrderTransition(input("DELIVERED", ["COURIER"], "courier-uuid"));
 
