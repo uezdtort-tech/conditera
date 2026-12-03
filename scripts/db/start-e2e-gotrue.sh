@@ -15,6 +15,7 @@ docker run --detach \
   --env GOTRUE_API_HOST=0.0.0.0 \
   --env GOTRUE_API_PORT=9999 \
   --env GOTRUE_DB_DRIVER=postgres \
+  --env GOTRUE_DB_NAMESPACE=auth \
   --env "GOTRUE_DB_DATABASE_URL=$DATABASE_URL" \
   --env "GOTRUE_JWT_SECRET=$JWT_SECRET" \
   --env GOTRUE_JWT_EXP=3600 \
