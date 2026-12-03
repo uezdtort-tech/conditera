@@ -739,11 +739,10 @@ export function CreateBatchDialog({
   });
 
   const selectedCard = approvedCards.find((card) => card.id === cardId) ?? null;
-  const eligibleOrders = useMemo(() => {
-    const orders = ordersQuery.data ?? [];
-    if (!selectedCard?.product_id) return orders;
-    return orders.filter((order) => order.items.some((item) => item.product_id === selectedCard.product_id));
-  }, [ordersQuery.data, selectedCard?.product_id]);
+  const orders = ordersQuery.data ?? [];
+  const eligibleOrders = selectedCard?.product_id
+    ? orders.filter((order) => order.items.some((item) => item.product_id === selectedCard.product_id))
+    : orders;
 
   // Не оставляем заказ, который перестал соответствовать выбранной карте.
   useEffect(() => {
