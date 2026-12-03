@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => {
       payment_method: "cash",
       delivery_type: "delivery",
     },
-    deliveryRows: [] as Array<{ id: string; cost: number | string | null }>,
+    deliveryRows: [] as Array<{ id: string; status?: string; cost: number | string | null }>,
   };
   const client = {
     query: vi.fn(async (sql: string, params?: unknown[]) => {
