@@ -1036,10 +1036,15 @@ export function mapApiProductToProduct(p: ApiProduct): StoreProduct {
  * Пустой список = в БД нет товаров (витрина остаётся на mock-fallback).
  */
 export function useLiveProducts(limit = 60) {
+  // Город — часть ключа кэша: смена города должна немедленно переключать
+  // витрину, а не показывать товары предыдущего города до истечения staleTime.
+  const selectedCity = useAppStore((state) => state.userCity);
   return useQuery<StoreProduct[]>({
-    queryKey: ["live-products", limit],
+    queryKey: ["live-products", limit, selectedCity || "all"],
     queryFn: async () => {
-      const res = await fetch(`/api/products?limit=${limit}&sort=popular`, {
+      const params = new URLSearchParams({ limit: String(limit), sort: "popular" });
+      if (selectedCity?.trim()) params.set("city", selectedCity.trim());
+      const res = await fetch(`/api/products?${params.toString()}`, {
         next: { tags: ["products", "vitrina"], revalidate: 60 },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
