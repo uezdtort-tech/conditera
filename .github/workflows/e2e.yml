@@ -142,6 +142,26 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Generate valid isolated Supabase anon key for Next.js build
+        id: supabase_keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANON_KEY="$(node --input-type=module <<'NODE'
+          import crypto from "node:crypto";
+          const secret = process.env.JWT_SECRET;
+          const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+          const now = Math.floor(Date.now() / 1000);
+          const data = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ role: "anon", iss: "local", iat: now, exp: now + 10 * 365 * 24 * 3600 })}`;
+          const signature = crypto.createHmac("sha256", secret).update(data).digest("base64url");
+          process.stdout.write(`${data}.${signature}`);
+          NODE
+          )"
+          echo "::add-mask::$ANON_KEY"
+          echo "anon_key=$ANON_KEY" >> "$GITHUB_OUTPUT"
+        env:
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+
       - name: Cache Next.js build
         uses: actions/cache@v6
         with:
@@ -162,7 +182,7 @@ jobs:
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NEXT_PUBLIC_APP_URL: ${{ env.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase_keys.outputs.anon_key }}
           NODE_ENV: ${{ env.NODE_ENV }}
           # Next.js компилирует клиентский bundle как production независимо от NODE_ENV=test.
           # Явно включаем demoSeed только в изолированном E2E workflow, иначе
