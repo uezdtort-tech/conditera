@@ -11,6 +11,7 @@ docker run --detach \
   --name "$CONTAINER_NAME" \
   --network host \
   --restart=no \
+  --env API_EXTERNAL_URL=http://127.0.0.1:9999 \
   --env GOTRUE_API_HOST=0.0.0.0 \
   --env GOTRUE_API_PORT=9999 \
   --env GOTRUE_DB_DRIVER=postgres \
