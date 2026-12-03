@@ -5,7 +5,7 @@
 -- Цель: локальный/самостоятельный PostgreSQL без Docker и Supabase-стека:
 --   * схемы auth / storage / extensions (на них ссылаются миграции и RLS);
 --   * роли anon / authenticated / service_role (NOLOGIN; service_role BYPASSRLS);
---   * стаб auth.users (только те поля, которые использует код и seed_vitrine.sql);
+--   * Supabase-совместимая auth.users (минимальные поля для локального seed и GoTrue);
 --   * SQL-функции auth.uid() / auth.role() / auth.jwt() — из request.jwt.claims,
 --     которые выставляет PostgREST-шим (src/app/rest/v1/...);
 --   * стабы storage.buckets / storage.objects + storage.foldername();
@@ -50,7 +50,7 @@ GRANT ALL ON SCHEMA auth, storage TO service_role;
 -- updated_at) + поля, которые читает/пишет GoTrue-совместимый код.
 CREATE TABLE IF NOT EXISTS auth.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  instance_id text,
+  instance_id uuid,
   aud text DEFAULT 'authenticated'::text,
   role text DEFAULT 'authenticated'::text,
   email text UNIQUE,
@@ -87,7 +87,23 @@ CREATE TABLE IF NOT EXISTS auth.users (
 -- с «column "email_confirmed_at" of relation "users" does not exist».
 -- ADD COLUMN IF NOT EXISTS идемпотентно доуплотняет схему до контракта,
 -- который использует код и seed_vitrine.sql (совпадает с блоком CREATE выше).
-ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid;
+
+-- GoTrue сравнивает instance_id как UUID. Старый shim-тип text несовместим
+-- с реальными Auth-запросами, поэтому нормализуем только валидные UUID-значения.
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'auth' AND table_name = 'users'
+       AND column_name = 'instance_id' AND data_type <> 'uuid'
+  ) THEN
+    ALTER TABLE auth.users
+      ALTER COLUMN instance_id TYPE uuid
+      USING NULLIF(instance_id::text, '')::uuid;
+  END IF;
+END
+$;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS aud text DEFAULT 'authenticated'::text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS role text DEFAULT 'authenticated'::text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email text;
