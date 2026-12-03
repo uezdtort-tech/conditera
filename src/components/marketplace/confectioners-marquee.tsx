@@ -160,11 +160,14 @@ function toConfectioner(c: ConfectionerPublic): Confectioner {
 
 export function ConfectionersMarquee() {
   const storeConfectioners = useAppStore((s) => s.confectioners);
+  const selectedCity = useAppStore((s) => s.userCity);
   const navigate = useAppStore((s) => s.navigate);
   const setConfectioners = useAppStore((s) => s.setConfectioners);
 
-  // Живой запрос в Supabase. Если упал / пусто — fallback на store.
+  // Живой запрос учитывает выбранный город: при смене города React Query
+  // получает отдельный ключ и не показывает кондитеров из прежнего города.
   const { data: liveData, isSuccess, isError } = useConfectioners({
+    city: selectedCity || undefined,
     sort: "rating",
     limit: 30,
   });
