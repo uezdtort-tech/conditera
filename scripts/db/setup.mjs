@@ -327,6 +327,19 @@ const DEMO_USERS = [
   { id: "22222222-2222-4222-8222-222222222201", email: "courier@demo.ru", role: "COURIER", name: "Демо Курьер" },
 ];
 
+function createDemoAnonToken(secret) {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
+    role: "anon",
+    iss: "local",
+    iat: now,
+    exp: now + 10 * 365 * 24 * 60 * 60,
+  })}`;
+  const signature = crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
+  return `${unsigned}.${signature}`;
+}
+
 function createDemoServiceRoleToken(secret, role = "service_role") {
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
@@ -430,11 +443,15 @@ async function provisionDemoUserWithGoTrue(user, passwordHash, client) {
     throw new Error(`GoTrue demo identity is incomplete for ${user.email}`);
   }
 
-  // Verify the exact demo credential against GoTrue before starting the app.
-  // No API key is needed for the isolated local GoTrue password grant.
+  // Verify with the same locally generated anon JWT the Next.js app uses.
+  const anonToken = createDemoAnonToken(jwtSecret);
   const authCheck = await fetch(new URL("/token?grant_type=password", baseUrl), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${anonToken}`,
+      apikey: anonToken,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ email: user.email, password: DEMO_PASSWORD }),
   });
   if (!authCheck.ok) {
