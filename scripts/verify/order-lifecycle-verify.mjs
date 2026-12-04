@@ -520,7 +520,7 @@ async function main() {
     throw new Error("Первичная ротация refresh-токена не прошла");
   }
   const replayRefresh = await api("POST", "/api/auth/refresh", {
-    body: { refreshToken: registration.json.refreshToken },
+    body: { refreshToken: buyerLogin.json.refreshToken },
   });
   assert("повтор старого refresh-токена отклонён → 401", replayRefresh.status === 401, JSON.stringify(replayRefresh.json));
   const nextRefresh = await api("POST", "/api/auth/refresh", {
