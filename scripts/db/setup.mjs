@@ -341,7 +341,7 @@ function createDemoServiceRoleToken(secret, role = "service_role") {
   return `${unsigned}.${signature}`;
 }
 
-async function provisionDemoUserWithGoTrue(user) {
+async function provisionDemoUserWithGoTrue(user, passwordHash) {
   // Jobs that run a real GoTrue instance opt in explicitly. UI-only Playwright
   // jobs use the local auth stub and retain their isolated SQL fixtures.
   if (process.env.DEMO_USERS_VIA_GOTRUE !== "true") return false;
@@ -368,7 +368,7 @@ async function provisionDemoUserWithGoTrue(user) {
   const payload = {
     id: user.id,
     email: user.email,
-    password: DEMO_PASSWORD,
+    password_hash: passwordHash,
     email_confirm: true,
     aud: "authenticated",
     role: "authenticated",
@@ -461,7 +461,7 @@ async function upsertDemoUsers(client) {
   }
 
   for (const u of DEMO_USERS) {
-    const goTrueProvisioned = await provisionDemoUserWithGoTrue(u);
+    const goTrueProvisioned = await provisionDemoUserWithGoTrue(u, passwordHash);
     try {
       await client.query("BEGIN");
       if (!goTrueProvisioned) {
