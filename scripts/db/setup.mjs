@@ -20,7 +20,6 @@ import { finishSession, initAgentLogSession, logStep } from "../lib/agent-log.mj
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(require.resolve("./setup.mjs")), "..", "..");
 const { Client } = require("pg");
-const bcrypt = require("bcryptjs");
 
 const MIGRATIONS_DIR = path.join(ROOT, "supabase", "migrations");
 const COMPAT_SQL = path.join(ROOT, "supabase", "compat", "0000_supabase_compat.sql");
@@ -330,7 +329,17 @@ const DEMO_USERS = [
 
 async function upsertDemoUsers(client) {
   console.log("\n─── Demo users ───");
-  const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+  // Generate the bcrypt hash with PostgreSQL's pgcrypto so GoTrue receives
+  // its native $2a$ format. bcryptjs emits $2b$ hashes; direct auth.users
+  // seeding must match the bcrypt format accepted by the GoTrue runtime.
+  const passwordHashResult = await client.query(
+    "SELECT extensions.crypt($1, extensions.gen_salt('bf', 10)) AS hash",
+    [DEMO_PASSWORD]
+  );
+  const passwordHash = passwordHashResult.rows[0]?.hash;
+  if (typeof passwordHash !== "string" || !passwordHash.startsWith("$2a$")) {
+    throw new Error("PostgreSQL pgcrypto did not produce a GoTrue-compatible bcrypt hash");
+  }
 
   // Плэйсхолдеры из seed.sql (RECIPE_DEVELOPER / LOYALTY_PARTNERS) — чтобы
   // FK-сиды (recipe_marketplace.author_id, loyalty_partners.user_id) прошли.
