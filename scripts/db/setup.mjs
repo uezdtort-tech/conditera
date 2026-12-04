@@ -366,15 +366,19 @@ async function upsertDemoUsers(client) {
         [u.id, u.email, JSON.stringify({ name: u.name, demo: true }), passwordHash]
       );
 
+      // Demo credentials are already provisioned in auth.users for GoTrue.
+      // Keep profiles.password_hash NULL so login verifies the native GoTrue
+      // password directly instead of treating this account as a legacy user
+      // and rewriting its password during the first sign-in.
       await client.query(
         `INSERT INTO public.profiles (id, email, name, is_verified, password_hash, is_blocked, loyalty_level, bonus_balance)
-         VALUES ($1, $2, $3, true, $4, false, 'BRONZE', 0)
+         VALUES ($1, $2, $3, true, NULL, false, 'BRONZE', 0)
          ON CONFLICT (id) DO UPDATE SET
            email = EXCLUDED.email,
            name = EXCLUDED.name,
            is_verified = true,
-           password_hash = EXCLUDED.password_hash`,
-        [u.id, u.email, u.name, passwordHash]
+           password_hash = NULL`,
+        [u.id, u.email, u.name]
       );
 
       await client.query(
