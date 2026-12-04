@@ -150,6 +150,7 @@ export interface CourierDashboardData {
   activeDeliveries: Array<{
     id: string;
     order_id: string;
+    order_uuid: string;
     address: string;
     status: string;
     estimated_time: string | null;
@@ -478,6 +479,7 @@ export function useCourierDashboard() {
         activeDeliveries: (payload.activeDeliveries || []).map((delivery: any) => ({
           id: delivery.id,
           order_id: delivery.orderId,
+          order_uuid: delivery.orderUuid,
           address: delivery.address || "—",
           status: delivery.status,
           estimated_time: delivery.deliveryTime || null,
