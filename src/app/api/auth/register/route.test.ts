@@ -74,6 +74,11 @@ vi.mock("@/lib/supabase/admin", () => ({
         // Ленивые ссылки (factory vi.mock хойстится выше const-объявлений)
         createUser: (...args: unknown[]) => createUserMock(...args),
         generateLink: (...args: unknown[]) => createUserMock(...args),
+        updateUserById: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
+        getUserById: vi.fn().mockResolvedValue({
+          data: { user: { email_confirmed_at: null } },
+          error: null,
+        }),
         deleteUser: (...args: unknown[]) => deleteUserMock(...args),
       },
     },
