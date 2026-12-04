@@ -555,14 +555,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ["127.0.0.1", "localhost", "::1"].includes(authHost);
     let autoConfirmedInE2E = false;
     if (localE2EAutoConfirm) {
+      // GoTrue's generateLink(type=signup) does not consistently apply
+      // GOTRUE_MAILER_AUTOCONFIRM to admin-generated links. In this strictly
+      // isolated loopback CI mode, explicitly confirm through GoTrue's Admin
+      // API; never write auth.users directly and never enable this in prod.
+      const { error: confirmError } =
+        await supabaseAdmin.auth.admin.updateUserById(userId, {
+          email_confirm: true,
+        });
       const { data: confirmedData, error: confirmedError } =
         await supabaseAdmin.auth.admin.getUserById(userId);
       autoConfirmedInE2E =
-        !confirmedError && Boolean(confirmedData.user?.email_confirmed_at);
+        !confirmError &&
+        !confirmedError &&
+        Boolean(confirmedData.user?.email_confirmed_at);
       if (!autoConfirmedInE2E) {
         console.warn(
-          "[register] CI auto-confirm was requested but GoTrue has not confirmed the user:",
-          confirmedError?.message || "email_confirmed_at is empty"
+          "[register] CI auto-confirm failed:",
+          confirmError?.message || confirmedError?.message || "email_confirmed_at is empty"
         );
       }
     }
