@@ -29,6 +29,7 @@ const users = [
   { id: stableUuid("profile-customer"), email: `profile-customer-${runId}@e2e.conditera.test`, name: "E2E Покупатель", role: "CUSTOMER" },
   { id: stableUuid("profile-confectioner"), email: `profile-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер профиля", role: "CONFECTIONER", fixture: "profile" },
   { id: stableUuid("order-confectioner"), email: `order-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер заказа", role: "CONFECTIONER", fixture: "order" },
+  { id: stableUuid("courier"), email: `courier-${runId}@e2e.conditera.test`, name: "E2E Курьер", role: "COURIER" },
 ];
 
 const client = new Client({ connectionString: databaseUrl });
@@ -94,6 +95,7 @@ try {
   console.log(`PROFILE_E2E_CUSTOMER_EMAIL=${users[0].email}`);
   console.log(`PROFILE_E2E_CONFECTIONER_EMAIL=${users[1].email}`);
   console.log(`E2E_ORDER_CONFECTIONER_EMAIL=${users[2].email}`);
+  console.log(`E2E_COURIER_EMAIL=${users[3].email}`);
 } finally {
   await client.end();
 }
