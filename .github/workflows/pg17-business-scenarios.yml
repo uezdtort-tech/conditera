@@ -421,7 +421,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/db/seed-e2e-profile-users.mjs | tee /tmp/e2e-profile-chromium.log
-          grep -E '^(PROFILE_E2E_|E2E_ORDER_)' /tmp/e2e-profile-chromium.log >> "$GITHUB_OUTPUT"
+          grep -E '^(PROFILE_E2E_|E2E_ORDER_|E2E_COURIER_)' /tmp/e2e-profile-chromium.log >> "$GITHUB_OUTPUT"
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           GITHUB_RUN_ID: ${{ github.run_id }}
@@ -432,6 +432,7 @@ jobs:
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           E2E_ORDER_CONFECTIONER_EMAIL: ${{ steps.seed_chromium.outputs.E2E_ORDER_CONFECTIONER_EMAIL }}
+          E2E_COURIER_EMAIL: ${{ steps.seed_chromium.outputs.E2E_COURIER_EMAIL }}
 
       - name: Playwright Chromium — полный путь пользователя на PostgreSQL 17
         run: |
@@ -461,7 +462,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/db/seed-e2e-profile-users.mjs | tee /tmp/e2e-profile-mobile.log
-          grep -E '^(PROFILE_E2E_|E2E_ORDER_)' /tmp/e2e-profile-mobile.log >> "$GITHUB_OUTPUT"
+          grep -E '^(PROFILE_E2E_|E2E_ORDER_|E2E_COURIER_)' /tmp/e2e-profile-mobile.log >> "$GITHUB_OUTPUT"
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           GITHUB_RUN_ID: ${{ github.run_id }}
@@ -472,6 +473,7 @@ jobs:
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           E2E_ORDER_CONFECTIONER_EMAIL: ${{ steps.seed_mobile.outputs.E2E_ORDER_CONFECTIONER_EMAIL }}
+          E2E_COURIER_EMAIL: ${{ steps.seed_mobile.outputs.E2E_COURIER_EMAIL }}
 
       - name: Playwright mobile Chrome — полный путь пользователя на PostgreSQL 17
         run: |
