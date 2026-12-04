@@ -131,6 +131,44 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT n
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 
+-- GoTrue scans these token/change fields into non-null Go strings. Older
+-- compatibility bootstraps created them nullable, so existing demo/system
+-- users could make admin password migration fail with "converting NULL to
+-- string is unsupported". Normalize old rows and preserve GoTrue defaults.
+UPDATE auth.users SET
+  confirmation_token = COALESCE(confirmation_token, ''),
+  recovery_token = COALESCE(recovery_token, ''),
+  email_change = COALESCE(email_change, ''),
+  email_change_token = COALESCE(email_change_token, ''),
+  email_change_token_new = COALESCE(email_change_token_new, ''),
+  email_change_token_current = COALESCE(email_change_token_current, ''),
+  phone_change = COALESCE(phone_change, ''),
+  phone_change_token = COALESCE(phone_change_token, ''),
+  action_token = COALESCE(action_token, ''),
+  reauthentication_token = COALESCE(reauthentication_token, '');
+
+ALTER TABLE auth.users
+  ALTER COLUMN confirmation_token SET DEFAULT '',
+  ALTER COLUMN confirmation_token SET NOT NULL,
+  ALTER COLUMN recovery_token SET DEFAULT '',
+  ALTER COLUMN recovery_token SET NOT NULL,
+  ALTER COLUMN email_change SET DEFAULT '',
+  ALTER COLUMN email_change SET NOT NULL,
+  ALTER COLUMN email_change_token SET DEFAULT '',
+  ALTER COLUMN email_change_token SET NOT NULL,
+  ALTER COLUMN email_change_token_new SET DEFAULT '',
+  ALTER COLUMN email_change_token_new SET NOT NULL,
+  ALTER COLUMN email_change_token_current SET DEFAULT '',
+  ALTER COLUMN email_change_token_current SET NOT NULL,
+  ALTER COLUMN phone_change SET DEFAULT '',
+  ALTER COLUMN phone_change SET NOT NULL,
+  ALTER COLUMN phone_change_token SET DEFAULT '',
+  ALTER COLUMN phone_change_token SET NOT NULL,
+  ALTER COLUMN action_token SET DEFAULT '',
+  ALTER COLUMN action_token SET NOT NULL,
+  ALTER COLUMN reauthentication_token SET DEFAULT '',
+  ALTER COLUMN reauthentication_token SET NOT NULL;
+
 -- ===== 4. JWT-функции (источник — request.jwt.claims, выставляет шим) =====
 -- auth.uid(): uuid текущего пользователя или NULL (аноним/нет claims).
 -- null-safe: если GUC не установлен/пуст — NULL, не ошибку.
