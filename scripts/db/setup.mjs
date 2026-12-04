@@ -327,13 +327,13 @@ const DEMO_USERS = [
   { id: "22222222-2222-4222-8222-222222222201", email: "courier@demo.ru", role: "COURIER", name: "Демо Курьер" },
 ];
 
-function createDemoServiceRoleToken(secret) {
+function createDemoServiceRoleToken(secret, role = "service_role") {
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
     iss: "supabase",
     aud: "authenticated",
-    role: "service_role",
+    role,
     iat: now,
     exp: now + 60 * 60,
   })}`;
@@ -403,6 +403,28 @@ async function provisionDemoUserWithGoTrue(user) {
   const result = await response.json();
   if (result.id && result.id !== user.id) {
     throw new Error(`GoTrue created an unexpected id for ${user.email}`);
+  }
+
+  // Verify the exact demo credential against GoTrue before starting the app.
+  // This catches seed/API drift at the source instead of surfacing as a vague
+  // 401 in the order lifecycle later.
+  const anonToken = createDemoServiceRoleToken(jwtSecret, "anon");
+  const authCheck = await fetch(new URL("/token?grant_type=password", baseUrl), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${anonToken}`,
+      apikey: anonToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email: user.email, password: DEMO_PASSWORD }),
+  });
+  if (!authCheck.ok) {
+    const detail = (await authCheck.text()).slice(0, 220);
+    throw new Error(`GoTrue rejected the seeded password for ${user.email} (${authCheck.status}): ${detail}`);
+  }
+  const authSession = await authCheck.json();
+  if (!authSession.access_token) {
+    throw new Error(`GoTrue did not issue an access token for ${user.email}`);
   }
   return true;
 }
