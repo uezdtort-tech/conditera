@@ -525,14 +525,18 @@ async function main() {
   let customer = buyerLogin.json.accessToken;
   sessionTokens.push(customer);
 
+  const loginClaims = JSON.parse(Buffer.from(buyerLogin.json.accessToken.split(".")[1], "base64url").toString("utf8"));
   const registeredSession = await client.query(
-    `SELECT count(*)::int AS count FROM public.user_sessions
-     WHERE user_id = $1::uuid AND revoked_at IS NULL AND refresh_jti IS NOT NULL`,
-    [CUSTOMER_ID]
+    `SELECT id, revoked_at FROM public.user_sessions
+     WHERE user_id = $1::uuid AND id = $2::uuid`,
+    [CUSTOMER_ID, loginClaims.session_id]
   );
-  assert("после входа создана серверная сессия с refresh JTI", registeredSession.rows[0]?.count === 1);
+  assert("GoTrue session_id привязан к активной серверной сессии",
+    registeredSession.rows.length === 1 && registeredSession.rows[0]?.revoked_at === null);
 
-  // Проверяем одноразовую ротацию refresh-токена и обнаружение replay.
+  // GoTrue управляет refresh rotation. В пределах reuse interval старый
+  // refresh-токен может быть повторно принят намеренно (сетевые повторы);
+  // приложение не должно подменять эту политику собственным refresh-JTI.
   const loginCookie = new Map(cookieJar);
   const firstRefresh = await api("POST", "/api/auth/refresh", { body: {} });
   assert("первый refresh ротирует HttpOnly GoTrue-cookie → 200",
@@ -547,22 +551,18 @@ async function main() {
     body: {},
     cookieOverride: loginCookie,
   });
-  assert("повтор старой GoTrue-cookie отклонён → 401", replayRefresh.status === 401, JSON.stringify(replayRefresh.json));
+  assert("повтор старой GoTrue-cookie в reuse interval обрабатывается GoTrue → 200",
+    replayRefresh.status === 200 && Boolean(replayRefresh.json?.accessToken),
+    JSON.stringify(replayRefresh.json).slice(0, 160));
   cookieJar = rotatedCookie;
   const nextRefresh = await api("POST", "/api/auth/refresh", { body: {} });
-  assert("новая GoTrue-cookie остаётся рабочей после обнаружения replay → 200",
+  assert("текущая GoTrue-cookie остаётся рабочей после сетевого повтора → 200",
     nextRefresh.status === 200 && Boolean(nextRefresh.json?.accessToken),
     JSON.stringify(nextRefresh.json).slice(0, 160));
   if (nextRefresh.status !== 200 || !nextRefresh.json?.accessToken) {
-    throw new Error("Ротация новой GoTrue-cookie не прошла");
+    throw new Error("Ротация текущей GoTrue-cookie не прошла");
   }
   customer = nextRefresh.json.accessToken;
-  const replayAudit = await client.query(
-    `SELECT count(*)::int AS count FROM public.user_security_events
-     WHERE user_id = $1::uuid AND event_type = 'refresh_replay_detected'`,
-    [CUSTOMER_ID]
-  );
-  assert("обнаруженный replay записан в журнал безопасности", replayAudit.rows[0]?.count === 1);
 
   const initialSessions = await api("GET", "/api/auth/sessions", { token: customer });
   assert("покупатель видит собственный текущий сеанс",
@@ -1050,8 +1050,22 @@ async function main() {
   const courierMedia = await api("GET", mediaUrl, { token: courier });
   assert("назначенный курьер открывает фото готового изделия → 200", courierMedia.status === 200);
 
+  const assignedDelivery = await client.query(
+    `SELECT id::text FROM public.deliveries
+     WHERE order_id = $1::uuid AND courier_id = $2::uuid AND status = 'assigned'`,
+    [o1.orderId, "22222222-2222-4222-8222-222222222201"]
+  );
+  const deliveryId = assignedDelivery.rows[0]?.id;
+  assert("курьеру создано ровно одно назначение для забора",
+    assignedDelivery.rowCount === 1 && Boolean(deliveryId));
+  const pickupDelivery = deliveryId
+    ? await api("PATCH", `/api/courier/deliveries/${deliveryId}`, { token: courier, body: { action: "pickup" } })
+    : { status: 0, json: { error: "delivery assignment missing" } };
+  assert("курьер забирает заказ: assigned → picked_up → 200",
+    pickupDelivery.status === 200 && pickupDelivery.json?.delivery?.status === "picked_up",
+    JSON.stringify(pickupDelivery.json).slice(0, 160));
   const patchDelivered = await api("PATCH", `/api/orders/${o1.orderId}`, { token: courier, body: { status: "DELIVERED" } });
-  assert("PATCH DELIVERED назначенным курьером → 200", patchDelivered.status === 200, JSON.stringify(patchDelivered.json).slice(0, 120));
+  assert("PATCH DELIVERED после pickup назначенным курьером → 200", patchDelivered.status === 200, JSON.stringify(patchDelivered.json).slice(0, 120));
   const deliveryState = await client.query(
     `SELECT status, delivered_at FROM public.deliveries WHERE order_id = $1::uuid AND courier_id = $2::uuid`,
     [o1.orderId, "22222222-2222-4222-8222-222222222201"]
