@@ -64,6 +64,7 @@ jobs:
       SUPABASE_INTERNAL_URL: http://127.0.0.1:3000
       SUPABASE_AUTH_URL: http://127.0.0.1:9999
       DEMO_USERS_VIA_GOTRUE: "true"
+      E2E_EMAIL_AUTOCONFIRM: "true"
       NODE_ENV: test
       LOCAL_AUTH_STUB_ENABLED: "true"
       E2E_PAYMENT_STUB_ENABLED: "true"
