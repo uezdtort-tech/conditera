@@ -419,9 +419,15 @@ async function provisionDemoUserWithGoTrue(user, client) {
   }
 
   const storedUser = await client.query(
-    `SELECT u.encrypted_password, u.email_confirmed_at,
+    `SELECT u.encrypted_password, u.email_confirmed_at, u.instance_id, u.email,
+            u.aud, u.role, u.is_sso_user,
             (SELECT count(*)::int FROM auth.identities i
-              WHERE i.user_id = u.id AND i.provider = 'email') AS email_identity_count
+              WHERE i.user_id = u.id AND i.provider = 'email') AS email_identity_count,
+            (SELECT count(*)::int FROM auth.users candidate
+              WHERE candidate.instance_id = '00000000-0000-0000-0000-000000000000'::uuid
+                AND lower(candidate.email) = lower(u.email)
+                AND candidate.aud = 'authenticated'
+                AND candidate.is_sso_user = false) AS gotrue_email_lookup_count
        FROM auth.users u WHERE u.id = $1`,
     [user.id]
   );
@@ -436,11 +442,12 @@ async function provisionDemoUserWithGoTrue(user, client) {
   const passwordMatches = hashCheck.rows[0]?.matches === true;
   const emailIdentityCount = Number(storedUser.rows[0].email_identity_count || 0);
   const emailConfirmed = storedUser.rows[0].email_confirmed_at != null;
+  const gotrueLookupCount = Number(storedUser.rows[0].gotrue_email_lookup_count || 0);
   console.log(
-    `[seed] GoTrue user ${user.email}: hash=${storedHash.slice(0, 4) || "empty"}, pgcrypto_match=${passwordMatches}, email_confirmed=${emailConfirmed}, email_identities=${emailIdentityCount}`
+    `[seed] GoTrue user ${user.email}: hash=${storedHash.slice(0, 4) || "empty"}, pgcrypto_match=${passwordMatches}, confirmed=${emailConfirmed}, identities=${emailIdentityCount}, instance_id=${storedUser.rows[0].instance_id}, aud=${storedUser.rows[0].aud}, role=${storedUser.rows[0].role}, is_sso_user=${storedUser.rows[0].is_sso_user}, login_lookup_rows=${gotrueLookupCount}`
   );
-  if (!passwordMatches || !emailConfirmed || emailIdentityCount < 1) {
-    throw new Error(`GoTrue demo identity is incomplete for ${user.email}`);
+  if (!passwordMatches || !emailConfirmed || emailIdentityCount < 1 || gotrueLookupCount !== 1) {
+    throw new Error(`GoTrue demo identity is incomplete or not discoverable for ${user.email}`);
   }
 
   // Verify with the same locally generated anon JWT the Next.js app uses.
