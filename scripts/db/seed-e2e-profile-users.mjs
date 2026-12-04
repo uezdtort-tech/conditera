@@ -39,9 +39,40 @@ try {
     await client.query("BEGIN");
     try {
       await client.query(
-        `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-         VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
-         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, updated_at = now()`,
+        `INSERT INTO auth.users (
+           instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+           raw_app_meta_data, raw_user_meta_data,
+           confirmation_token, recovery_token, email_change_token, email_change,
+           email_change_token_new, email_change_token_current, phone_change,
+           phone_change_token, reauthentication_token, action_token,
+           is_sso_user, is_super_admin, created_at, updated_at
+         )
+         VALUES (
+           '00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated',
+           $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb,
+           '', '', '', '', '', '', '', '', '', '', false, false, now(), now()
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           instance_id = EXCLUDED.instance_id,
+           aud = EXCLUDED.aud,
+           role = EXCLUDED.role,
+           email = EXCLUDED.email,
+           email_confirmed_at = COALESCE(auth.users.email_confirmed_at, now()),
+           raw_app_meta_data = EXCLUDED.raw_app_meta_data,
+           raw_user_meta_data = EXCLUDED.raw_user_meta_data,
+           confirmation_token = '',
+           recovery_token = '',
+           email_change_token = '',
+           email_change = '',
+           email_change_token_new = '',
+           email_change_token_current = '',
+           phone_change = '',
+           phone_change_token = '',
+           reauthentication_token = '',
+           action_token = '',
+           is_sso_user = false,
+           is_super_admin = false,
+           updated_at = now()`,
         [user.id, user.email, JSON.stringify({ name: user.name, e2e: true })],
       );
       await client.query(
