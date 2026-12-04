@@ -341,7 +341,7 @@ function createDemoServiceRoleToken(secret, role = "service_role") {
   return `${unsigned}.${signature}`;
 }
 
-async function provisionDemoUserWithGoTrue(user, passwordHash) {
+async function provisionDemoUserWithGoTrue(user, passwordHash, client) {
   // Jobs that run a real GoTrue instance opt in explicitly. UI-only Playwright
   // jobs use the local auth stub and retain their isolated SQL fixtures.
   if (process.env.DEMO_USERS_VIA_GOTRUE !== "true") return false;
@@ -405,17 +405,36 @@ async function provisionDemoUserWithGoTrue(user, passwordHash) {
     throw new Error(`GoTrue created an unexpected id for ${user.email}`);
   }
 
+  const storedUser = await client.query(
+    `SELECT u.encrypted_password, u.email_confirmed_at,
+            (SELECT count(*)::int FROM auth.identities i
+              WHERE i.user_id = u.id AND i.provider = 'email') AS email_identity_count
+       FROM auth.users u WHERE u.id = $1`,
+    [user.id]
+  );
+  if (storedUser.rowCount !== 1) {
+    throw new Error(`GoTrue did not persist auth.users row for ${user.email}`);
+  }
+  const storedHash = storedUser.rows[0].encrypted_password || "";
+  const hashCheck = await client.query(
+    "SELECT crypt($1, $2) = $2 AS matches",
+    [DEMO_PASSWORD, storedHash]
+  );
+  const passwordMatches = hashCheck.rows[0]?.matches === true;
+  const emailIdentityCount = Number(storedUser.rows[0].email_identity_count || 0);
+  const emailConfirmed = storedUser.rows[0].email_confirmed_at != null;
+  console.log(
+    `[seed] GoTrue user ${user.email}: hash=${storedHash.slice(0, 4) || "empty"}, pgcrypto_match=${passwordMatches}, email_confirmed=${emailConfirmed}, email_identities=${emailIdentityCount}`
+  );
+  if (!passwordMatches || !emailConfirmed || emailIdentityCount < 1) {
+    throw new Error(`GoTrue demo identity is incomplete for ${user.email}`);
+  }
+
   // Verify the exact demo credential against GoTrue before starting the app.
-  // This catches seed/API drift at the source instead of surfacing as a vague
-  // 401 in the order lifecycle later.
-  const anonToken = createDemoServiceRoleToken(jwtSecret, "anon");
+  // No API key is needed for the isolated local GoTrue password grant.
   const authCheck = await fetch(new URL("/token?grant_type=password", baseUrl), {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${anonToken}`,
-      apikey: anonToken,
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: user.email, password: DEMO_PASSWORD }),
   });
   if (!authCheck.ok) {
@@ -461,7 +480,7 @@ async function upsertDemoUsers(client) {
   }
 
   for (const u of DEMO_USERS) {
-    const goTrueProvisioned = await provisionDemoUserWithGoTrue(u, passwordHash);
+    const goTrueProvisioned = await provisionDemoUserWithGoTrue(u, passwordHash, client);
     try {
       await client.query("BEGIN");
       if (!goTrueProvisioned) {
