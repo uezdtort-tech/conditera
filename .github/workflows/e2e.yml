@@ -113,6 +113,9 @@ env:
   SUPABASE_AUTH_URL: "http://127.0.0.1:9999"
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-only-anon-key-not-for-deploy-00000000"
   NODE_ENV: test
+  # Production standalone server must explicitly opt in to the local PostgREST shim.
+  # This workflow is isolated to embedded PG17 + loopback GoTrue; never set in production.
+  SUPABASE_LOCAL_SHIMS_ENABLED: "true"
   # Only this CI workflow runs against loopback; enables the guarded mock
   # payment provider for browser/integration scenarios without live credentials.
   E2E_PAYMENT_STUB_ENABLED: "true"
