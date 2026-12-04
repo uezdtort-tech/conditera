@@ -342,9 +342,9 @@ function createDemoServiceRoleToken(secret) {
 }
 
 async function provisionDemoUserWithGoTrue(user) {
-  // CI must seed identities through GoTrue itself. Direct auth.users INSERT
-  // creates no auth.identities row and can leave a user unable to sign in.
-  if (process.env.CI !== "true") return false;
+  // Jobs that run a real GoTrue instance opt in explicitly. UI-only Playwright
+  // jobs use the local auth stub and retain their isolated SQL fixtures.
+  if (process.env.DEMO_USERS_VIA_GOTRUE !== "true") return false;
 
   const authUrl = process.env.SUPABASE_AUTH_URL?.trim();
   const jwtSecret = process.env.JWT_SECRET?.trim();
