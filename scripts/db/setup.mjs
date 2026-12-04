@@ -468,6 +468,21 @@ async function provisionDemoUserWithGoTrue(user, client) {
   if (!authSession.access_token) {
     throw new Error(`GoTrue did not issue an access token for ${user.email}`);
   }
+
+  // The probe must not leave a synthetic session that contaminates the
+  // account-sharing and concurrent-session business scenarios.
+  const logoutResponse = await fetch(new URL("/logout?scope=local", baseUrl), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${authSession.access_token}`,
+      apikey: anonToken,
+      "Content-Type": "application/json",
+    },
+  });
+  if (!logoutResponse.ok) {
+    const detail = (await logoutResponse.text()).slice(0, 180);
+    throw new Error(`GoTrue could not revoke the seed verification session for ${user.email} (${logoutResponse.status}): ${detail}`);
+  }
   return true;
 }
 
