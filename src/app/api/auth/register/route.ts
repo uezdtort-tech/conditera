@@ -538,30 +538,60 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
       .catch(() => {});
 
-    // 16. Email confirmation is required before the account can be used.
-    // If SMTP fails, compensate the account creation so the user can retry
-    // instead of leaving an unconfirmable auth.users row.
-    const { sendTemplateEmail } = await import("@/lib/email");
-    const confirmationEmail = await sendTemplateEmail("email_confirmation", {
-      to: emailLower,
-      toName: name,
-      params: {
-        name,
-        email: emailLower,
-        confirmationUrl: confirmationUrl.toString(),
-      },
-    });
-    if (!confirmationEmail.success) {
-      console.error("[register] confirmation email delivery failed:", confirmationEmail.error);
-      await supabaseAdmin.auth.admin.deleteUser(userId);
-      await supabaseAdmin.from("referrals").delete().eq("userId", userId);
-      await supabaseAdmin.from("user_consent_events").delete().eq("user_id", userId);
-      await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
-      await supabaseAdmin.from("profiles").delete().eq("id", userId);
-      return NextResponse.json(
-        { error: "Не удалось отправить письмо подтверждения. Регистрация отменена; попробуйте позже." },
-        { status: 503, headers: { "Retry-After": "30" } }
-      );
+    // 16. Production requires email confirmation. The isolated CI GoTrue
+    // instance may auto-confirm accounts; in that case verify the confirmation
+    // in GoTrue and skip only the external SMTP delivery. No app session is
+    // created here: the E2E buyer must still sign in through the normal route.
+    const authHost = (() => {
+      try {
+        return new URL(process.env.SUPABASE_AUTH_URL || "").hostname;
+      } catch {
+        return "";
+      }
+    })();
+    const localE2EAutoConfirm =
+      process.env.CI === "true" &&
+      process.env.E2E_EMAIL_AUTOCONFIRM === "true" &&
+      ["127.0.0.1", "localhost", "::1"].includes(authHost);
+    let autoConfirmedInE2E = false;
+    if (localE2EAutoConfirm) {
+      const { data: confirmedData, error: confirmedError } =
+        await supabaseAdmin.auth.admin.getUserById(userId);
+      autoConfirmedInE2E =
+        !confirmedError && Boolean(confirmedData.user?.email_confirmed_at);
+      if (!autoConfirmedInE2E) {
+        console.warn(
+          "[register] CI auto-confirm was requested but GoTrue has not confirmed the user:",
+          confirmedError?.message || "email_confirmed_at is empty"
+        );
+      }
+    }
+
+    if (!autoConfirmedInE2E) {
+      // If SMTP fails, compensate account creation so the user can retry
+      // instead of leaving an unconfirmable auth.users row.
+      const { sendTemplateEmail } = await import("@/lib/email");
+      const confirmationEmail = await sendTemplateEmail("email_confirmation", {
+        to: emailLower,
+        toName: name,
+        params: {
+          name,
+          email: emailLower,
+          confirmationUrl: confirmationUrl.toString(),
+        },
+      });
+      if (!confirmationEmail.success) {
+        console.error("[register] confirmation email delivery failed:", confirmationEmail.error);
+        await supabaseAdmin.auth.admin.deleteUser(userId);
+        await supabaseAdmin.from("referrals").delete().eq("userId", userId);
+        await supabaseAdmin.from("user_consent_events").delete().eq("user_id", userId);
+        await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
+        await supabaseAdmin.from("profiles").delete().eq("id", userId);
+        return NextResponse.json(
+          { error: "Не удалось отправить письмо подтверждения. Регистрация отменена; попробуйте позже." },
+          { status: 503, headers: { "Retry-After": "30" } }
+        );
+      }
     }
 
     // 201 Created — REST-контракт создания ресурса (E2E integration-auth-flow
@@ -569,8 +599,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       {
         user: safeUser,
-        needsConfirmation: true,
-        message: "Письмо подтверждения отправлено. Перейдите по ссылке, чтобы завершить регистрацию.",
+        needsConfirmation: !autoConfirmedInE2E,
+        message: autoConfirmedInE2E
+          ? "Учетная запись подтверждена тестовым GoTrue. Войдите, чтобы продолжить."
+          : "Письмо подтверждения отправлено. Перейдите по ссылке, чтобы завершить регистрацию.",
       },
       { status: 201 }
     );
