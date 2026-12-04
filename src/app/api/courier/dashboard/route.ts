@@ -189,6 +189,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           const order = orderMap.get(delivery.order_id);
           return {
             id: delivery.id,
+            orderUuid: delivery.order_id,
             orderId: order?.number || delivery.order_id,
             customer: customerMap.get(order?.user_id) || "—",
             address: delivery.address || "—",
