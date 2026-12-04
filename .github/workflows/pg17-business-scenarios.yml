@@ -75,6 +75,7 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ github.run_id }}
       GOOGLE_OAUTH_REDIRECT: http://localhost:3000/api/auth/oauth/google/callback
       CI: "true"
+      SUPABASE_LOCAL_SHIMS_ENABLED: "true"
 
     steps:
       - uses: actions/checkout@v7
