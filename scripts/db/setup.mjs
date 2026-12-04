@@ -327,6 +327,81 @@ const DEMO_USERS = [
   { id: "22222222-2222-4222-8222-222222222201", email: "courier@demo.ru", role: "COURIER", name: "Демо Курьер" },
 ];
 
+function createDemoServiceRoleToken(secret) {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
+    iss: "supabase",
+    aud: "authenticated",
+    role: "service_role",
+    iat: now,
+    exp: now + 60 * 60,
+  })}`;
+  const signature = crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
+  return `${unsigned}.${signature}`;
+}
+
+async function provisionDemoUserWithGoTrue(user) {
+  // CI must seed identities through GoTrue itself. Direct auth.users INSERT
+  // creates no auth.identities row and can leave a user unable to sign in.
+  if (process.env.CI !== "true") return false;
+
+  const authUrl = process.env.SUPABASE_AUTH_URL?.trim();
+  const jwtSecret = process.env.JWT_SECRET?.trim();
+  if (!authUrl || !jwtSecret) {
+    throw new Error("CI demo seeding requires SUPABASE_AUTH_URL and JWT_SECRET");
+  }
+
+  const baseUrl = new URL(authUrl);
+  if (!["127.0.0.1", "localhost", "::1"].includes(baseUrl.hostname)) {
+    throw new Error("Refusing to seed demo users through a non-loopback GoTrue endpoint");
+  }
+
+  const serviceRoleToken = createDemoServiceRoleToken(jwtSecret);
+  const endpoint = new URL(`/admin/users/${encodeURIComponent(user.id)}`, baseUrl).toString();
+  const headers = {
+    Authorization: `Bearer ${serviceRoleToken}`,
+    apikey: serviceRoleToken,
+    "Content-Type": "application/json",
+  };
+  const payload = {
+    email: user.email,
+    password: DEMO_PASSWORD,
+    email_confirm: true,
+    aud: "authenticated",
+    role: "authenticated",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: { name: user.name, demo: true },
+  };
+
+  const lookup = await fetch(endpoint, { method: "GET", headers });
+  let method;
+  if (lookup.status === 404) {
+    method = "POST";
+  } else if (lookup.ok) {
+    method = "PUT";
+  } else {
+    const detail = (await lookup.text()).slice(0, 180);
+    throw new Error(`GoTrue demo-user lookup failed (${lookup.status}): ${detail}`);
+  }
+
+  const response = await fetch(endpoint, {
+    method,
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 220);
+    throw new Error(`GoTrue demo-user ${method} failed for ${user.email} (${response.status}): ${detail}`);
+  }
+
+  const result = await response.json();
+  if (result.id && result.id !== user.id) {
+    throw new Error(`GoTrue created an unexpected id for ${user.email}`);
+  }
+  return true;
+}
+
 async function upsertDemoUsers(client) {
   console.log("\n─── Demo users ───");
   // Generate the bcrypt hash with PostgreSQL's pgcrypto so GoTrue receives
@@ -359,35 +434,37 @@ async function upsertDemoUsers(client) {
   }
 
   for (const u of DEMO_USERS) {
+    const goTrueProvisioned = await provisionDemoUserWithGoTrue(u);
     try {
       await client.query("BEGIN");
-      await client.query(
-        `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
-         VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, $4, now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
-         ON CONFLICT (id) DO UPDATE SET
-           email = EXCLUDED.email,
-           encrypted_password = EXCLUDED.encrypted_password,
-           aud = EXCLUDED.aud,
-           role = EXCLUDED.role,
-           raw_app_meta_data = EXCLUDED.raw_app_meta_data,
-           raw_user_meta_data = EXCLUDED.raw_user_meta_data,
-           updated_at = now()`,
-        [u.id, u.email, JSON.stringify({ name: u.name, demo: true }), passwordHash]
-      );
+      if (!goTrueProvisioned) {
+        await client.query(
+          `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+           VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, $4, now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
+           ON CONFLICT (id) DO UPDATE SET
+             email = EXCLUDED.email,
+             encrypted_password = EXCLUDED.encrypted_password,
+             aud = EXCLUDED.aud,
+             role = EXCLUDED.role,
+             raw_app_meta_data = EXCLUDED.raw_app_meta_data,
+             raw_user_meta_data = EXCLUDED.raw_user_meta_data,
+             updated_at = now()`,
+          [u.id, u.email, JSON.stringify({ name: u.name, demo: true }), passwordHash]
+        );
+      }
 
-      // Demo credentials are already provisioned in auth.users for GoTrue.
-      // Keep profiles.password_hash NULL so login verifies the native GoTrue
-      // password directly instead of treating this account as a legacy user
-      // and rewriting its password during the first sign-in.
+      // GoTrue-created demo users have native email identities and no legacy
+      // profile hash. The non-CI SQL fixture retains its legacy hash path.
+      const profilePasswordHash = goTrueProvisioned ? null : passwordHash;
       await client.query(
         `INSERT INTO public.profiles (id, email, name, is_verified, password_hash, is_blocked, loyalty_level, bonus_balance)
-         VALUES ($1, $2, $3, true, NULL, false, 'BRONZE', 0)
+         VALUES ($1, $2, $3, true, $4, false, 'BRONZE', 0)
          ON CONFLICT (id) DO UPDATE SET
            email = EXCLUDED.email,
            name = EXCLUDED.name,
            is_verified = true,
-           password_hash = NULL`,
-        [u.id, u.email, u.name]
+           password_hash = EXCLUDED.password_hash`,
+        [u.id, u.email, u.name, profilePasswordHash]
       );
 
       await client.query(
