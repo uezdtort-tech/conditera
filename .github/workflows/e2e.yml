@@ -497,6 +497,9 @@ jobs:
         env:
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           E2E_PAYMENT_STUB_ENABLED: "true"
+          # The standalone build runs with NODE_ENV=production; enable the
+          # in-app PostgREST compatibility shim only for this isolated CI DB.
+          SUPABASE_LOCAL_SHIMS_ENABLED: "true"
 
       - name: Run integration verifies
         run: |
