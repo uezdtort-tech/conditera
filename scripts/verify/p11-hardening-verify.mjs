@@ -49,8 +49,7 @@ function section(title) {
 // Все последовательные интеграционные сценарии используют один изолированный
 // IP устройства. Случайный IP здесь ложно превращал следующий скрипт в новый
 // девайс и активировал штатный запрет переноса аккаунта.
-const RUN_IP = process.env.VERIFY_TEST_IP ||
-  `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
+const RUN_IP = process.env.VERIFY_TEST_IP || "10.250.250.250";
 
 async function api(method, path, { token, body, headers: extraHeaders } = {}) {
   const headers = { "x-real-ip": RUN_IP, ...extraHeaders };
