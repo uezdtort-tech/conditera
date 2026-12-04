@@ -119,7 +119,9 @@ function section(title) {
 
 const RUN_IP = process.env.VERIFY_TEST_IP || `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
 
-async function api(method, path, { token, body, raw, extraHeaders } = {}) {
+let cookieJar = new Map();
+
+async function api(method, path, { token, body, raw, extraHeaders, cookieOverride } = {}) {
   const headers = { "x-real-ip": RUN_IP, ...(extraHeaders || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (raw) {
@@ -132,8 +134,12 @@ async function api(method, path, { token, body, raw, extraHeaders } = {}) {
     const j = await r.json().catch(() => ({}));
     const sc = r.headers.getSetCookie().find((c) => c.startsWith("csrf_token="));
     const cv = sc ? sc.split(";")[0].split("=").slice(1).join("=") : j.token;
+    cookieJar.set("csrf_token", cv);
     headers["x-csrf-token"] = j.token;
-    headers.Cookie = `csrf_token=${cv}`;
+  }
+  const activeCookies = cookieOverride || cookieJar;
+  if (activeCookies.size) {
+    headers.Cookie = [...activeCookies.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
   }
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -141,6 +147,16 @@ async function api(method, path, { token, body, raw, extraHeaders } = {}) {
     body: raw ? raw : body !== undefined ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
+  for (const setCookie of res.headers.getSetCookie()) {
+    const [pair, ...attributes] = setCookie.split(";");
+    const separator = pair.indexOf("=");
+    if (separator < 1) continue;
+    const name = pair.slice(0, separator).trim();
+    const value = pair.slice(separator + 1).trim();
+    const expires = attributes.some((attribute) => /^\\s*max-age=0\\s*$/i.test(attribute));
+    if (expires) cookieJar.delete(name);
+    else cookieJar.set(name, value);
+  }
   const text = await res.text();
   let json;
   try {
@@ -512,23 +528,27 @@ async function main() {
   assert("после входа создана серверная сессия с refresh JTI", registeredSession.rows[0]?.count === 1);
 
   // Проверяем одноразовую ротацию refresh-токена и обнаружение replay.
-  const firstRefresh = await api("POST", "/api/auth/refresh", {
-    body: { refreshToken: buyerLogin.json.refreshToken },
-  });
-  assert("первый refresh успешно ротирует токен → 200", firstRefresh.status === 200 && Boolean(firstRefresh.json?.refreshToken && firstRefresh.json?.accessToken), JSON.stringify(firstRefresh.json).slice(0, 160));
-  if (firstRefresh.status !== 200 || !firstRefresh.json?.refreshToken) {
-    throw new Error("Первичная ротация refresh-токена не прошла");
+  const loginCookie = new Map(cookieJar);
+  const firstRefresh = await api("POST", "/api/auth/refresh", { body: {} });
+  assert("первый refresh ротирует HttpOnly GoTrue-cookie → 200",
+    firstRefresh.status === 200 && Boolean(firstRefresh.json?.accessToken) && cookieJar.size > loginCookie.size - 1,
+    JSON.stringify(firstRefresh.json).slice(0, 160));
+  if (firstRefresh.status !== 200 || !firstRefresh.json?.accessToken) {
+    throw new Error("Первичная ротация refresh-cookie не прошла");
   }
+  const rotatedCookie = new Map(cookieJar);
   const replayRefresh = await api("POST", "/api/auth/refresh", {
-    body: { refreshToken: buyerLogin.json.refreshToken },
+    body: {},
+    cookieOverride: loginCookie,
   });
-  assert("повтор старого refresh-токена отклонён → 401", replayRefresh.status === 401, JSON.stringify(replayRefresh.json));
-  const nextRefresh = await api("POST", "/api/auth/refresh", {
-    body: { refreshToken: firstRefresh.json.refreshToken },
-  });
-  assert("новый refresh-токен остаётся рабочим после обнаружения replay → 200", nextRefresh.status === 200 && Boolean(nextRefresh.json?.refreshToken), JSON.stringify(nextRefresh.json).slice(0, 160));
+  assert("повтор старой GoTrue-cookie отклонён → 401", replayRefresh.status === 401, JSON.stringify(replayRefresh.json));
+  cookieJar = rotatedCookie;
+  const nextRefresh = await api("POST", "/api/auth/refresh", { body: {} });
+  assert("новая GoTrue-cookie остаётся рабочей после обнаружения replay → 200",
+    nextRefresh.status === 200 && Boolean(nextRefresh.json?.accessToken),
+    JSON.stringify(nextRefresh.json).slice(0, 160));
   if (nextRefresh.status !== 200 || !nextRefresh.json?.accessToken) {
-    throw new Error("Ротация нового refresh-токена не прошла");
+    throw new Error("Ротация новой GoTrue-cookie не прошла");
   }
   customer = nextRefresh.json.accessToken;
   const replayAudit = await client.query(
