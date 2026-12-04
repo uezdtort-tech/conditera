@@ -57,7 +57,7 @@ try {
            aud = EXCLUDED.aud,
            role = EXCLUDED.role,
            email = EXCLUDED.email,
-           email_confirmed_at = COALESCE(auth.users.email_confirmed_at, now()),
+           email_confirmed_at = EXCLUDED.email_confirmed_at,
            raw_app_meta_data = EXCLUDED.raw_app_meta_data,
            raw_user_meta_data = EXCLUDED.raw_user_meta_data,
            confirmation_token = '',
