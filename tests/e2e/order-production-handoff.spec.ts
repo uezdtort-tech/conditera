@@ -363,7 +363,7 @@ test.describe("Полный заказ: оплата → производств�
         const courierLogin = await courierLoginPromise;
         const courierLoginPayload = await courierLogin.json().catch(() => ({}));
         expect(courierLogin.status(), `Courier login rejected: ${JSON.stringify(courierLoginPayload)}`).toBe(200);
-        await courierPage.waitForURL(/\\/dashboard/, { timeout: 20_000 });
+        await courierPage.waitForURL(/\/dashboard(?:\/|$)/, { timeout: 20_000 });
         const courierSession = await courierPage.evaluate(async () => {
           const response = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
           const payload = await response.json().catch(() => ({}));
