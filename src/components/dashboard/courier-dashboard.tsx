@@ -23,6 +23,7 @@ import {
 } from "@/components/dashboard/_shared";
 import { useCourierDashboard } from "@/lib/supabase/use-dashboards";
 import { ProfileSettings } from "@/components/dashboard/profile-settings";
+import { csrfFetch, getSessionAuthHeaders } from "@/lib/api-client";
 
 const TABS = [
   { id: "overview", label: "Обзор", icon: LayoutDashboard },
@@ -40,6 +41,36 @@ export function CourierDashboard() {
   const [activeTab, setActiveTab] = useState("overview");
 
   const { data, isLoading, error, refetch } = useCourierDashboard();
+  const [busyDeliveryId, setBusyDeliveryId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function updateDelivery(delivery: { id: string; order_uuid: string; status: string }, action: "pickup" | "delivered") {
+    setBusyDeliveryId(delivery.id);
+    setActionError(null);
+    try {
+      const headers = await getSessionAuthHeaders();
+      const response = action === "pickup"
+        ? await csrfFetch(`/api/courier/deliveries/${delivery.id}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ action: "pickup" }),
+          })
+        : await csrfFetch(`/api/orders/${delivery.order_uuid}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ status: "DELIVERED" }),
+          });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.message || payload.error || "Не удалось обновить доставку");
+      }
+      await refetch();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Ошибка обновления доставки");
+    } finally {
+      setBusyDeliveryId(null);
+    }
+  }
 
   if (!user) {
     return (
@@ -121,29 +152,54 @@ export function CourierDashboard() {
         {activeTab === "active" && (
           <div className="space-y-4">
             <h1 className="font-display text-2xl font-bold">Активные доставки</h1>
+            {actionError && (
+              <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {actionError}
+              </div>
+            )}
             <div className="space-y-3">
               {activeDeliveries.map((d) => (
                 <Card key={d.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="font-semibold">{d.order_id}</div>
                       <div className="text-sm text-muted-foreground">
                         <MapPin className="h-4 w-4 inline mr-1" />
                         {d.address}
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        Доставка к {d.estimated_time || "—"} • {""}
+                        Доставка к {d.estimated_time || "—"}
                       </div>
                     </div>
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col items-start gap-2 sm:items-end">
                       <Badge variant="outline">{d.status}</Badge>
-                      <Button size="sm" variant="outline">
+                      {d.status === "assigned" && (
+                        <Button size="sm" disabled={busyDeliveryId === d.id || !d.order_uuid}
+                          onClick={() => updateDelivery(d, "pickup")}>
+                          {busyDeliveryId === d.id ? "Сохраняем..." : "Забрать заказ"}
+                        </Button>
+                      )}
+                      {["picked_up", "on_the_way"].includes(d.status) && (
+                        <Button size="sm" disabled={busyDeliveryId === d.id || !d.order_uuid}
+                          onClick={() => updateDelivery(d, "delivered")}>
+                          {busyDeliveryId === d.id ? "Сохраняем..." : "Подтвердить доставку"}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => {
+                        const query = encodeURIComponent(d.address);
+                        window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, "_blank", "noopener,noreferrer");
+                      }}>
                         <Navigation className="h-4 w-4 mr-1" /> Маршрут
                       </Button>
                     </div>
                   </div>
                 </Card>
               ))}
+              {activeDeliveries.length === 0 && (
+                <Card className="p-6 text-center text-sm text-muted-foreground">
+                  Активных доставок пока нет
+                </Card>
+              )}
             </div>
           </div>
         )}
