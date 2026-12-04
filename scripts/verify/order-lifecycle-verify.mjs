@@ -137,7 +137,10 @@ async function api(method, path, { token, body, raw, extraHeaders, cookieOverrid
     cookieJar.set("csrf_token", cv);
     headers["x-csrf-token"] = j.token;
   }
-  const activeCookies = cookieOverride || cookieJar;
+  const activeCookies = new Map(cookieOverride || cookieJar);
+  if (cookieOverride && cookieJar.has("csrf_token")) {
+    activeCookies.set("csrf_token", cookieJar.get("csrf_token"));
+  }
   if (activeCookies.size) {
     headers.Cookie = [...activeCookies.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
   }
@@ -511,10 +514,12 @@ async function main() {
   });
   assert(
     "новый покупатель получает GoTrue-сессию после входа → 200",
-    buyerLogin.status === 200 && Boolean(buyerLogin.json?.accessToken && buyerLogin.json?.refreshToken),
+    buyerLogin.status === 200 && Boolean(buyerLogin.json?.accessToken) &&
+      [...cookieJar.keys()].some((name) => name.startsWith("sb-")),
     JSON.stringify(buyerLogin.json).slice(0, 180)
   );
-  if (buyerLogin.status !== 200 || !buyerLogin.json?.accessToken || !buyerLogin.json?.refreshToken) {
+  if (buyerLogin.status !== 200 || !buyerLogin.json?.accessToken ||
+      ![...cookieJar.keys()].some((name) => name.startsWith("sb-"))) {
     throw new Error("Вход нового E2E-покупателя после подтверждения GoTrue не прошёл");
   }
   let customer = buyerLogin.json.accessToken;
@@ -531,7 +536,8 @@ async function main() {
   const loginCookie = new Map(cookieJar);
   const firstRefresh = await api("POST", "/api/auth/refresh", { body: {} });
   assert("первый refresh ротирует HttpOnly GoTrue-cookie → 200",
-    firstRefresh.status === 200 && Boolean(firstRefresh.json?.accessToken) && cookieJar.size > loginCookie.size - 1,
+    firstRefresh.status === 200 && Boolean(firstRefresh.json?.accessToken) &&
+      [...cookieJar.keys()].some((name) => name.startsWith("sb-")),
     JSON.stringify(firstRefresh.json).slice(0, 160));
   if (firstRefresh.status !== 200 || !firstRefresh.json?.accessToken) {
     throw new Error("Первичная ротация refresh-cookie не прошла");
