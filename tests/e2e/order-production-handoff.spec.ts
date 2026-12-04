@@ -12,7 +12,7 @@ const READY_PNG = Buffer.from(
 );
 
 test.describe("Полный заказ: оплата → производство → передача", () => {
-  test("покупатель оплачивает заказ, кондитер проходит чек-лист и передаёт самовывоз через UI", async ({ page, browser }, testInfo) => {
+  test("покупатель оплачивает заказ, кондитер производит, курьер забирает и доставляет через UI", async ({ page, browser }, testInfo) => {
     test.setTimeout(120_000);
 
     const suffix = Date.now().toString();
@@ -43,7 +43,7 @@ test.describe("Полный заказ: оплата → производств�
     await page.getByRole("button", { name: "Зарегистрироваться", exact: true }).click();
     await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
 
-    // Выбор опубликованного тестового торта и оформление самовывоза через UI.
+    // Выбор опубликованного тестового торта и оформление курьерской доставки через UI.
     await page.goto(`${BASE_URL}/catalog`);
     const productCard = page
       .getByRole("link")
@@ -53,7 +53,8 @@ test.describe("Полный заказ: оплата → производств�
     await productCard.getByRole("button", { name: "Добавить в корзину" }).click();
 
     await page.goto(`${BASE_URL}/checkout`);
-    await page.getByRole("button", { name: /Самовывоз/ }).click();
+    await page.getByRole("button", { name: "Доставка", exact: true }).click();
+    await page.getByLabel("Адрес доставки *").fill("Москва, Тестовая улица, 15, кв. 8");
     const pickupDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await page.getByLabel("Дата получения").fill(pickupDate);
     await page.getByLabel("Имя получателя *").fill(customerName);
@@ -321,7 +322,7 @@ test.describe("Полный заказ: оплата → производств�
       });
       await expect(confectionerPage.getByText("Фото готового заказа сохранено")).toBeVisible({ timeout: 15_000 });
 
-      // IN_PRODUCTION → READY → DELIVERED (самовывоз).
+      // IN_PRODUCTION → READY → IN_DELIVERY (передача курьеру).
       const markReady = workspace.getByTestId("order-action-ready");
       await expect(markReady).toBeEnabled({ timeout: 15_000 });
       await markReady.click();
@@ -336,9 +337,83 @@ test.describe("Полный заказ: оплата → производств�
       const handoffResponse = await handoffResponsePromise;
       expect(handoffResponse.ok()).toBeTruthy();
       const handoffPayload = await handoffResponse.json();
-      expect(JSON.stringify(handoffPayload)).toMatch(/DELIVERED|delivered/);
+      expect(JSON.stringify(handoffPayload)).toMatch(/IN_DELIVERY/);
 
-      // Покупатель видит завершённую передачу в своём кабинете.
+      // Отдельный браузер курьера: назначение, забор и подтверждение доставки
+      // проходят через его кабинет, а не через прямые вызовы API для мутаций.
+      const courierEmail = process.env.E2E_COURIER_EMAIL;
+      if (!courierEmail) throw new Error("E2E_COURIER_EMAIL is required for courier UI flow");
+      const courierContext = await browser.newContext({
+        userAgent: "Playwright-Courier-E2E/1.0",
+        extraHTTPHeaders: { "x-real-ip": "10.250.250.251" },
+        viewport: isMobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
+        isMobile,
+        hasTouch: isMobile,
+        deviceScaleFactor: isMobile ? 2 : 1,
+      });
+      const courierPage = await courierContext.newPage();
+      try {
+        await courierPage.goto(`${BASE_URL}/login`);
+        await courierPage.getByLabel("Email").fill(courierEmail);
+        await courierPage.getByLabel("Пароль").fill(DEMO_PASSWORD);
+        const courierLoginPromise = courierPage.waitForResponse((response) =>
+          response.url().endsWith("/api/auth/login") && response.request().method() === "POST",
+        );
+        await courierPage.getByRole("button", { name: "Войти", exact: true }).click();
+        const courierLogin = await courierLoginPromise;
+        const courierLoginPayload = await courierLogin.json().catch(() => ({}));
+        expect(courierLogin.status(), `Courier login rejected: ${JSON.stringify(courierLoginPayload)}`).toBe(200);
+        await courierPage.waitForURL(/\\/dashboard/, { timeout: 20_000 });
+        const courierSession = await courierPage.evaluate(async () => {
+          const response = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
+          const payload = await response.json().catch(() => ({}));
+          return { status: response.status, roles: payload?.user?.roles ?? [] };
+        });
+        expect(courierSession.status).toBe(200);
+        expect(courierSession.roles).toContain("COURIER");
+
+        const assignment = await courierPage.evaluate(async (orderId) => {
+          const csrf = await fetch("/api/csrf-token", { credentials: "include" }).then((response) => response.json());
+          const token = sessionStorage.getItem("cd_access_token");
+          const response = await fetch("/api/courier/assign", {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              "x-csrf-token": csrf.token,
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ orderId }),
+          });
+          return { status: response.status, body: await response.json().catch(() => ({})) };
+        }, createdOrderId);
+        expect(assignment.status, `Courier assignment failed: ${JSON.stringify(assignment.body)}`).toBe(200);
+
+        await courierPage.goto(`${BASE_URL}/dashboard`);
+        await courierPage.getByRole("button", { name: /Активные/ }).click();
+        const pickupButton = courierPage.getByRole("button", { name: "Забрать заказ", exact: true });
+        await expect(pickupButton).toBeVisible({ timeout: 20_000 });
+        const pickupResponsePromise = courierPage.waitForResponse((response) =>
+          response.url().includes(`/api/courier/deliveries/`) &&
+          response.request().method() === "PATCH",
+        );
+        await pickupButton.click();
+        const pickupResponse = await pickupResponsePromise;
+        expect(pickupResponse.status()).toBe(200);
+        const deliverButton = courierPage.getByRole("button", { name: "Подтвердить доставку", exact: true });
+        await expect(deliverButton).toBeVisible({ timeout: 20_000 });
+        const deliverResponsePromise = courierPage.waitForResponse((response) =>
+          response.url().endsWith(`/api/orders/${createdOrderId}`) &&
+          response.request().method() === "PATCH",
+        );
+        await deliverButton.click();
+        const deliverResponse = await deliverResponsePromise;
+        expect(deliverResponse.status()).toBe(200);
+      } finally {
+        await courierContext.close().catch(() => undefined);
+      }
+
+      // Покупатель видит доставленный заказ в своём кабинете.
       await page.goto(`${BASE_URL}/dashboard`);
       await page.getByRole("button", { name: "Мои заказы" }).click();
       await expect(page.getByText(/Доставлен|Получен/).first()).toBeVisible({ timeout: 20_000 });
