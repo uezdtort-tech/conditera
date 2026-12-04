@@ -469,23 +469,51 @@ async function main() {
       consentMarketing: false,
     },
   });
-  assert("новый покупатель зарегистрирован через /api/auth/register → 201", registration.status === 201 && Boolean(registration.json?.accessToken && registration.json?.user?.id), JSON.stringify(registration.json).slice(0, 180));
-  if (registration.status !== 201 || !registration.json?.accessToken || !registration.json?.user?.id) {
-    throw new Error("Регистрация нового E2E-покупателя не завершилась успешно");
+  assert(
+    "новый покупатель зарегистрирован через /api/auth/register → 201 и подтверждён GoTrue",
+    registration.status === 201 &&
+      Boolean(registration.json?.user?.id) &&
+      registration.json?.needsConfirmation === false,
+    JSON.stringify(registration.json).slice(0, 180)
+  );
+  if (registration.status !== 201 || !registration.json?.user?.id || registration.json?.needsConfirmation !== false) {
+    throw new Error("Регистрация нового E2E-покупателя не завершилась подтверждением GoTrue");
   }
-  let customer = registration.json.accessToken;
   CUSTOMER_ID = registration.json.user.id;
   registeredCustomerId = CUSTOMER_ID;
+
+  const confirmedUser = await client.query(
+    `SELECT email_confirmed_at IS NOT NULL AS confirmed
+       FROM auth.users WHERE id = $1::uuid`,
+    [CUSTOMER_ID]
+  );
+  assert("GoTrue подтвердил email до входа", confirmedUser.rows[0]?.confirmed === true);
+
+  // После подтверждения покупатель отдельно входит штатным маршрутом login.
+  const buyerLogin = await api("POST", "/api/auth/login", {
+    body: { email: customerEmail, password: PASSWORD },
+  });
+  assert(
+    "новый покупатель получает GoTrue-сессию после входа → 200",
+    buyerLogin.status === 200 && Boolean(buyerLogin.json?.accessToken && buyerLogin.json?.refreshToken),
+    JSON.stringify(buyerLogin.json).slice(0, 180)
+  );
+  if (buyerLogin.status !== 200 || !buyerLogin.json?.accessToken || !buyerLogin.json?.refreshToken) {
+    throw new Error("Вход нового E2E-покупателя после подтверждения GoTrue не прошёл");
+  }
+  let customer = buyerLogin.json.accessToken;
+  sessionTokens.push(customer);
+
   const registeredSession = await client.query(
     `SELECT count(*)::int AS count FROM public.user_sessions
      WHERE user_id = $1::uuid AND revoked_at IS NULL AND refresh_jti IS NOT NULL`,
     [CUSTOMER_ID]
   );
-  assert("после регистрации создана серверная сессия с refresh JTI", registeredSession.rows[0]?.count === 1);
+  assert("после входа создана серверная сессия с refresh JTI", registeredSession.rows[0]?.count === 1);
 
   // Проверяем одноразовую ротацию refresh-токена и обнаружение replay.
   const firstRefresh = await api("POST", "/api/auth/refresh", {
-    body: { refreshToken: registration.json.refreshToken },
+    body: { refreshToken: buyerLogin.json.refreshToken },
   });
   assert("первый refresh успешно ротирует токен → 200", firstRefresh.status === 200 && Boolean(firstRefresh.json?.refreshToken && firstRefresh.json?.accessToken), JSON.stringify(firstRefresh.json).slice(0, 160));
   if (firstRefresh.status !== 200 || !firstRefresh.json?.refreshToken) {
