@@ -358,13 +358,15 @@ async function provisionDemoUserWithGoTrue(user) {
   }
 
   const serviceRoleToken = createDemoServiceRoleToken(jwtSecret);
-  const endpoint = new URL(`/admin/users/${encodeURIComponent(user.id)}`, baseUrl).toString();
+  const userEndpoint = new URL(`/admin/users/${encodeURIComponent(user.id)}`, baseUrl).toString();
+  const createEndpoint = new URL("/admin/users", baseUrl).toString();
   const headers = {
     Authorization: `Bearer ${serviceRoleToken}`,
     apikey: serviceRoleToken,
     "Content-Type": "application/json",
   };
   const payload = {
+    id: user.id,
     email: user.email,
     password: DEMO_PASSWORD,
     email_confirm: true,
@@ -374,12 +376,15 @@ async function provisionDemoUserWithGoTrue(user) {
     user_metadata: { name: user.name, demo: true },
   };
 
-  const lookup = await fetch(endpoint, { method: "GET", headers });
+  const lookup = await fetch(userEndpoint, { method: "GET", headers });
   let method;
+  let endpoint;
   if (lookup.status === 404) {
     method = "POST";
+    endpoint = createEndpoint;
   } else if (lookup.ok) {
     method = "PUT";
+    endpoint = userEndpoint;
   } else {
     const detail = (await lookup.text()).slice(0, 180);
     throw new Error(`GoTrue demo-user lookup failed (${lookup.status}): ${detail}`);
