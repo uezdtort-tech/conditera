@@ -441,20 +441,23 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Bootstrap embedded PostgreSQL + migrations + demo fixtures for integration scenarios
-        run: |
-          node scripts/db/runtime.mjs start
-          bun run db:setup
+      - name: Start isolated embedded PostgreSQL 17 database
+        run: node scripts/db/runtime.mjs start
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
-          JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
-          SEED_MODE: demo
 
-      - name: Start real GoTrue against the isolated PostgreSQL 17 database
+      - name: Start real GoTrue before creating demo identities
         run: bash scripts/db/start-e2e-gotrue.sh
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           JWT_SECRET: ${{ env.JWT_SECRET }}
+
+      - name: Apply migrations and provision demo identities through GoTrue
+        run: bun run db:setup
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
+          JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
+          SEED_MODE: demo
 
       - name: Export generated Supabase keys to integration runtime
         shell: bash
