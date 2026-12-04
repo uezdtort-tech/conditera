@@ -131,6 +131,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       console.warn("[login] credential lookup rejected", {
         profileFound: Boolean(user),
         queryFailed: Boolean(error),
+        databaseErrorCode: error?.code || null,
+        databaseErrorMessage: typeof error?.message === "string" ? error.message.slice(0, 180) : null,
       });
       return NextResponse.json(
         { error: "Неверный email или пароль" },
