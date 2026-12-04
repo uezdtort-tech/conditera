@@ -366,6 +366,7 @@ jobs:
       - name: Полный путь заказа — регистрация, оплата, производство, передача
         run: node scripts/verify/order-lifecycle-verify.mjs
         env:
+          VERIFY_TEST_IP: 10.250.250.250
           VERIFY_BASE: http://localhost:3000
 
       - name: Диагностика webhook и PostgREST при сбое бизнес-сценария
@@ -382,16 +383,19 @@ jobs:
       - name: Оплата, checkout, идемпотентность, отзывы и чат
         run: node scripts/verify/p11-hardening-verify.mjs
         env:
+          VERIFY_TEST_IP: 10.250.250.250
           VERIFY_BASE: http://localhost:3000
 
       - name: Операции, рецептуры, списание и остатки склада
         run: node scripts/verify/ops-center-verify.mjs
         env:
+          VERIFY_TEST_IP: 10.250.250.250
           VERIFY_BASE: http://localhost:3000
 
       - name: Медиа товаров, модерация и Storage
         run: node scripts/verify/product-media-verify.mjs
         env:
+          VERIFY_TEST_IP: 10.250.250.250
           VERIFY_BASE: http://localhost:3000
 
       - name: Проверить фактическую запись в очередь автоматической модерации
