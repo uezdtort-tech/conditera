@@ -455,7 +455,6 @@ async function provisionDemoUserWithGoTrue(user, client) {
   const authCheck = await fetch(new URL("/token?grant_type=password", baseUrl), {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${anonToken}`,
       apikey: anonToken,
       "Content-Type": "application/json",
     },
