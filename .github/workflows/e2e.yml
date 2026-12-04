@@ -513,6 +513,7 @@ jobs:
           # The standalone build runs with NODE_ENV=production; enable the
           # in-app PostgREST compatibility shim only for this isolated CI DB.
           SUPABASE_LOCAL_SHIMS_ENABLED: "true"
+          E2E_EMAIL_AUTOCONFIRM: "true"
 
       - name: Run integration verifies
         run: |
