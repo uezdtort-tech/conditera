@@ -130,6 +130,7 @@ jobs:
             -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true \
             -e GOTRUE_EXTERNAL_PHONE_ENABLED=false \
             -e "GOTRUE_JWT_SECRET=${JWT_SECRET}" \
+            -e GOTRUE_JWT_AUD=authenticated \
             -e GOTRUE_JWT_EXP=3600 \
             -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
             -e GOTRUE_JWT_ADMIN_GROUPS=service_role,admin \
