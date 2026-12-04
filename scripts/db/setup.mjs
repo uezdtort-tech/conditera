@@ -333,7 +333,7 @@ async function upsertDemoUsers(client) {
   // its native $2a$ format. bcryptjs emits $2b$ hashes; direct auth.users
   // seeding must match the bcrypt format accepted by the GoTrue runtime.
   const passwordHashResult = await client.query(
-    "SELECT extensions.crypt($1, extensions.gen_salt('bf', 10)) AS hash",
+    "SELECT crypt($1, gen_salt('bf', 10)) AS hash",
     [DEMO_PASSWORD]
   );
   const passwordHash = passwordHashResult.rows[0]?.hash;
