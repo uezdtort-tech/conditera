@@ -441,23 +441,25 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Start isolated embedded PostgreSQL 17 database
-        run: node scripts/db/runtime.mjs start
+      - name: Start isolated embedded PostgreSQL 17 and prepare empty auth schema
+        run: |
+          node scripts/db/runtime.mjs start
+          node --input-type=module -e 'import pg from "pg"; const db = new pg.Client({ connectionString: process.env.DATABASE_URL }); await db.connect(); await db.query("CREATE SCHEMA IF NOT EXISTS auth"); await db.end();'
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
 
-      - name: Apply Supabase compatibility schema and migrations before GoTrue
+      - name: Start real GoTrue and let it own auth schema migrations
+        run: bash scripts/db/start-e2e-gotrue.sh
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+
+      - name: Apply Supabase compatibility schema and project migrations after GoTrue
         run: bun run db:setup
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
           JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
           SEED_MODE: none
-
-      - name: Start real GoTrue against the prepared auth schema
-        run: bash scripts/db/start-e2e-gotrue.sh
-        env:
-          DATABASE_URL: ${{ env.DATABASE_URL }}
-          JWT_SECRET: ${{ env.JWT_SECRET }}
 
       - name: Provision demo identities and fixtures through GoTrue
         run: bun run db:seed
