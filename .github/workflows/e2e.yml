@@ -458,6 +458,7 @@ jobs:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
           JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
           SEED_MODE: demo
+          DEMO_USERS_VIA_GOTRUE: "true"
 
       - name: Export generated Supabase keys to integration runtime
         shell: bash
