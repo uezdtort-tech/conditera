@@ -532,7 +532,11 @@ function ensureEnvKeys() {
     console.log(`  + ${key}: ${maskSecret(value)}`);
   };
   const addOrReplaceGenerated = (key, value) => {
-    if (process.env[key]) {
+    const envValue = process.env[key];
+    const isCiPlaceholder =
+      key === "NEXT_PUBLIC_SUPABASE_ANON_KEY" &&
+      envValue === "ci-only-anon-key-not-for-deploy-00000000";
+    if (envValue && !isCiPlaceholder) {
       console.log(`  = ${key}: supplied by process environment`);
       return;
     }
