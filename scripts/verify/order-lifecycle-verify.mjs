@@ -775,7 +775,7 @@ async function main() {
             const confectionerReference = await api("GET", inheritedReferences[0].url, { token: owner });
             assert("назначенный кондитер открывает исходный референс индивидуального заказа → 200",
               confectionerReference.status === 200);
-            const anonymousReference = await api("GET", inheritedReferences[0].url);
+            const anonymousReference = await api("GET", inheritedReferences[0].url, { cookieOverride: new Map() });
             assert("аноним не может открыть исходный референс → 401",
               anonymousReference.status === 401);
           }
