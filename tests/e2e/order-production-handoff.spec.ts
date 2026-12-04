@@ -53,7 +53,7 @@ test.describe("Полный заказ: оплата → производств�
     await productCard.getByRole("button", { name: "Добавить в корзину" }).click();
 
     await page.goto(`${BASE_URL}/checkout`);
-    await page.getByRole("button", { name: "Доставка", exact: true }).click();
+    await page.getByRole("button", { name: /Доставка/ }).click();
     await page.getByLabel("Адрес доставки *").fill("Москва, Тестовая улица, 15, кв. 8");
     const pickupDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await page.getByLabel("Дата получения").fill(pickupDate);
