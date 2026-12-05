@@ -54,13 +54,17 @@ conditera.ru, www.conditera.ru {
                 method POST
                 not query grant_type=refresh_token
         }
-        respond @blocked_auth_token_creation 403
+        handle @blocked_auth_token_creation {
+                respond 403
+        }
 
         @blocked_auth_mutations {
                 path /api/auth/v1/signup /api/auth/v1/otp /api/auth/v1/recover /api/auth/v1/user /api/auth/v1/verify
                 method POST PUT PATCH DELETE
         }
-        respond @blocked_auth_mutations 403
+        handle @blocked_auth_mutations {
+                respond 403
+        }
 
         # ===== Маршрутизация Supabase и API приложения =====
         # NEXT_PUBLIC_SUPABASE_URL=https://conditera.ru/api.
