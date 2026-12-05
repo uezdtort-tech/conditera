@@ -45,7 +45,7 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   };
 
   const required = [
-    ["DOMAIN", 4], ["NODE_ENV", 1], ["NEXT_PUBLIC_APP_URL", 1], ["NEXT_PUBLIC_SUPABASE_URL", 1],
+    ["DOMAIN", 4], ["NODE_ENV", 1], ["NEXT_PUBLIC_APP_URL", 1], ["NEXT_PUBLIC_SUPABASE_URL", 1], ["SUPABASE_INTERNAL_URL", 1],
     ["NEXT_PUBLIC_SUPABASE_ANON_KEY", 32], ["SUPABASE_SERVICE_ROLE_KEY", 32], ["POSTGRES_PASSWORD", 32],
     ["MEILI_URL", 1], ["MEILI_MASTER_KEY", 32], ["SMTP_HOST", 1], ["SMTP_PORT", 1],
     ["SMTP_USER", 1], ["SMTP_PASSWORD", 12], ["SMTP_FROM", 1],
@@ -124,6 +124,7 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   };
   checkUrl("NEXT_PUBLIC_APP_URL", "");
   checkUrl("NEXT_PUBLIC_SUPABASE_URL", "/api");
+  checkUrl("SUPABASE_INTERNAL_URL");
   checkUrl("N8N_WEBHOOK_URL", "/n8n");
   const backupEndpoint = values.get("BACKUP_S3_ENDPOINT") || "";
   try {
