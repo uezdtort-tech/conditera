@@ -810,11 +810,13 @@ export interface ConfectionersQuery {
  * новых кондитеров через минуту).
  */
 export function useConfectioners(opts: ConfectionersQuery = {}) {
+  const selectedCity = useAppStore((state) => state.userCity);
+  const city = opts.city?.trim() || selectedCity?.trim() || undefined;
   return useQuery<ConfectionerPublic[]>({
-    queryKey: ["confectioners", opts],
+    queryKey: ["confectioners", { ...opts, city }],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (opts.city) params.set("city", opts.city);
+      if (city) params.set("city", city);
       if (opts.sort) params.set("sort", opts.sort);
       if (opts.limit) params.set("limit", String(opts.limit));
       params.set("verified_only", "true");
