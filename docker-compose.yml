@@ -198,7 +198,7 @@ services:
   # Для Prisma этого достаточно — все запросы в явных транзакциях.
   pgbouncer:
     profiles: ["legacy-app-db"]
-    image: pgbouncer/pgbouncer:latest
+    image: pgbouncer/pgbouncer:1.26.1
     container_name: conditera-pgbouncer
     <<: *default-restart
     environment:
@@ -262,7 +262,7 @@ services:
   # Заменяет медленный ILIKE '%...%' в PostgreSQL.
   meilisearch:
     profiles: ["legacy-app-db"]
-    image: getmeili/meilisearch:v1.12
+    image: getmeili/meilisearch:v1.59.0
     container_name: conditera-meilisearch
     <<: *default-restart
     environment:
@@ -306,7 +306,7 @@ services:
   # ===== Redis (кэш, сессии, Socket.IO adapter, rate-limiting) =====
   redis:
     profiles: ["legacy-app-db"]
-    image: redis:7-alpine
+    image: redis:8.8-alpine
     container_name: conditera-redis
     <<: *default-restart
     command: redis-server --save 60 1 --loglevel warning --maxmemory 256mb --maxmemory-policy allkeys-lru
@@ -378,7 +378,7 @@ services:
   # на 1.95.0 (git revert вернёт тег и env атомарно). См. docs/N8N_UPGRADE_CHECKLIST.md
   n8n:
     profiles: ["legacy-app-db"]
-    image: n8nio/n8n:2.49.5
+    image: n8nio/n8n:2.50.7
     container_name: conditera-n8n
     <<: *default-restart
     environment:
