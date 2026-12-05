@@ -72,7 +72,6 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
   requireValue(env, "SUPABASE_SERVICE_ROLE_KEY", 32);
 
   const jwtSecret = requireValue(env, "JWT_SECRET", 32);
-  const refreshSecret = requireValue(env, "JWT_REFRESH_SECRET", 32);
   const tfaKey = requireValue(env, "TFA_ENCRYPTION_KEY", 32);
   const cronSecret = requireValue(env, "CRON_SECRET", 24);
 
@@ -94,8 +93,10 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
     requireValue(env, "YOOKASSA_SHOP_ID");
     requireValue(env, "YOOKASSA_SECRET_KEY", 16);
   }
-  if (env.EXTERNAL_YANDEX_ENABLED !== "true") {
-    throw new Error("[production-env] EXTERNAL_YANDEX_ENABLED должен быть true для production-релиза.");
+  for (const name of ["EXTERNAL_YANDEX_ENABLED", "EXTERNAL_GOOGLE_ENABLED", "EXTERNAL_VK_ENABLED"]) {
+    if (env[name] !== "false") {
+      throw new Error(`[production-env] ${name} должен быть false: OAuth использует собственные PKCE callback routes Conditera, а не GoTrue external providers.`);
+    }
   }
   requireValue(env, "YANDEX_CLIENT_ID");
   const yandexRedirect = requireHttpsUrl(env, "YANDEX_OAUTH_REDIRECT");
@@ -108,13 +109,10 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
     throw new Error("[production-env] YANDEX_CLIENT_SECRET содержит заглушку.");
   }
 
-  if (jwtSecret === refreshSecret) {
-    throw new Error("[production-env] JWT_SECRET и JWT_REFRESH_SECRET должны различаться.");
+  if (jwtSecret === tfaKey) {
+    throw new Error("[production-env] TFA_ENCRYPTION_KEY должен отличаться от JWT_SECRET.");
   }
-  if (jwtSecret === tfaKey || refreshSecret === tfaKey) {
-    throw new Error("[production-env] TFA_ENCRYPTION_KEY должен отличаться от JWT-секретов.");
-  }
-  if (cronSecret === jwtSecret || cronSecret === refreshSecret || cronSecret === tfaKey) {
+  if (cronSecret === jwtSecret || cronSecret === tfaKey) {
     throw new Error("[production-env] CRON_SECRET должен отличаться от JWT/TFA секретов.");
   }
 
