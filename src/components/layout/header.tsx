@@ -378,7 +378,7 @@ export function Header() {
                 </>
               ) : (
                 <>
-                  <div className="hidden sm:block">
+                  <div className="hidden lg:block">
                     <ThemeToggle />
                   </div>
                   <Button size="sm" onClick={() => setAuthModalOpen(true)} className="btn-primary-gradient hidden lg:flex">
