@@ -27,10 +27,11 @@
 2. Проверить фактические container/volume names через `docker inspect`.
 3. Создать database + Storage backup bundle по инструкции [SUPABASE_BACKUP_RESTORE.md](operations/SUPABASE_BACKUP_RESTORE.md).
 4. Скопировать bundle за пределы исходного Docker host.
-5. Выполнить полный restore rehearsal на отдельном PG17 cluster.
+5. Выполнить полный restore rehearsal на отдельном PG17 cluster; подтвердить восстановление database dump, cluster globals/roles и Storage bundle.
 6. Сверить миграционный ledger, таблицы и точное число строк, Auth users, profiles, роли, заказы, payments/refunds, inventory, recipes, RLS и Storage object hashes.
-7. Поднять единый Runtime и проверить health, Auth, PostgREST, Storage, Realtime, OAuth, YooKassa webhook, checkout/refund, media upload/download и CMS.
-8. Переключать production traffic только после успешной сверки и сохранения evidence.
+7. Восстановить проверенный database + Storage bundle в целевой PG17 Runtime до переключения traffic. Новый PG17 volume нельзя считать готовым, если он только инициализирован и не содержит восстановленных данных.
+8. Проверить health, Auth, PostgREST, Storage, Realtime, OAuth, YooKassa webhook, checkout/refund, media upload/download и CMS уже на восстановленном целевом Runtime.
+9. Переключать production traffic только после успешной сверки восстановленной целевой базы и Storage, проверки приложения и сохранения evidence.
 
 ## Роли, globals и внешние секреты
 
