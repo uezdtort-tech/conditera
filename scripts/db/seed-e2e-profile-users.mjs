@@ -70,6 +70,7 @@ const users = [
   { email: `profile-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер профиля", role: "CONFECTIONER", fixture: "profile" },
   { email: `order-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер заказа", role: "CONFECTIONER", fixture: "order" },
   { email: `courier-${runId}@e2e.conditera.test`, name: "E2E Курьер", role: "COURIER" },
+  { email: `checkout-customer-${runId}@e2e.conditera.test`, name: "E2E Покупатель checkout", role: "CUSTOMER" },
 ];
 
 const client = new Client({ connectionString: databaseUrl });
@@ -138,6 +139,7 @@ try {
   console.log(`PROFILE_E2E_CONFECTIONER_EMAIL=${users[1].email}`);
   console.log(`E2E_ORDER_CONFECTIONER_EMAIL=${users[2].email}`);
   console.log(`E2E_COURIER_EMAIL=${users[3].email}`);
+  console.log(`E2E_CHECKOUT_CUSTOMER_EMAIL=${users[4].email}`);
 } catch (error) {
   // При частичном seed не оставляем сиротские auth-пользователи в одноразовой БД.
   for (const userId of createdUserIds.reverse()) {
