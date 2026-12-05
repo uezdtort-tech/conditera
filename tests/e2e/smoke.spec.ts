@@ -137,7 +137,7 @@ test.describe('Smoke tests — базовая работоспособность
     // not a valid session; this route applies the CSRF gate before its auth gate.
     const response = await request.post('/api/loyalty/partners', {
       data: { company_name: 'E2E CSRF probe', company_type: 'bank', contact_email: 'csrf-probe@example.test' },
-      headers: { 'Content-Type': 'application/json', Cookie: 'sb-conditera-auth-token=e2e-cookie-session' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'sb-conditera-auth-token=invalid' },
     })
     expect(response.status()).toBe(403)
     const body = await response.json()
