@@ -153,8 +153,8 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
             const result = await refundPayment(
               payment.yookassa_payment_id,
               refundAmount,
-              `Возврат по отменённому заказу ${order.number || id}`,
-              `uezd_konditer:refund:late:${id}`
+              `Возврат по отменённому заказу ${order.number || orderId}`,
+              `uezd_konditer:refund:late:${orderId}`
             );
             if (result.success) {
             // 200 означает принятие запроса; финальный статус ждём от webhook.
