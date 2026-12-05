@@ -479,6 +479,7 @@ function mapServerRowToProductPatch(row: Record<string, unknown> | undefined | n
   if (row.custom_order_available !== undefined) out.customOrderAvailable = Boolean(row.custom_order_available);
   if (row.is_available !== undefined) out.isAvailable = Boolean(row.is_available);
   if (row.production_time_hours !== undefined) out.productionTimeHours = n(row.production_time_hours);
+  if (row.recipe_id !== undefined) out.recipeId = row.recipe_id == null ? null : String(row.recipe_id);
   if (row.composition !== undefined && row.composition && typeof row.composition === "object") {
     out.composition = row.composition as Product["composition"];
   }
@@ -508,6 +509,7 @@ interface EditFormState {
   customOrderAvailable: boolean;
   isAvailable: boolean;
   productionTimeHours: number | null;
+  recipeId: string;
   ingredients: string[];
   allergens: string[];
   calories: number | null;
@@ -546,6 +548,7 @@ function formFromProduct(p: Product): EditFormState {
     customOrderAvailable: p.customOrderAvailable ?? true,
     isAvailable: p.isAvailable ?? true,
     productionTimeHours: p.productionTimeHours ?? null,
+    recipeId: p.recipeId ?? "",
     ingredients: c.ingredients || [],
     allergens: c.allergens || [],
     calories: c.nutritionalValue?.calories ?? null,
@@ -694,6 +697,9 @@ function ProductEditAdminDialog({
     if (form.isAvailable !== initial.isAvailable) body.isAvailable = form.isAvailable;
     if ((form.productionTimeHours ?? null) !== (initial.productionTimeHours ?? null)) {
       body.productionTimeHours = form.productionTimeHours;
+    }
+    if (form.recipeId.trim() !== initial.recipeId.trim()) {
+      body.recipeId = form.recipeId.trim() || null;
     }
 
     // Состав — сравниваем как объект целиком
@@ -1142,11 +1148,23 @@ function ProductEditAdminDialog({
                 <Label>Срок изготовления, часов</Label>
                 <Input
                   type="number"
-                  min={0}
+                  min={1}
+                  max={2160}
                   value={form.productionTimeHours ?? ""}
                   onChange={(e) => set("productionTimeHours", numOrNull(e.target.value))}
                   placeholder="48"
                 />
+              </div>
+              <div className="md:col-span-2">
+                <Label>ID рецепта (UUID)</Label>
+                <Input
+                  value={form.recipeId}
+                  onChange={(e) => set("recipeId", e.target.value)}
+                  placeholder="UUID из карточки рецепта"
+                />
+                {(!form.recipeId.trim() || !form.productionTimeHours) && (
+                  <p className="mt-1 text-xs text-amber-700">Без recipe_id и срока изготовления acceptance-gate не разрешит оформление заказа.</p>
+                )}
               </div>
               <div>
                 <Label>Диаметр, см</Label>
