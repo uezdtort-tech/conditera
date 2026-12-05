@@ -202,6 +202,7 @@ export function TendersPage() {
   const [viewingBidsFor, setViewingBidsFor] = useState<string | null>(null);
   const [tenderBids, setTenderBids] = useState<Array<{ id: string; confectionerName: string; price: number; message: string | null; status: string; createdAt: string }>>([]);
   const [bidsLoading, setBidsLoading] = useState(false);
+  const [acceptingBidId, setAcceptingBidId] = useState<string | null>(null);
   const [tenders, setTenders] = useState<Array<{
     id: string;
     userId: string;
@@ -277,6 +278,29 @@ export function TendersPage() {
       toast.error(error instanceof Error ? error.message : "Ошибка загрузки откликов");
     } finally {
       setBidsLoading(false);
+    }
+  };
+
+  const acceptTenderBid = async (tenderId: string, bidId: string) => {
+    if (!window.confirm("Принять это предложение? Тендер закроется, остальные ожидающие отклики будут отклонены.")) return;
+    setAcceptingBidId(bidId);
+    try {
+      const headers = await getSessionAuthHeaders(undefined, { json: true });
+      const response = await fetch(`/api/tenders/${encodeURIComponent(tenderId)}/bid`, {
+        method: "PATCH",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({ action: "accept", bidId }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || payload.error || "Не удалось принять отклик");
+      toast.success("Предложение принято. Тендер закрыт.");
+      await loadTenders(true);
+      await loadBids(tenderId);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка принятия отклика");
+    } finally {
+      setAcceptingBidId(null);
     }
   };
 
@@ -501,7 +525,15 @@ export function TendersPage() {
             <div className="space-y-3">{tenderBids.map((bid) => (
               <div key={bid.id} className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 rounded-lg border p-3">
                 <div><div className="font-semibold">{bid.confectionerName}</div><div className="text-sm text-muted-foreground whitespace-pre-line">{bid.message || "Без комментария"}</div><div className="text-xs text-muted-foreground mt-1">{new Date(bid.createdAt).toLocaleString("ru-RU")}</div></div>
-                <div className="font-semibold whitespace-nowrap">{formatCurrency(bid.price)}</div>
+                <div className="flex flex-col items-end gap-2">
+                  <div className="font-semibold whitespace-nowrap">{formatCurrency(bid.price)}</div>
+                  {bid.status === "pending" && (
+                    <Button size="sm" onClick={() => void acceptTenderBid(viewingBidsFor, bid.id)} disabled={acceptingBidId !== null}>
+                      {acceptingBidId === bid.id ? "Принимаем…" : "Выбрать исполнителя"}
+                    </Button>
+                  )}
+                  {bid.status !== "pending" && <Badge variant={bid.status === "accepted" ? "default" : "secondary"}>{bid.status === "accepted" ? "Выбран" : bid.status === "rejected" ? "Отклонён" : bid.status}</Badge>}
+                </div>
               </div>
             ))}</div>
           )}
