@@ -4,7 +4,7 @@ const APP = process.env.E2E_APP_URL || "http://localhost:3000";
 const DEMO_PASSWORD = "Demo123!";
 const DEMO_CUSTOMER_ID = "11111111-1111-4111-8111-111111111106";
 const DEMO_CONFECTIONER_ID = "11111111-1111-4111-8111-111111111101";
-const TEST_DEVICE_HEADERS = { "x-real-ip": "10.250.250.250", "user-agent": "Playwright-E2E/1.0 (+https://conditera.ru)" };
+const TEST_DEVICE_HEADERS = { "x-real-ip": "10.250.250.252", "user-agent": "Playwright-E2E/1.0 (+https://conditera.ru)" };
 
 test.describe("Создание проекта торта и переговоров", () => {
   const sessionTokens: string[] = [];
