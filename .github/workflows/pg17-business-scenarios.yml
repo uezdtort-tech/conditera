@@ -459,6 +459,9 @@ jobs:
           PROFILE_E2E_CONFECTIONER_EMAIL: ${{ steps.seed_chromium.outputs.PROFILE_E2E_CONFECTIONER_EMAIL }}
           E2E_ORDER_CONFECTIONER_EMAIL: ${{ steps.seed_chromium.outputs.E2E_ORDER_CONFECTIONER_EMAIL }}
           E2E_COURIER_EMAIL: ${{ steps.seed_chromium.outputs.E2E_COURIER_EMAIL }}
+          E2E_INQUIRY_CUSTOMER_EMAIL: ${{ steps.seed_chromium.outputs.E2E_INQUIRY_CUSTOMER_EMAIL }}
+          E2E_INQUIRY_CONFECTIONER_EMAIL: ${{ steps.seed_chromium.outputs.E2E_INQUIRY_CONFECTIONER_EMAIL }}
+          E2E_INQUIRY_CONFECTIONER_ID: ${{ steps.seed_chromium.outputs.E2E_INQUIRY_CONFECTIONER_ID }}
           JWT_SECRET: ${{ env.JWT_SECRET }}
           JWT_REFRESH_SECRET: ${{ env.JWT_REFRESH_SECRET }}
           TFA_ENCRYPTION_KEY: ${{ env.TFA_ENCRYPTION_KEY }}
