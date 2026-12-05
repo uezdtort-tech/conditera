@@ -19,7 +19,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Слишком много попыток. Попробуйте позже." }, { status: 429 });
     }
 
-    const origin = new URL(request.url).origin;
+    const origin = process.env.NEXT_PUBLIC_APP_URL
+      ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin
+      : new URL(request.url).origin;
     const redirectTo = new URL("/auth/callback", origin);
     const recoveryState = randomBytes(32).toString("base64url");
     redirectTo.searchParams.set("flow", "recovery");
@@ -34,7 +36,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
-      maxAge: 10 * 60,
+      maxAge: 60 * 60,
       path: "/auth/callback",
     });
     const supabaseUrl = resolveSupabaseServerUrl();
