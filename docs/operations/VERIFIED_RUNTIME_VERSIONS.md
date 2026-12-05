@@ -12,10 +12,10 @@
 | Supabase PostgreSQL | 17.12.0.006 | unified runtime Dockerfile, Compose и isolated restore verifier |
 | n8n | 2.50.7 | последняя выбранная версия ветки 2.x; v2 оставлена осознанно до проверки миграции workflows на v3 |
 | Meilisearch | 1.59.0 | основной Compose |
-| Redis | 8.8 | основной Compose, Alpine-вариант |
+| Redis | 8.8.5-alpine | основной Compose, точный patch и Alpine-вариант |
 | Caddy | 2.11.9 | основной Compose |
-| PgBouncer | 1.26.1 | legacy Compose profile; включает более поздние security fixes, чем 1.25 |
-| SimpleX SMP | 7.0.1 | стабильная версия оставлена: 7.1.0 в официальном релизном списке пока представлена beta-тегами |
+| PgBouncer | 1.25 | legacy Compose profile; точный тег доступен в используемом Docker Hub image |
+| SimpleX SMP | 7.1.0 | официальный Docker Hub tag подтверждён; фиксируем именно версионированный образ |
 | Mail server | Mailu 3.3 | текущий production mail stack; Mailpit не является заменой production SMTP |
 
 ## Опциональные инструменты / не развёрнуты в основном стеке
@@ -41,6 +41,8 @@
 - n8n v3 stable announcement: https://blog.n8n.io/n8n-v3-is-here/
 - Meilisearch releases: https://github.com/meilisearch/meilisearch/releases
 - Redis image tags: https://hub.docker.com/_/redis/tags
+- PgBouncer Docker image tags: https://hub.docker.com/r/pgbouncer/pgbouncer/tags
+- SimpleX SMP Docker image tags: https://hub.docker.com/r/simplexchat/smp-server/tags
 - Caddy releases: https://github.com/caddyserver/caddy/releases
 - PgBouncer releases: https://www.pgbouncer.org/downloads/
 - SimpleX SMP releases: https://github.com/simplex-chat/simplexmq/releases
