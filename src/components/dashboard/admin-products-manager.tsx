@@ -742,6 +742,15 @@ function ProductEditAdminDialog({
       toast.error("Описание слишком короткое", { description: "Минимум 10 символов (требование публикации)" });
       return;
     }
+    const normalizedRecipeId = form.recipeId.trim();
+    if (normalizedRecipeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalizedRecipeId)) {
+      toast.error("Укажите корректный UUID рецепта");
+      return;
+    }
+    if (Boolean(normalizedRecipeId) !== (form.productionTimeHours !== null && form.productionTimeHours > 0)) {
+      toast.error("Укажите одновременно рецепт и положительное время производства либо очистите оба поля");
+      return;
+    }
 
     const body = buildPatchBody();
     setSaving(true);
