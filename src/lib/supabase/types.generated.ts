@@ -10190,6 +10190,14 @@ export type Database = {
     Views: {
     }
     Functions: {
+      accept_tender_bid: {
+        Args: {
+          p_tender_id: string
+          p_bid_id: string
+          p_actor_user_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       AccountType: AccountType
