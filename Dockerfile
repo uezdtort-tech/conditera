@@ -24,7 +24,7 @@
 FROM public.ecr.aws/docker/library/node:26.14.0-alpine AS deps
 WORKDIR /app
 
-RUN npm install -g bun@1 && bun --version
+RUN test "$(node --version)" = "v26.14.0" && test "$(npm --version)" = "11.21.3" && npm install -g bun@1 && bun --version
 
 COPY package.json bun.lock ./
 COPY .npmrc* ./
