@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 interface Row {
   ip_hash: string
-  action: string
+  event_type: string
   created_at: string
 }
 
@@ -32,10 +32,14 @@ const hoisted = vi.hoisted(() => {
   const makeBuilder = () => {
     const filters: Array<[string, string]> = []
     const chain: Record<string, unknown> = {}
+    chain.update = vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: null })) }))
     chain.insert = vi.fn((row: Row) => {
       records.push(row)
-      return Promise.resolve({ error: null })
+      return chain
     })
+    chain.single = vi.fn(() =>
+      Promise.resolve({ data: { id: 'fraud-log-test-id' }, error: null })
+    )
     chain.select = vi.fn(() => chain)
     chain.eq = (k: string, v: string) => {
       filters.push([k, v])
@@ -51,14 +55,14 @@ const hoisted = vi.hoisted(() => {
     ) => {
       try {
         const ipHash = filters.find(([k]) => k === 'ip_hash')?.[1]
-        const action = filters.find(([k]) => k === 'action')?.[1]
+        const action = filters.find(([k]) => k === 'event_type')?.[1]
         const since = filters.find(([k]) => k === 'created_at')?.[1]
         if (ipHash === undefined || action === undefined || since === undefined) {
           reject(new Error('mock: неполные фильтры select'))
           return
         }
         const count = records.filter(
-          (r) => r.ip_hash === ipHash && r.action === action && r.created_at >= since
+          (r) => r.ip_hash === ipHash && r.event_type === action && r.created_at >= since
         ).length
         resolve({ count, error: null })
       } catch (e) {
@@ -86,7 +90,7 @@ const reqFromIp = (ip: string): Request =>
 const seed = (ip: string, action: string, count: number, ageMs: number) => {
   const createdAt = new Date(Date.now() - ageMs).toISOString()
   for (let i = 0; i < count; i++) {
-    hoisted.records.push({ ip_hash: hashIp(ip), action, created_at: createdAt })
+    hoisted.records.push({ ip_hash: hashIp(ip), event_type: action, created_at: createdAt })
   }
 }
 
@@ -106,7 +110,7 @@ describe('checkFraudLimit: точные границы и конкурентно
     expect(results[3].allowed).toBe(false)
     expect(results[3].reason).toContain('3/час')
     // Строгий режим: отклонённая попытка тоже занимает окно
-    expect(hoisted.records.filter((r) => r.action === 'register')).toHaveLength(4)
+    expect(hoisted.records.filter((r) => r.event_type === 'register')).toHaveLength(4)
   })
 
   it('register 10/24ч: 9 попыток в прошлые часы (вне часового окна) + попытка №10 allowed, №11 → отказ по СУТОЧНОМУ', async () => {
@@ -143,7 +147,7 @@ describe('checkFraudLimit: точные границы и конкурентно
     expect(allowed).toBeLessThanOrEqual(LIMITS.register.maxPerHour)
     expect(results.filter((r) => !r.allowed).length).toBeGreaterThanOrEqual(3)
     // Записано ровно 6 попыток — счётчик не размыт
-    expect(hoisted.records.filter((r) => r.action === 'register')).toHaveLength(6)
+    expect(hoisted.records.filter((r) => r.event_type === 'register')).toHaveLength(6)
   })
 
   it('КОНКУРЕНТНОСТЬ: разные IP параллельно — независимые бакеты, все допущены', async () => {

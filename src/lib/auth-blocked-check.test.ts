@@ -28,6 +28,7 @@ import { NextRequest } from "next/server";
 
 // --- Мок границы supabaseAdmin (единственная внешняя зависимость) ---
 
+const sessionPolicyMaybeSingleMock = vi.fn();
 const profilesMaybeSingleMock = vi.fn();
 const userRolesSelectMock = vi.fn();
 
@@ -36,6 +37,17 @@ vi.mock("@/lib/session-registry", () => ({ isUserSessionActive: vi.fn(async () =
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
     from: (table: string) => {
+      if (table === "user_sessions") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                is: () => ({ maybeSingle: sessionPolicyMaybeSingleMock }),
+              }),
+            }),
+          }),
+        };
+      }
       if (table === "profiles") {
         return {
           select: () => ({
@@ -140,6 +152,7 @@ function makeRolesResult(options: {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionPolicyMaybeSingleMock.mockResolvedValue({ data: { auth_method: "password" }, error: null });
   userRolesSelectMock.mockImplementation(makeRolesResult({ roles: ["CUSTOMER"] }));
 });
 

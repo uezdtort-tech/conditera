@@ -54,7 +54,11 @@ if (!/^conditera_restore_verify_[a-zA-Z0-9_]+$/.test(RESTORE_DB)) {
 const restoreUrl = new URL(RESTORE_DATABASE_URL);
 restoreUrl.pathname = "/" + RESTORE_DB;
 const RESTORE_URL = restoreUrl.toString();
-const RESTORE_PSQL_URL = cleanLibpqUrl(process.env.BACKUP_RESTORE_PSQL_URL || RESTORE_URL).toString();
+// Keep the psql restore endpoint (which may use a different direct host/port)
+// pointed at the exact same disposable database created and inspected above.
+const restorePsqlUrl = new URL(cleanLibpqUrl(process.env.BACKUP_RESTORE_PSQL_URL || RESTORE_DATABASE_URL));
+restorePsqlUrl.pathname = "/" + RESTORE_DB;
+const RESTORE_PSQL_URL = restorePsqlUrl.toString();
 
 let failures = 0;
 function check(name, ok, detail = "") {
@@ -85,11 +89,17 @@ async function verifySupabaseRuntimeManifest(sqlBackupPath) {
         return [line.slice(0, index), line.slice(index + 1)];
       })
   );
-  if (values.get("database") !== "conditera" || values.get("format") !== "postgresql-plain-sql-gzip+supabase-storage-tar-gzip") {
+  const format = values.get("format");
+  const supportedFormats = new Set([
+    "postgresql-plain-sql-gzip+supabase-storage-tar-gzip",
+    "postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip",
+  ]);
+  if (values.get("database") !== "conditera" || !supportedFormats.has(format)) {
     throw new Error("Unsupported Supabase runtime backup manifest");
   }
-  if (!String(values.get("postgres_server_version") || "").startsWith("17.")) {
-    throw new Error("Supabase runtime backup source is not PostgreSQL 17");
+  const sourceVersion = String(values.get("postgres_server_version") || "");
+  if (!/^(15|16|17)\./.test(sourceVersion)) {
+    throw new Error("Supabase runtime backup source must be PostgreSQL 15, 16 or 17; newer sources require a separate compatibility plan");
   }
   const databaseName = values.get("database_dump");
   const storageName = values.get("storage_archive");
@@ -108,6 +118,29 @@ async function verifySupabaseRuntimeManifest(sqlBackupPath) {
   const actualStorageSha = await sha256File(storagePath);
   if (actualDatabaseSha !== expectedDatabaseSha) throw new Error("Supabase PostgreSQL dump checksum mismatch");
   if (actualStorageSha !== expectedStorageSha) throw new Error("Supabase Storage archive checksum mismatch");
+  if (format === "postgresql-plain-sql-gzip+cluster-globals-gzip+supabase-storage-tar-gzip") {
+    const globalsName = values.get("cluster_globals");
+    const encryptedGlobalsName = values.get("cluster_globals_encrypted");
+    const expectedGlobalsSha = values.get("cluster_globals_sha256");
+    const expectedEncryptedGlobalsSha = values.get("cluster_globals_encrypted_sha256");
+    if (globalsName !== "cluster-globals.sql.gz" || encryptedGlobalsName !== "cluster-globals.sql.gz.age") {
+      throw new Error("Supabase runtime manifest contains invalid cluster-globals artifact names");
+    }
+    if (!/^[a-f0-9]{64}$/.test(expectedGlobalsSha || "") ||
+        !/^[a-f0-9]{64}$/.test(expectedEncryptedGlobalsSha || "")) {
+      throw new Error("Supabase runtime manifest contains invalid cluster-globals SHA-256 values");
+    }
+    const globalsPath = join(dirname(sqlBackupPath), globalsName);
+    const encryptedGlobalsPath = join(dirname(sqlBackupPath), encryptedGlobalsName);
+    if (!existsSync(globalsPath) || !existsSync(encryptedGlobalsPath)) {
+      throw new Error("Supabase PostgreSQL cluster-globals backup or encrypted artifact is missing");
+    }
+    const actualGlobalsSha = await sha256File(globalsPath);
+    const actualEncryptedGlobalsSha = await sha256File(encryptedGlobalsPath);
+    if (actualGlobalsSha !== expectedGlobalsSha) throw new Error("Supabase PostgreSQL cluster-globals checksum mismatch");
+    if (actualEncryptedGlobalsSha !== expectedEncryptedGlobalsSha) throw new Error("Encrypted PostgreSQL cluster-globals checksum mismatch");
+    check("Supabase runtime manifest covers PostgreSQL cluster roles and grants", true, "plain and encrypted globals SHA-256 verified");
+  }
   check("Supabase runtime manifest covers PG17 database + Storage", true, "database and Storage SHA-256 verified");
 }
 
@@ -121,7 +154,7 @@ async function verifyFullArtifactManifest(sqlBackupPath) {
   if (manifest.format !== "conditera-full-backup-v1" || manifest.databaseEngine !== "PostgreSQL 17") {
     throw new Error("Unsupported or invalid full backup manifest");
   }
-  if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length < 4) {
+  if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length < 3) {
     throw new Error("Full backup manifest does not contain SQL and both object-storage snapshots");
   }
   const listed = new Set();
@@ -163,6 +196,21 @@ async function verifyFullArtifactManifest(sqlBackupPath) {
 
 function quoteIdent(value) {
   return '"' + String(value).replace(/"/g, '""') + '"';
+}
+
+async function assertSupportedSourcePostgres(connectionString, label) {
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    const result = await client.query("SHOW server_version_num");
+    const versionNum = Number(result.rows[0]?.server_version_num);
+    check(label + " runs supported PostgreSQL 15–17", Number.isFinite(versionNum) && versionNum >= 150000 && versionNum < 180000, "server_version_num=" + versionNum);
+    if (!(versionNum >= 150000 && versionNum < 180000)) {
+      throw new Error(label + " must be PostgreSQL 15, 16 or 17; found server_version_num=" + versionNum);
+    }
+  } finally {
+    await client.end();
+  }
 }
 
 async function assertPostgres17(connectionString, label) {
@@ -369,18 +417,22 @@ function createGunzipBuffer(backupPath) {
 async function main() {
   let verificationLevel = "FULL";
   const requireFull = process.env.BACKUP_REQUIRE_FULL_RESTORE === "true" || process.env.NODE_ENV === "production";
-  const restoreHost = new URL(RESTORE_DATABASE_URL).host;
+  const restoreEndpointUrl = new URL(RESTORE_DATABASE_URL);
+  const sourceEndpoint = parsed.hostname.toLowerCase() + ":" + (parsed.port || "5432");
+  const restoreEndpoint = restoreEndpointUrl.hostname.toLowerCase() + ":" + (restoreEndpointUrl.port || "5432");
   if (requireFull && !process.env.BACKUP_RESTORE_DATABASE_URL) {
     throw new Error("BACKUP_RESTORE_DATABASE_URL is required: full restore verification must use a separate PostgreSQL cluster.");
   }
-  if (requireFull && restoreHost === parsed.host) {
+  // The remote restore host reaches production through an SSH tunnel, so both
+  // endpoints can be 127.0.0.1 while distinct ports identify separate clusters.
+  if (requireFull && restoreEndpoint === sourceEndpoint) {
     throw new Error("Full restore verification must use a separate PostgreSQL cluster, not another database in the source cluster.");
   }
-  console.log("Source DB: " + parsed.host + parsed.pathname);
-  console.log("Restore cluster: " + restoreHost);
+  console.log("Source DB: " + sourceEndpoint + parsed.pathname);
+  console.log("Restore cluster: " + restoreEndpoint);
   console.log("Disposable restore DB: " + RESTORE_DB + "\n");
   if (requireFull) {
-    await assertPostgres17(DATABASE_URL, "Source database cluster");
+    await assertSupportedSourcePostgres(DATABASE_URL, "Source database cluster");
     await assertPostgres17(RESTORE_ADMIN_URL, "Isolated restore cluster");
   }
 

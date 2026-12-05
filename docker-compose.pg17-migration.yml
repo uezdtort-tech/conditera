@@ -14,7 +14,7 @@
 
 services:
   supabase-db-pg17-migration:
-    image: supabase/postgres:17.12.0.001
+    image: supabase/postgres:17.12.0.006
     container_name: conditera-supabase-db-pg17-migration
     profiles: ["pg17-migration"]
     restart: "no"
@@ -86,7 +86,7 @@ services:
       PG_META_PORT: 8080
       PG_META_DB_HOST: supabase-db-pg17-migration
       PG_META_DB_PORT: 5432
-      PG_META_DB_NAME: supabase
+      PG_META_DB_NAME: conditera
       PG_META_DB_USER: supabase_admin
       PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
       PG_META_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
@@ -134,7 +134,7 @@ services:
       - pg17-migration-net
 
   supabase-app-migrator-pg17-migration:
-    image: supabase/postgres:17.12.0.001
+    image: supabase/postgres:17.12.0.006
     container_name: conditera-supabase-app-migrator-pg17-migration
     profiles: ["pg17-migration"]
     restart: "no"
@@ -198,7 +198,7 @@ services:
       GOTRUE_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       GOTRUE_JWT_EXP: 3600
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-      GOTRUE_JWT_ADMIN_GROUPS: admin
+      GOTRUE_JWT_ADMIN_GROUPS: "service_role,admin"
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
       GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
       GOTRUE_EXTERNAL_GOOGLE_ENABLED: ${EXTERNAL_GOOGLE_ENABLED:-false}

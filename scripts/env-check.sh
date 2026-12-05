@@ -79,6 +79,10 @@ is_filled() {
   if [[ "$val" == *CHANGE_ME* ]]; then
     return 1
   fi
+  local normalized="${val,,}"
+  if [[ "$normalized" =~ ^(stub[-_]|fallback-|dev[-_]|placeholder|example|dummy|test[-_]) ]]; then
+    return 1
+  fi
   return 0
 }
 
@@ -108,6 +112,41 @@ check_optional() {
   fi
 }
 
+check_secret_value() {
+  local name="$1"
+  local value="$2"
+  local minimum="${3:-32}"
+  local normalized="${value,,}"
+  if [ -z "$value" ] || [[ "$value" == *'${'* ]] || [[ "$normalized" =~ ^(change_me|stub[-_]|fallback-|dev[-_]|placeholder|example|dummy|test[-_]) ]]; then
+    err "$name отсутствует или содержит заглушку (значение скрыто)"
+  elif [ "${#value}" -lt "$minimum" ]; then
+    err "$name короче $minimum символов (значение скрыто)"
+  fi
+}
+
+validate_database_url() {
+  local name="$1"
+  local value="$2"
+  local expected_user="$3"
+  local expected_password_ref="$4"
+  if [[ ! "$value" =~ ^postgres(ql)?://([^:/@]+):([^@]+)@[^/]+/([^?]+)(\?.*)?$ ]]; then
+    err "$name должен иметь формат postgresql://user:password@host/conditera"
+    return
+  fi
+  local user="${BASH_REMATCH[2]}"
+  local password="${BASH_REMATCH[3]}"
+  local database="${BASH_REMATCH[4]}"
+  if [ "$user" != "$expected_user" ]; then
+    err "$name должен использовать роль $expected_user (фактически: $user)"
+  fi
+  if [ "$database" != "conditera" ]; then
+    err "$name должен подключаться к базе conditera"
+  fi
+  if [ "$password" != "$expected_password_ref" ]; then
+    check_secret_value "$name password" "$password" 32
+  fi
+}
+
 # ====== START ======
 echo ""
 echo -e "${BOLD}═══════════════════════════════════════════════════════════${NC}"
@@ -133,6 +172,8 @@ echo ""
 echo -e "${BOLD}[DATABASE]${NC}"
 check_required "DATABASE_URL" "URL подключения приложения к PostgreSQL"
 check_required "DIRECT_DATABASE_URL" "прямой URL того же PG17 для backup/restore"
+check_required "BACKUP_DATABASE_URL" "URL отдельной read-only роли conditera_backup"
+check_required "BACKUP_DATABASE_PASSWORD" "пароль отдельной роли conditera_backup"
 check_required "NEXT_PUBLIC_SUPABASE_URL" "URL Kong/Supabase (клиент)"
 check_required "NEXT_PUBLIC_SUPABASE_ANON_KEY" "Anon key (клиент, RLS)"
 check_required "SUPABASE_SERVICE_ROLE_KEY" "Service role key (server-only, обход RLS)"
@@ -151,6 +192,7 @@ if [ "$MODE_LABEL" = "production" ]; then
   check_required "BACKUP_S3_SECRET_ACCESS_KEY" "секретный ключ внешнего S3"
   check_required "BACKUP_AGE_RECIPIENT" "публичный age recipient для клиентского шифрования backup"
   check_required "BACKUP_RESTORE_DATABASE_URL" "отдельный PostgreSQL 17 shadow-кластер для проверки восстановления"
+  check_required "BACKUP_DATABASE_PASSWORD" "пароль ограниченной роли резервного копирования conditera_backup"
 fi
 echo ""
 
@@ -207,6 +249,23 @@ if [ "$MODE_LABEL" = "production" ]; then
   if [[ -n "$SOURCE_HOST" && "$SOURCE_HOST" == "$RESTORE_HOST" ]]; then
     err "BACKUP_RESTORE_DATABASE_URL должен указывать на отдельный PostgreSQL cluster, не на тот же host"
   fi
+fi
+
+if [ "$MODE_LABEL" = "production" ]; then
+  BACKUP_LOCAL_ONLY=$(get_env "BACKUP_ALLOW_LOCAL_ONLY")
+  if [[ "$BACKUP_LOCAL_ONLY" != "false" ]]; then
+    err "BACKUP_ALLOW_LOCAL_ONLY должен быть false: production backup обязан выгружаться во внешнее S3"
+  fi
+  BACKUP_DB_URL=$(get_env "BACKUP_DATABASE_URL")
+  if [[ "$BACKUP_DB_URL" != *"@127.0.0.1:55432/conditera"* ]]; then
+    err "BACKUP_DATABASE_URL должен использовать read-only backup role через loopback-only PG17 port 55432"
+  fi
+  check_secret_value "APP_DATABASE_PASSWORD" "$(get_env "APP_DATABASE_PASSWORD")" 32
+  check_secret_value "BACKUP_DATABASE_PASSWORD" "$(get_env "BACKUP_DATABASE_PASSWORD")" 32
+  check_secret_value "POSTGRES_PASSWORD" "$(get_env "POSTGRES_PASSWORD")" 32
+  validate_database_url "DATABASE_URL" "$DB_URL" "conditera_app" "$(get_env "APP_DATABASE_PASSWORD")"
+  validate_database_url "DIRECT_DATABASE_URL" "$DIRECT_DB_URL" "supabase_admin" "$(get_env "POSTGRES_PASSWORD")"
+  validate_database_url "BACKUP_DATABASE_URL" "$BACKUP_DB_URL" "conditera_backup" "$(get_env "BACKUP_DATABASE_PASSWORD")"
 fi
 echo ""
 

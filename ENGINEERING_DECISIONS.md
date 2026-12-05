@@ -2,17 +2,17 @@
 
 Принятые архитектурные решения и ограничения Conditera. Зафиксировано по фактическому коду, 2026-11-16.
 
-## D1. Один PostgreSQL 17 cluster и одна рабочая БД `conditera`
+## D1. Две отдельные PostgreSQL (не менять)
 
-Целевое production-состояние: один Supabase PG17 runtime, одна логическая БД `conditera`; не запускать параллельно legacy app DB и legacy multi-container Supabase. Compose overlay `docker-compose.supabase-single-container.yml` профилирует старые сервисы и подключает web к `supabase-runtime`. Прямой host-side PostgreSQL доступ разрешён только на `127.0.0.1:55432` для backup/restore verification. Важно: runtime Dockerfile всё ещё помечен POC; production build/live acceptance/deployment не подтверждены.
+`conditera-db` — бизнес-данные; `supabase-db` — инфраструктура Supabase (включая Auth). Не объединять, не переносить бизнес-таблицы, не менять без отдельного согласования владельца. PostgREST обязан указывать на целевую БД с JWT-проверкой и RLS. Источник: задание владельца §1.1; код: `src/lib/postgrest/pool.ts` (DATABASE_URL → conditera), `supabaseAdmin` (GoTrue/admin).
 
-## D2. GoTrue — единственный issuer пользовательских сессий
+## D2. Dual-аутентификация: app-JWT — основной источник истины
 
-Собственные app access/refresh JWT удалены из рабочего auth flow. GoTrue выпускает токены; `JWT_SECRET` совпадает с `GOTRUE_JWT_SECRET` и PostgREST signing secret. `getUserFromRequest` проверяет GoTrue claims (`sub`, `session_id`, `role=authenticated`) и активный registry row. Cookies: Supabase SSR `sb-conditera-auth-token`; `cd_session`/app refresh JWT не являются каноническими.
+Собственный JWT (`jose`, HS256; access `JWT_SECRET` 7d, refresh `JWT_REFRESH_SECRET` 30d, 2FA-temp 5m) + GoTrue best-effort. Единая точка проверки — `getUserFromRequest` (`src/lib/auth.ts`), контракт: Bearer → `cd_session` → `sb-*-auth-token`. Cookies httpOnly/SameSite=Lax/Secure(prod).
 
-## D3. Регистрация и восстановление — только через GoTrue
+## D3. Fallback регистрации «auth.users stub» (cb42589)
 
-Новые пользователи создаются через GoTrue Admin API; SQL INSERT/fallback в `auth.users` запрещён. Старый `profiles.password_hash` допускается только для одноразового переноса существующего bcrypt-пароля в GoTrue после успешной проверки; затем hash очищается. Все magic-link, OAuth, password recovery и email confirmation проходят через server routes и GoTrue callback.
+При недоступности GoTrue регистрация не падает 500: прямой INSERT в `auth.users` через pg-пул (`api/auth/register/route.ts:281-293`) с пустым `encrypted_password`, далее `profiles.password_hash` + `user_roles`, компенсирующие откаты. Это решение для локальной среды и деградации; на проде без передеплоя регистрация остаётся fail-closed 500 (старый код).
 
 ## D4. Пароли: bcryptjs(10) сейчас; Argon2id — целевое состояние
 

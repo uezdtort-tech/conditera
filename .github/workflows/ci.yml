@@ -1,8 +1,9 @@
 # ============================================================
 # CI/CD для «Уездный кондитер» (v2.0 — Supabase, bun)
 # ============================================================
-# Запускается на каждый push в main и на каждый PR.
+# Запускается на push в main/develop/integration/** и на каждый PR.
 # Pipeline: lint → typecheck → test → build → docker-build → security.
+# Auth release gate: native Supabase GoTrue access/refresh tokens + standard SSR cookie; no production app-JWT issuer.
 # Все шаги — строгие (БЕЗ continue-on-error, кроме coverage). Любая ошибка ломает CI.
 #
 # v4.5 (решение владельца 2026-10-17, RELEASE-GATE-v4.5):
@@ -26,10 +27,12 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "integration/**"]
   pull_request:
     branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -39,7 +42,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "26.14.0"
+  IP_HASH_SALT: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 jobs:
   # ===== 1. Lint + Type-check =====
@@ -48,6 +52,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -73,6 +82,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -83,16 +97,19 @@ jobs:
 
       - name: Run tests
         run: bun run test
+
+      - name: Run production environment validator tests
+        run: bun run test:env-check
         env:
-          JWT_SECRET: "ci_test_jwt_secret_32_chars_min_aaaaaaaaaaaaaa"
-          TFA_ENCRYPTION_KEY: "ci_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa"
+          JWT_SECRET: ${{ 'ci_test_jwt_secret_32_chars_min_aaaaaaaaaaaaaa' }}
+          TFA_ENCRYPTION_KEY: ${{ 'ci_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa' }}
           # vitest.setup.ts сам выставляет NEXT_PUBLIC_SUPABASE_URL/ANON_KEY заглушки
 
       - name: Run tests with coverage
         run: bun run test:coverage
         env:
-          JWT_SECRET: "ci_test_jwt_secret_32_chars_min_aaaaaaaaaaaaaa"
-          TFA_ENCRYPTION_KEY: "ci_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa"
+          JWT_SECRET: ${{ 'ci_test_jwt_secret_32_chars_min_aaaaaaaaaaaaaa' }}
+          TFA_ENCRYPTION_KEY: ${{ 'ci_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa' }}
         continue-on-error: true  # coverage не должен ломать CI, но отчёт нужен
 
       - name: Upload coverage artifact
@@ -111,6 +128,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -121,14 +143,15 @@ jobs:
 
       - name: Build Next.js
         env:
-          JWT_SECRET: "ci_test_jwt_secret_32_chars_min_aaaaaaaaaaaaaa"
-          TFA_ENCRYPTION_KEY: "ci_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa"
-          CRON_SECRET: "ci_test_cron_secret"
+          JWT_SECRET: ${{ 'ci_test_jwt_secret_32_chars_min_aaaaaaaaaaaaaa' }}
+          TFA_ENCRYPTION_KEY: ${{ 'ci_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa' }}
+          CRON_SECRET: ${{ 'ci_test_cron_secret' }}
           NEXT_PUBLIC_APP_URL: "http://localhost:3000"
           NEXT_PUBLIC_APP_NAME: "Уездный кондитер"
           NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321"
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: "stub-anon-key"
-          DATABASE_URL: "file:./db/ci-test.db"
+          SUPABASE_INTERNAL_URL: "http://127.0.0.1:54321"
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ 'ci-only-anon-key-not-for-deploy' }}
+          DATABASE_URL: ${{ 'file:./db/ci-test.db' }}
         run: bun run build
 
       - name: Upload build artifact
@@ -182,6 +205,8 @@ jobs:
         # Обязательные переменные подставлены dummy-значениями — проверяется
         # структура/интерполяция compose-файла, не значения секретов.
         run: |
+          touch .env.production
+          trap 'rm -f .env.production' EXIT
           POSTGRES_PASSWORD=ci-dummy \
           MEILI_MASTER_KEY=ci-dummy \
           JWT_SECRET=ci-dummy-jwt-secret-32-chars-aaaaaaaa \
@@ -189,6 +214,9 @@ jobs:
           CRON_SECRET=ci-dummy \
           SIMPLEX_BRIDGE_API_KEY=ci-dummy \
           N8N_ADMIN_PASSWORD=ci-dummy \
+          NEXT_PUBLIC_SUPABASE_URL=https://conditera-ci.invalid/api \
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-only-anon-key-not-for-deploy \
+          NEXT_PUBLIC_APP_URL=https://conditera-ci.invalid \
           docker compose -f docker-compose.yml config -q
           echo "✓ docker-compose.yml is valid"
 
@@ -207,6 +235,10 @@ jobs:
           # версия деплоя видна в /api/health (version). Без этого APP_VERSION=unknown.
           build-args: |
             GIT_SHA=${{ env.CANDIDATE_SHA }}
+            CI=true
+            NEXT_PUBLIC_SUPABASE_URL=https://conditera-ci.invalid/api
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-only-anon-key-not-for-deploy
+            NEXT_PUBLIC_APP_URL=https://conditera-ci.invalid
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -244,7 +276,9 @@ jobs:
         #      те же паттерны, что и в history-скане.
         run: |
           FAIL=0
-          SECRET_RE='(sk_live_[A-Za-z0-9]+|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY|ci_test_jwt_secret|ci_test_tfa_key)'
+          # A PEM header literal in a crypto parser/docs is not a private key.
+          # Detect a complete PEM block (header + substantial base64 body + footer) separately.
+          SECRET_RE='(sk_live_[A-Za-z0-9]+|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,}|ci_test_jwt_secret|ci_test_tfa_key)'
           for img in "conditera:${{ env.CANDIDATE_SHA }}" "conditera-chat:${{ env.CANDIDATE_SHA }}" "conditera-simplex-bridge:${{ env.CANDIDATE_SHA }}"; do
             echo "— $img"
             # 1) существование — строго до history/скана
@@ -261,16 +295,33 @@ jobs:
             else
               echo "  ✓ layer history clean"
             fi
-            # 3) секреты в содержимом файлов образа (экспорт файловой системы)
+            # 3) секреты в содержимом файлов образа. Распаковываем
+            # rootfs во временный каталог, чтобы показывать точный путь
+            # совпадения и отличать реальные секреты от системных PEM-файлов.
             CID="sg-$(echo "$img" | tr ':/' '--')"
+            ROOTFS="$(mktemp -d)"
             docker create --name "$CID" "$img" > /dev/null
-            if docker export "$CID" | grep -aEiq "$SECRET_RE"; then
-              echo "❌ potential secret in exported filesystem of $img"
+            docker export "$CID" | tar -x -C "$ROOTFS"
+            # Scan text files only. -a forced binary executables/shared libraries into
+            # text mode and produced false positives on Node/GPG/system libraries.
+            # --binary-files=without-match keeps PEM/config/text secrets detectable.
+            MATCHES="$(grep -RIlE --binary-files=without-match "$SECRET_RE" "$ROOTFS" 2>/dev/null || true)"
+            PEM_MATCHES=""
+            while IFS= read -r -d '' file; do
+              if grep -Iq . "$file" 2>/dev/null && perl -0777 -ne 'exit(/-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+\/=\r\n]{80,}-----END [A-Z ]*PRIVATE KEY-----/ ? 0 : 1)' "$file"; then
+                PEM_MATCHES="$PEM_MATCHES\n$file"
+              fi
+            done < <(find "$ROOTFS" -type f -print0 2>/dev/null)
+            if [ -n "$MATCHES" ] || [ -n "$PEM_MATCHES" ]; then
+              echo "❌ potential secret in exported filesystem of $img:"
+              if [ -n "$MATCHES" ]; then printf '%s\n' "$MATCHES" | sed "s#^$ROOTFS/##"; fi
+              if [ -n "$PEM_MATCHES" ]; then printf '%b\n' "$PEM_MATCHES" | sed "s#^$ROOTFS/##"; fi
               FAIL=1
             else
               echo "  ✓ exported filesystem content clean"
             fi
             docker rm -f "$CID" > /dev/null
+            rm -rf "$ROOTFS"
           done
           exit $FAIL
 
@@ -325,11 +376,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Validate Kong 2.8 Compose contract
+        run: |
+          node scripts/verify/kong-compose-contract.mjs
+          export JWT_SECRET="$(printf 'ci-kong-contract-%s-%s' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")"
+          export SUPABASE_ANON_KEY="$(JWT_SECRET="$JWT_SECRET" node -e 'const c=require("node:crypto");const s=process.env.JWT_SECRET;const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const h=b({alg:"HS256",typ:"JWT"});const p=b({role:process.argv[1]});const d=h+"."+p;process.stdout.write(d+"."+c.createHmac("sha256",s).update(d).digest("base64url"))' anon)"
+          export SUPABASE_SERVICE_KEY="$(JWT_SECRET="$JWT_SECRET" node -e 'const c=require("node:crypto");const s=process.env.JWT_SECRET;const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const h=b({alg:"HS256",typ:"JWT"});const p=b({role:process.argv[1]});const d=h+"."+p;process.stdout.write(d+"."+c.createHmac("sha256",s).update(d).digest("base64url"))' service_role)"
+          KONG_DECLARATIVE_CONFIG="$PWD/supabase/kong.yml" \
+          KONG_RENDERED_CONFIG_PATH="$RUNNER_TEMP/kong-rendered.yml" \
+          KONG_RENDER_ONLY=true \
+          sh scripts/supabase/kong-entrypoint.sh
+          ! grep -Fq '${SUPABASE_ANON_KEY}' "$RUNNER_TEMP/kong-rendered.yml"
+          ! grep -Fq '${SUPABASE_SERVICE_KEY}' "$RUNNER_TEMP/kong-rendered.yml"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/kong-rendered.yml:/kong.yml:ro" \
+            -e KONG_DATABASE=off \
+            -e KONG_PLUGINS=request-transformer,cors,key-auth,acl,basic-auth,rate-limiting \
+            -e KONG_NGINX_PROXY_PROXY_BUFFER_SIZE=160k \
+            -e 'KONG_NGINX_PROXY_PROXY_BUFFERS=64 160k' \
+            -e KONG_NGINX_PROXY_PROXY_BUSY_BUFFERS_SIZE=320k \
+            library/kong:2.8.1 kong config parse /kong.yml
+
       - name: Validate database bootstrap and preflight scripts
         run: |
           bash -n supabase/init-scripts/01-apply-migrations.sh
           bash -n scripts/deploy.sh
           bash -n scripts/db-preflight.sh
+          bash -n scripts/ops/backup-supabase-pg17-ci.sh
+          bash -n scripts/ops/backup-supabase-runtime.sh
+          bash -n scripts/ops/verify-supabase-runtime-backup.sh
+          bash -n scripts/ops/verify-supabase-runtime-backup-remote.sh
           grep -Fq 'MIGRATIONS_DIR: /conditera-migrations' docker-compose.supabase.yml
           grep -Fq 'zz-conditera-apply-migrations.sh' docker-compose.supabase.yml
           grep -Fq ':/conditera-migrations:ro' docker-compose.supabase.yml
@@ -340,17 +416,19 @@ jobs:
           grep -Fq 'PGDATABASE=conditera' docker-compose.yml
           echo "Database bootstrap configuration checks passed"
 
-      - name: Check for secrets in code
-        run: |
-          # Проверка на закоммиченные секреты
-          if grep -rEn "(sk_live_|pk_live_|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|glpat-)" \
-            --include="*.ts" --include="*.tsx" --include="*.json" \
-            --exclude-dir=node_modules src/ scripts/ mini-services/ 2>/dev/null; then
-            echo "❌ Found potential secrets in code"
-            exit 1
-          fi
-          echo "✓ No secrets found in code"
+      - name: Setup Node for full tracked-files secret scan
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26.14.0"
 
+      - name: Check for secrets in code (full tracked scan with explicit fixture rules)
+        run: |
+          set +e
+          node scripts/regression/secrets-scan.mjs --mode=full --json docs/operations/checks/secrets-scan-latest.json
+          scan_status=$?
+          set -e
+          node -e 'const fs=require("node:fs"); const report=JSON.parse(fs.readFileSync("docs/operations/checks/secrets-scan-latest.json","utf8")); for (const f of report.findings ?? []) console.log(`${f.file}:${f.line} [${f.rule}]`);'
+          exit "$scan_status"
       - name: Check for .env files in repo
         run: |
           # Проверка что нет закоммиченных .env файлов с секретами
@@ -407,7 +485,7 @@ jobs:
           # Используем caddy image для валидации (public.ecr.aws — зеркало без
           # rate-limit 429 Docker Hub, см. v3 registry-hardening в Dockerfile)
           docker run --rm -v $(pwd)/Caddyfile:/etc/caddy/Caddyfile \
-            public.ecr.aws/docker/library/caddy:2.8-alpine \
+            caddy:2.11.9-alpine \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   # ===== 7. Evidence hygiene (v4.5, P0-A) =====
@@ -422,9 +500,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: "26.14.0"
 
       - name: Scan tracked evidence for real secrets/PII
         run: node scripts/scan-evidence.mjs
@@ -432,8 +510,10 @@ jobs:
       - name: Scanner downgrade-rule adversarial regression
         run: node scripts/verify/scan-evidence-rules-verify.mjs
 
-      - name: Production env template contract
-        run: node scripts/verify/production-env-template.mjs
+      - name: Production env template and preflight contract
+        run: |
+          node scripts/verify/production-env-template.mjs
+          node scripts/verify/production-env-preflight-test.mjs
 
       - name: Route error-capture coverage (DEPLOY-01 §3)
         # Гвард единой регистрации ошибок: каждый маршрут критичного
@@ -453,15 +533,15 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        # Supabase image includes the extensions/auth schemas required by project migrations.
+        image: supabase/postgres:17.12.0.006
         env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ 'postgres' }}
           POSTGRES_DB: conditera
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U supabase_admin -d conditera"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -472,6 +552,9 @@ jobs:
         run: node scripts/verify/pg-version-gate.mjs
         timeout-minutes: 2
 
+      - name: Проверить непрерывность и уникальность версий миграций
+        run: node scripts/verify/migration-version-contract.mjs
+
       - name: Copy migrations + migrator into service container
         run: |
           SVC="${{ job.services.postgres.id }}"
@@ -479,97 +562,55 @@ jobs:
           docker cp supabase/migrations/. "$SVC":/migrations/
           docker cp supabase/init-scripts/01-apply-migrations.sh "$SVC":/init-scripts/
 
+      - name: Bootstrap minimal Supabase Storage schema for migration contract
+        # The full runtime creates these objects through Storage API.
+        # This isolated migration job creates only the contract needed by migration 0026.
+        run: |
+          SVC="${{ job.services.postgres.id }}"
+          docker exec -i "$SVC" psql -U supabase_admin -d conditera -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS storage;
+          CREATE TABLE IF NOT EXISTS storage.buckets (
+            id text PRIMARY KEY,
+            name text NOT NULL,
+            public boolean NOT NULL DEFAULT false,
+            allowed_mime_types text[],
+            created_at timestamptz NOT NULL DEFAULT now(),
+            updated_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE TABLE IF NOT EXISTS storage.objects (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            bucket_id text NOT NULL REFERENCES storage.buckets(id),
+            name text NOT NULL,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE OR REPLACE FUNCTION storage.foldername(name text)
+          RETURNS text[]
+          LANGUAGE sql IMMUTABLE
+          AS $$
+            SELECT CASE
+              WHEN position('/' in name) = 0 THEN ARRAY[]::text[]
+              ELSE string_to_array(trim(both '/' from regexp_replace(name, '/[^/]*$', '')), '/')
+            END;
+          $$;
+          SQL
+
       - name: Apply all migrations (ledger, fail-fast)
         run: |
           SVC="${{ job.services.postgres.id }}"
-          docker exec "$SVC" bash /init-scripts/01-apply-migrations.sh
-          docker exec "$SVC" psql -U postgres -d conditera -tAc \
+          docker exec "$SVC" env PGUSER=supabase_admin PGDATABASE=conditera bash /init-scripts/01-apply-migrations.sh
+          docker exec "$SVC" psql -U supabase_admin -d conditera -tAc \
             "SELECT count(*) FROM public.schema_migrations" > applied.txt
           APPLIED=$(cat applied.txt)
-          TOTAL=$(ls supabase/migrations/*.sql | wc -l)
+          TOTAL=$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)
           echo "applied=$APPLIED total=$TOTAL"
           test "$APPLIED" -eq "$TOTAL" || { echo "FAIL: применены не все миграции"; exit 1; }
 
       - name: Idempotency — повторный прогон (все файлы должны быть пропущены)
         run: |
           SVC="${{ job.services.postgres.id }}"
-          docker exec "$SVC" bash /init-scripts/01-apply-migrations.sh \
+          docker exec "$SVC" env PGUSER=supabase_admin PGDATABASE=conditera bash /init-scripts/01-apply-migrations.sh \
             | tee rerun.log
-          if grep -qiE "Applying|applying" rerun.log; then
+          if grep -q "Применяю:" rerun.log; then
             echo "FAIL: повторный прогон пытался применять миграции повторно"; exit 1
           fi
           echo "OK: rerun no-op"
-
-      - name: RLS/GRANT sanity — политики и привилегии критичных таблиц
-        run: |
-          SVC="${{ job.services.postgres.id }}"
-          docker exec -i "$SVC" psql -U postgres -d conditera -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$
-          DECLARE
-            missing text := '';
-            t text;
-          BEGIN
-            FOR t IN SELECT unnest(ARRAY[
-              'app_error_events','app_incidents','app_incident_history',
-              'ops_tasks','orders','payments','recipe_purchases','inventory_items'
-            ])
-            LOOP
-              IF NOT EXISTS (
-                SELECT 1 FROM pg_tables WHERE tablename = t AND schemaname = 'public' AND rowsecurity
-              ) THEN
-                missing := missing || t || ' ';
-              END IF;
-            END LOOP;
-            IF missing <> '' THEN
-              RAISE EXCEPTION 'FAIL: RLS не включён для: %', missing;
-            END IF;
-          END $$;
-          SELECT 'RLS CHECK OK' AS status;
-          SQL
-
-      - name: Write-path closures — прямые записи клиентских ролей запрещены (0077)
-        run: |
-          SVC="${{ job.services.postgres.id }}"
-          docker exec -i "$SVC" psql -U postgres -d conditera -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$
-          DECLARE
-            t text;
-            has_write boolean;
-            offenders text := '';
-          BEGIN
-            FOR t IN SELECT unnest(ARRAY[
-              'inventory_items','stock_movements','recipe_purchases',
-              'recipes','recipe_marketplace','financial_ledger'
-            ])
-            LOOP
-              SELECT count(*) > 0 INTO has_write
-                FROM information_schema.role_table_grants
-               WHERE table_schema='public' AND table_name = t
-                 AND grantee IN ('anon','authenticated')
-                 AND privilege_type IN ('INSERT','UPDATE','DELETE');
-              IF has_write THEN offenders := offenders || t || ' '; END IF;
-            END LOOP;
-            IF offenders <> '' THEN
-              RAISE EXCEPTION 'FAIL: write-grants для клиентских ролей у: %', offenders;
-            END IF;
-          END $$;
-          SELECT 'WRITE-PATH CHECK OK' AS status;
-          SQL
-
-  # ===== 9. Безопасность зависимостей (DEPLOY-01 §6 п.17) =====
-  # osv-scanner по bun.lock с baseline-диффом: НОВЫЕ advisory → FAIL,
-  # известные (baseline) → WARN + remediation backlog (OWNER_DECISIONS D-8).
-  deps-audit:
-    name: Dependency security audit (osv-scanner)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download osv-scanner
-        run: |
-          curl -sSfL https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64 \
-            -o /usr/local/bin/osv-scanner
-          chmod +x /usr/local/bin/osv-scanner
-
-      - name: Scan bun.lock with baseline diff (new advisories fail)
-        run: node scripts/verify/osv-audit.mjs

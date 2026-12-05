@@ -24,6 +24,14 @@
 
 name: E2E Tests
 
+# Один актуальный прогон на ветку: push + pull_request не должны
+# одновременно занимать runner-ы идентичными Chromium/mobile E2E.
+concurrency:
+  group: e2e-${{ github.head_ref || github.ref_name }}
+  # Push и pull_request для одного PR могут прийти почти одновременно.
+  # Не отменяем уже работающую проверку; следующий запуск ждёт в очереди.
+  cancel-in-progress: false
+
 on:
   schedule:
     # Nightly в 03:00 UTC — chromium-only (см. «РЕШЕНИЕ ВЛАДЕЛЬЦА» в шапке)
@@ -46,12 +54,23 @@ on:
       - develop
     paths:
       # Запускать только при изменениях в коде, который тестируется e2e
+      - "src/app/**"
       - "src/app/api/**"
       - "src/components/**"
       - "src/lib/**"
+      - "scripts/db/**"
+      - "scripts/verify/**"
+      - "supabase/migrations/**"
+      - "docker-compose*.yml"
+      - "Dockerfile*"
+      - ".env*.example"
+      - ".github/workflows/**"
+      - "package.json"
+      - "bun.lock"
       - "src/proxy.ts"
       - "src/middleware.test.ts"
       - "src/lib/postgrest/**"
+      - ".github/workflows/e2e.yml"
       - "tests/e2e/**"
       - "playwright.config.ts"
       - "package.json"
@@ -63,6 +82,9 @@ on:
       - develop
     paths:
       - ".github/workflows/e2e.yml"
+      - "scripts/db/**"
+      - "scripts/verify/**"
+      - "supabase/migrations/**"
       - "src/app/api/**"
       - "src/components/**"
       - "src/lib/**"
@@ -74,28 +96,43 @@ on:
       - ".github/workflows/e2e.yml"
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "26.14.0"
   # Локальный PostgreSQL (embedded, без Docker) — источник данных для шима
   # /rest/v1 и всех API. Раньше здесь был legacy file:./db/e2e-test.db, а саму
   # БД никто не поднимал — все API-тесты E2E падали (53+ ошибок CI).
   DATABASE_URL: "postgresql://postgres@127.0.0.1:54329/conditera"
+  DIRECT_DATABASE_URL: "postgresql://postgres@127.0.0.1:54329/conditera"
   JWT_SECRET: "e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa"
   JWT_REFRESH_SECRET: "e2e_test_refresh_secret_32_chars_min_aaaaaaaaaa"
   TFA_ENCRYPTION_KEY: "e2e_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa"
-  CRON_SECRET: "e2e_test_cron_secret"
-  NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+  IP_HASH_SALT: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  CRON_SECRET: "e2e_test_cron_secret_1234567890"
+  NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000"
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3000"
   SUPABASE_INTERNAL_URL: "http://127.0.0.1:3000"
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: "stub-anon-key"
+  SUPABASE_AUTH_URL: "http://127.0.0.1:9999"
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-only-anon-key-not-for-deploy-00000000"
   NODE_ENV: test
+  # Production standalone server must explicitly opt in to the local PostgREST shim.
+  # This workflow is isolated to embedded PG17 + loopback GoTrue; never set in production.
+  SUPABASE_LOCAL_SHIMS_ENABLED: "true"
+  # Only this CI workflow runs against loopback; enables the guarded mock
+  # payment provider for browser/integration scenarios without live credentials.
+  E2E_PAYMENT_STUB_ENABLED: "true"
+  EXTERNAL_YANDEX_ENABLED: "false"
+  EXTERNAL_GOOGLE_ENABLED: "false"
+  EXTERNAL_VK_ENABLED: "false"
   YANDEX_CLIENT_ID: e2e-yandex-client
-  YANDEX_OAUTH_REDIRECT: https://conditera.ru/api/auth/oauth/yandex/callback
+  YANDEX_OAUTH_REDIRECT: http://127.0.0.1:3000/api/auth/oauth/yandex/callback
   VK_CLIENT_ID: e2e-vk-client
-  VK_OAUTH_REDIRECT: https://conditera.ru/api/auth/oauth/vk/callback
+  VK_OAUTH_REDIRECT: http://127.0.0.1:3000/api/auth/oauth/vk/callback
   GOOGLE_CLIENT_ID: e2e-google-client
-  GOOGLE_CLIENT_SECRET: e2e-google-secret
-  GOOGLE_OAUTH_REDIRECT: https://conditera.ru/api/auth/oauth/google/callback
+  GOOGLE_CLIENT_SECRET: ${{ github.run_id }}
+  GOOGLE_OAUTH_REDIRECT: http://127.0.0.1:3000/api/auth/oauth/google/callback
   CI: "true"
+  # Изолированный loopback E2E подтверждает signup через GoTrue Admin API,
+  # не используя внешний SMTP и не меняя production-поведение.
+  E2E_EMAIL_AUTOCONFIRM: "true"
 
 jobs:
   # ===== 1. Установка и сборка =====
@@ -105,6 +142,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -112,6 +154,26 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Generate valid isolated Supabase anon key for Next.js build
+        id: supabase_keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANON_KEY="$(node --input-type=module <<'NODE'
+          import crypto from "node:crypto";
+          const secret = process.env.JWT_SECRET;
+          const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+          const now = Math.floor(Date.now() / 1000);
+          const data = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ role: "anon", iss: "local", iat: now, exp: now + 10 * 365 * 24 * 3600 })}`;
+          const signature = crypto.createHmac("sha256", secret).update(data).digest("base64url");
+          process.stdout.write(`${data}.${signature}`);
+          NODE
+          )"
+          echo "::add-mask::$ANON_KEY"
+          echo "anon_key=$ANON_KEY" >> "$GITHUB_OUTPUT"
+        env:
+          JWT_SECRET: ${{ env.JWT_SECRET }}
 
       - name: Cache Next.js build
         uses: actions/cache@v6
@@ -133,8 +195,12 @@ jobs:
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NEXT_PUBLIC_APP_URL: ${{ env.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase_keys.outputs.anon_key }}
           NODE_ENV: ${{ env.NODE_ENV }}
+          # Next.js компилирует клиентский bundle как production независимо от NODE_ENV=test.
+          # Явно включаем demoSeed только в изолированном E2E workflow, иначе
+          # MOCK_CONFECTIONERS становится пустым и /dashboard падает на confectioner.tariff.
+          NEXT_PUBLIC_DEMO_MODE: "1"
 
       - name: Cache build for downstream
         uses: actions/cache@v6
@@ -144,19 +210,23 @@ jobs:
 
   # ===== 2. Запуск Playwright тестов =====
   test:
-    name: Playwright (${{ matrix.browser }})
+    name: Playwright (${{ matrix.project }})
     runs-on: ubuntu-latest
     needs: setup
     strategy:
       fail-fast: false
       matrix:
-        # Фиксированная матрица (variant B, решение владельца 2026-10-15):
-        # единственный активный проект Playwright. Nightly и ручной запуск —
-        # только chromium до активации firefox/webkit (TODO в шапке файла).
-        browser: ["chromium"]
+        # Проверяем реальный desktop и mobile UI; mobile-chrome использует Chromium
+        # с viewport/device-профилем Pixel 5 из playwright.config.ts.
+        project: ["chromium", "mobile-chrome"]
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -166,13 +236,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Bootstrap embedded PostgreSQL + migrations + seed
+      - name: Start embedded PostgreSQL 17 and prepare empty auth schema
         run: |
           node scripts/db/runtime.mjs start
-          bun run db:setup
+          node --input-type=module -e 'import pg from "pg"; const db = new pg.Client({ connectionString: process.env.DATABASE_URL }); await db.connect(); await db.query("CREATE SCHEMA IF NOT EXISTS auth"); await db.end();'
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
-          JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
 
       - name: Restore build cache
         uses: actions/cache@v6
@@ -180,10 +249,19 @@ jobs:
           path: .next
           key: nextjs-build-${{ github.sha }}
 
-      - name: Start embedded PostgreSQL, apply migrations and seed E2E data
+      # GoTrue must own auth.users/auth.identities migrations before db:setup
+      # applies Conditera compatibility schema and project migrations.
+      - name: Start real GoTrue against the isolated PostgreSQL 17 database
+        run: bash scripts/db/start-e2e-gotrue.sh
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+
+      - name: Apply project migrations and demo seeds after GoTrue
         run: bun run db:setup
         env:
           SEED_MODE: demo
+          DEMO_USERS_VIA_GOTRUE: "true"
           DATABASE_URL: ${{ env.DATABASE_URL }}
           JWT_SECRET: ${{ env.JWT_SECRET }}
           JWT_REFRESH_SECRET: ${{ env.JWT_REFRESH_SECRET }}
@@ -191,30 +269,55 @@ jobs:
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NODE_ENV: ${{ env.NODE_ENV }}
 
-      - name: Export generated Supabase service-role key to CI runtime
+      - name: Seed isolated buyer and confectioner accounts for profile and order E2E
         shell: bash
         run: |
-          KEY="$(sed -n 's/^SUPABASE_SERVICE_ROLE_KEY=//p' .env.local | tail -n 1)"
-          if [ -z "$KEY" ]; then
+          set -o pipefail
+          node scripts/db/seed-e2e-profile-users.mjs | tee /tmp/e2e-profile-accounts.log
+          sed -n '/^PROFILE_E2E_/p; /^E2E_ORDER_/p; /^E2E_COURIER_/p; /^E2E_CHECKOUT_/p; /^E2E_INQUIRY_/p' /tmp/e2e-profile-accounts.log >> "$GITHUB_ENV"
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          E2E_PROJECT: ${{ matrix.project }}
+
+      - name: Seed isolated orderable product for browser checkout
+        run: node scripts/db/seed-e2e-orderable-product.mjs
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          E2E_ORDER_CONFECTIONER_EMAIL: ${{ env.E2E_ORDER_CONFECTIONER_EMAIL }}
+
+      - name: Export generated Supabase keys to CI runtime
+        shell: bash
+        run: |
+          ANON_KEY="$(sed -n 's/^NEXT_PUBLIC_SUPABASE_ANON_KEY=//p' .env.local | tail -n 1)"
+          SERVICE_KEY="$(sed -n 's/^SUPABASE_SERVICE_ROLE_KEY=//p' .env.local | tail -n 1)"
+          if [ -z "$ANON_KEY" ] || [ "$ANON_KEY" = "stub-anon-key" ]; then
+            echo "A generated Supabase anon key was not written by db:setup"
+            exit 1
+          fi
+          if [ -z "$SERVICE_KEY" ]; then
             echo "SUPABASE_SERVICE_ROLE_KEY was not generated by db:setup"
             exit 1
           fi
-          echo "::add-mask::$KEY"
-          echo "SUPABASE_SERVICE_ROLE_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_KEY"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_KEY" >> "$GITHUB_ENV"
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps ${{ matrix.browser }}
+        run: bunx playwright install --with-deps chromium
 
       - name: Start application
+        timeout-minutes: 5
         run: |
           # Сохраняем stdout/stderr Next.js для диагностики серверных 500.
-          bun run start > /tmp/conditera-next.log 2>&1 &
+          PORT=3000 HOSTNAME=0.0.0.0 node scripts/start-standalone.mjs > /tmp/conditera-next.log 2>&1 &
           echo $! > /tmp/conditera-next.pid
           READY=0
           for i in {1..30}; do
             # theirs: STATUS-захват для диагностики; URL 127.0.0.1 (наш фикс
             # ::1-резолва localhost, см. E2E_BASE_URL ниже) — сервер слушает 0.0.0.0
-            STATUS="$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health || true)"
+            STATUS="$(curl --connect-timeout 2 --max-time 5 -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health || true)"
             if [ "$STATUS" = "200" ]; then
               echo "✓ Application is up"
               READY=1
@@ -237,15 +340,19 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ env.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_AUTH_URL: ${{ env.SUPABASE_AUTH_URL }}
+          E2E_EMAIL_AUTOCONFIRM: ${{ env.E2E_EMAIL_AUTOCONFIRM }}
+          CI: "true"
           NODE_ENV: ${{ env.NODE_ENV }}
+          E2E_PAYMENT_STUB_ENABLED: "true"
 
       - name: Run Playwright tests
         run: |
           # E2E_GREP передаётся через env (см. блок env ниже), а не текстуальной
-          # ${{ }}-подстановкой: расширение "$E2E_GREP" внутри bash-массива не
+          # встроенной подстановкой GitHub Actions: расширение "$E2E_GREP" внутри bash-массива не
           # ре-парсится shell'ом — ввод dispatch не разорвёт кавычки и не
           # внедрит команды (защита от shell injection, TZ v4.0 §6).
-          ARGS=(--project=${{ matrix.browser }})
+          ARGS=(--project=${{ matrix.project }})
           if [ -n "$E2E_GREP" ]; then
             ARGS+=(--grep "$E2E_GREP")
           fi
@@ -280,7 +387,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: nextjs-server-log-${{ matrix.browser }}
+          name: nextjs-server-log-${{ matrix.project }}
           path: /tmp/conditera-next.log
           if-no-files-found: warn
           retention-days: 7
@@ -289,7 +396,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           retention-days: 14
 
@@ -297,17 +404,21 @@ jobs:
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-results-${{ matrix.browser }}
+          name: playwright-results-${{ matrix.project }}
           path: test-results/
           retention-days: 7
 
-      - name: Upload screenshots on failure
+      - name: Upload screenshots and videos on failure
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-failures-${{ matrix.browser }}
-          path: test-results/**/test-video.webm
+          name: playwright-failures-${{ matrix.project }}
+          path: |
+            test-results/**/*.png
+            test-results/**/*.webm
+            test-results/**/error-context.md
           retention-days: 7
+          if-no-files-found: warn
 
   # ===== 3. Отчёт в Slack/Telegram (опционально) =====
   notify:
@@ -353,36 +464,47 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Bootstrap embedded PostgreSQL + migrations + seed
+      - name: Start isolated embedded PostgreSQL 17 and prepare empty auth schema
         run: |
           node scripts/db/runtime.mjs start
-          bun run db:setup
+          node --input-type=module -e 'import pg from "pg"; const db = new pg.Client({ connectionString: process.env.DATABASE_URL }); await db.connect(); await db.query("CREATE SCHEMA IF NOT EXISTS auth"); await db.end();'
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
+
+      - name: Start real GoTrue and let it own auth schema migrations
+        run: bash scripts/db/start-e2e-gotrue.sh
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+
+      - name: Apply Supabase compatibility schema and project migrations after GoTrue
+        run: bun run db:setup
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
           JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
+          SEED_MODE: none
 
-      - name: Restore build cache
-        uses: actions/cache@v6
-        with:
-          path: .next
-          key: nextjs-build-${{ github.sha }}
+      - name: Provision demo identities and fixtures through GoTrue
+        run: bun run db:seed
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
+          JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
+          SEED_MODE: demo
+          DEMO_USERS_VIA_GOTRUE: "true"
 
-      - name: Start application
+      - name: Export generated Supabase keys to integration runtime
+        shell: bash
         run: |
-          bun run start &
-          for i in {1..30}; do
-            if curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health | grep -q "200"; then
-              echo "✓ Application is up"
-              break
-            fi
-            echo "  Waiting for app... ($i/30)"
-            sleep 2
-          done
-
-      - name: Run integration verifies
-        run: |
-          set -e
-          node scripts/verify/ops-center-verify.mjs
-          node scripts/verify/checkout-idempotency-verify.mjs
-          node scripts/verify/order-lifecycle-verify.mjs
-          node scripts/verify/diagnostics-verify.mjs
+          set -euo pipefail
+          ANON_KEY="$(sed -n 's/^NEXT_PUBLIC_SUPABASE_ANON_KEY=//p' .env.local | tail -n 1)"
+          SERVICE_KEY="$(sed -n 's/^SUPABASE_SERVICE_ROLE_KEY=//p' .env.local | tail -n 1)"
+          if [ -z "$ANON_KEY" ] || [ "$ANON_KEY" = "stub-anon-key" ]; then
+            echo "A generated Supabase anon key was not written by db:setup"
+            exit 1
+          fi
+          if [ -z "$SERVICE_KEY" ]; then
+            echo "SUPABASE_SERVICE_ROLE_KEY was not generated by db:setup"
+            exit 1
+          fi
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_KEY"

@@ -10,7 +10,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveSupabaseServerUrl, SUPABASE_COOKIE_NAME } from "./url";
-import { SESSION_COOKIE } from "@/lib/session-cookies";
 
 const supabaseUrl = resolveSupabaseServerUrl();
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -25,7 +24,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   try {
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-      cookieOptions: { name: SUPABASE_COOKIE_NAME },
+      cookieOptions: { name: SUPABASE_COOKIE_NAME, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -42,27 +41,54 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       },
     });
 
-    // Проверяем сессию (это refresh'ит токен автоматически)
+    // Проверяем GoTrue identity; getUser автоматически обновляет истёкший access token.
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
-    // Защищённые маршруты — редирект на /login если не авторизован
-    // Bearer-клиенты (программный контракт) не редиректим: роут сам вернёт
-    // 401 JSON через getUserFromRequest; redirect здесь ломал curl/API-клиентов.
-    // Единый auth-контракт: наличие app-сессии в httpOnly cookie cd_session
-    // (кладут /api/auth/login|register-2fa) тоже считается авторизацией —
-    // иначе в local-runtime (GoTrue = 501-заглушка) /dashboard всегда
-    // редиректил на /login даже с валидной cookie-сессией.
     const hasBearer =
       request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") ?? false;
-    const hasAppSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
-    const protectedPaths = ["/dashboard", "/api/profile", "/api/orders"];
-    const isProtectedPath = protectedPaths.some(
-      (path) => request.nextUrl.pathname.startsWith(path)
-    );
+    const isProtectedPage = request.nextUrl.pathname === "/dashboard" ||
+      request.nextUrl.pathname.startsWith("/dashboard/");
 
-    if (!user && !hasBearer && !hasAppSession && isProtectedPath) {
+    // GoTrue identity недостаточно: персональная сессия должна оставаться
+    // активной в реестре устройств Conditera.
+    let hasActiveRegistrySession = false;
+    if (user && isProtectedPage) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        try {
+          const claimsPart = session.access_token.split(".")[1];
+          let encoded = claimsPart.replace(/-/g, "+").replace(/_/g, "/");
+          encoded += "=".repeat((4 - encoded.length % 4) % 4);
+          const claims = JSON.parse(atob(encoded)) as { sub?: string; session_id?: string };
+          const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+          if (claims.sub === user.id && claims.session_id && serviceKey) {
+            const query = new URLSearchParams({
+              select: "id",
+              id: `eq.${claims.session_id}`,
+              user_id: `eq.${user.id}`,
+              revoked_at: "is.null",
+              expires_at: `gt.${new Date().toISOString()}`,
+              limit: "1",
+            });
+            const check = await fetch(`${supabaseUrl}/rest/v1/user_sessions?${query}`, {
+              headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+              cache: "no-store",
+            });
+            if (check.ok) {
+              const rows = await check.json() as Array<{ id: string }>;
+              hasActiveRegistrySession = Array.isArray(rows) && rows.length === 1;
+            }
+          }
+        } catch {
+          hasActiveRegistrySession = false;
+        }
+      }
+    }
+
+    // API-маршруты не превращаем в HTML redirect: они вернут JSON 401.
+    if ((!user || (isProtectedPage && !hasActiveRegistrySession)) && !hasBearer && isProtectedPage) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
   } catch (e) {

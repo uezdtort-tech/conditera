@@ -764,15 +764,41 @@ async function deliverEmail(
     console.info(`[notify:email] (skip — no email)`);
     return;
   }
-  // SMTP via nodemailer; configure via SMTP_URL env
-  if (!process.env.SMTP_URL) {
+  // Accept both a complete SMTP_URL and the canonical SMTP_HOST/PORT/USER/PASSWORD
+  // variables used by the production Compose runtime and GoTrue.
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUrl = process.env.SMTP_URL?.trim();
+  if (!smtpUrl && !smtpHost) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SMTP is not configured: set SMTP_URL or SMTP_HOST");
+    }
     console.info(`[notify:email] (dev) → to=${to} subject="${subject}"`);
     console.info(`[notify:email] body: ${body.slice(0, 200)}`);
     return;
   }
-  // Prod: import nodemailer dynamically and send
+
   const nodemailer = await import("nodemailer");
-  const transporter = nodemailer.createTransport(process.env.SMTP_URL);
+  const port = Number(process.env.SMTP_PORT || 587);
+  const secure = process.env.SMTP_SECURE === "true" || port === 465;
+  const auth = process.env.SMTP_USER && process.env.SMTP_PASSWORD
+    ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+    : undefined;
+  const transporter = nodemailer.createTransport(
+    smtpUrl || {
+      host: smtpHost,
+      port,
+      secure,
+      ...(auth ? { auth } : {}),
+      tls: {
+        rejectUnauthorized:
+          process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "false" &&
+          process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "0",
+      },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    }
+  );
   await transporter.sendMail({
     from: process.env.SMTP_FROM || "Кондитера <noreply@conditera.ru>",
     to,

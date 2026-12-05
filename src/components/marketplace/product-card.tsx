@@ -69,9 +69,9 @@ export function ProductCard({ product, variant = "default", onCompare, isCompare
           navigate("product", { id: product.id });
         }
       }}
-      className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border-border/80 bg-card p-0 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-foreground/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="marketplace-product-card group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border-border/70 bg-card p-0 shadow-none transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-foreground/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <div className="relative aspect-[4/5] overflow-hidden bg-muted">
+      <div className="marketplace-product-photo relative aspect-[4/4.6] overflow-hidden bg-muted">
         {product.images?.[0] ? (
           <img
             src={product.images[0]}
@@ -157,7 +157,7 @@ export function ProductCard({ product, variant = "default", onCompare, isCompare
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
+      <div className="flex flex-1 flex-col gap-2.5 p-4 sm:p-5">
         <div className="flex min-h-5 items-center justify-between gap-3">
           {confectioner ? (
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">

@@ -55,8 +55,8 @@ const PASSWORD_HASH =
 
 async function seedUser(id: string, email: string, role: string, name: string) {
   await pool.query(
-    `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-     VALUES ($1, $2, $3, NOW(), jsonb_build_object('name', $4::text, 'role', $5::text), NOW(), NOW())
+    `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+     VALUES ($1, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', $2, $3, NOW(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('name', $4::text, 'role', $5::text), false, NOW(), NOW())
      ON CONFLICT (id) DO NOTHING`,
     [id, email, PASSWORD_HASH, name, role]
   );

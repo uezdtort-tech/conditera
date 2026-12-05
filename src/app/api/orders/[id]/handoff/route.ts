@@ -48,13 +48,17 @@ export async function POST(
       );
     }
 
-    let body: { executor?: string; code?: string };
+    let body: { executor?: unknown; code?: unknown } = {};
     try {
-      body = await request.json();
+      const parsed: unknown = await request.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        body = parsed as { executor?: unknown; code?: unknown };
+      }
     } catch {
-      body = {};
+      // Передача не требует тела; пустой/битый JSON не должен ломать операцию.
     }
-    const executor = (body.executor ?? user.name ?? "staff").slice(0, 200);
+    const executorValue = typeof body.executor === "string" ? body.executor : user.name ?? "staff";
+    const executor = executorValue.trim().slice(0, 200) || "staff";
 
     if (order.status !== "READY") {
       return NextResponse.json(
@@ -82,25 +86,37 @@ export async function POST(
       });
     } catch (err) {
       if (err instanceof LifecycleError) {
+        const status = err.code === "FORBIDDEN_ROLE" ? 403 :
+          err.code === "DELIVERY_ADDRESS_REQUIRED" ? 422 : 409;
         return NextResponse.json(
           { error: err.code, message: err.message, detail: err.detail },
-          { status: 409 }
+          { status }
         );
       }
       throw err;
     }
 
-    await recordEvent("order.handed_off", {
-      entityType: "order",
-      entityId: id,
-      actorId: user.id,
-      payload: {
-        orderNumber: order.number,
-        executor,
-        handoffType: isPickup ? "pickup" : "courier",
-        code: body.code ? "provided" : null,
-      },
-    });
+    // Самовывоз уже фиксируется lifecycle engine. Для доставки
+    // записываем отдельное событие передачи заказа курьеру.
+    if (!isPickup) {
+      try {
+        await recordEvent("order.handed_off", {
+          entityType: "order",
+          entityId: id,
+          actorId: user.id,
+          payload: {
+            orderNumber: order.number,
+            executor,
+            handoffType: "courier",
+            code: typeof body.code === "string" && body.code.trim() ? "provided" : null,
+          },
+        });
+      } catch (eventError) {
+        // Статус уже атомарно изменён lifecycle engine; ошибка
+        // дополнительного аудита не должна превращать успешную передачу в 500.
+        console.warn("[orders/handoff] supplementary event failed:", (eventError as Error).message);
+      }
+    }
 
     void materializeOpsTasks(true).catch(() => {});
 

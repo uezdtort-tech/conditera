@@ -203,11 +203,11 @@ export function NotificationsBell() {
                 </Button>
               )}
               {notifications.length > 0 && (
-                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearAll}>
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearAll} aria-label="Удалить все уведомления">
                   <Trash2 className="h-3 w-3" />
                 </Button>
               )}
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setOpen(false)}>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setOpen(false)} aria-label="Закрыть уведомления">
                 <X className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -227,32 +227,31 @@ export function NotificationsBell() {
                 return (
                   <div
                     key={notif.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${notif.title}. Открыть${notif.metadata?.orderId ? " заказ" : ""}`}
-                    className={`flex items-start gap-3 p-3 border-b hover:bg-accent/50 transition-colors cursor-pointer ${!notif.read ? "bg-primary/5" : ""}`}
-                    onClick={() => handleNotificationClick(notif)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        handleNotificationClick(notif);
-                      }
-                    }}
+                    className={`flex items-start gap-3 p-3 border-b hover:bg-accent/50 transition-colors ${!notif.read ? "bg-primary/5" : ""}`}
                   >
-                    <div className={`shrink-0 h-8 w-8 rounded-full flex items-center justify-center ${color}`}>
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium">{notif.title}</div>
-                      <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{notif.message}</div>
-                      <div className="text-[10px] text-muted-foreground mt-1">
-                        {new Date(notif.createdAt).toLocaleString("ru-RU")}
-                      </div>
-                    </div>
-                    {!notif.read && <div className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />}
                     <button
-                      onClick={(e) => { e.stopPropagation(); deleteNotif(notif.id); }}
-                      className="text-muted-foreground hover:text-red-500 shrink-0"
+                      type="button"
+                      className="flex flex-1 min-w-0 items-start gap-3 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`${notif.title}. Открыть${notif.metadata?.orderId ? " заказ" : ""}`}
+                      onClick={() => handleNotificationClick(notif)}
+                    >
+                      <div className={`shrink-0 h-8 w-8 rounded-full flex items-center justify-center ${color}`}>
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium">{notif.title}</div>
+                        <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{notif.message}</div>
+                        <div className="text-[10px] text-muted-foreground mt-1">
+                          {new Date(notif.createdAt).toLocaleString("ru-RU")}
+                        </div>
+                      </div>
+                      {!notif.read && <div className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteNotif(notif.id)}
+                      className="text-muted-foreground hover:text-red-500 shrink-0 h-8 w-8 inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`Удалить уведомление: ${notif.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

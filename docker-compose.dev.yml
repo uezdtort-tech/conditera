@@ -1,7 +1,7 @@
 # ===== Docker Compose для dev-режима =====
 # Запуск: docker-compose -f docker-compose.dev.yml up -d
 #
-# Включает: PostgreSQL 18 + Redis + Meilisearch + Mailpit + n8n
+# Включает: PostgreSQL 17 + Redis + Meilisearch + Mailpit + n8n
 # Next.js запускается отдельно через `npm run dev:local`
 
 version: "3.8"
@@ -42,7 +42,7 @@ services:
 
   # ===== Redis (для сессий/кэша/rate-limiting) =====
   redis-dev:
-    image: public.ecr.aws/docker/library/redis:7-alpine
+    image: redis:8.8.5-alpine
     container_name: uyezdny-redis-dev
     ports:
       - "6380:6379"
@@ -50,7 +50,7 @@ services:
 
   # ===== Meilisearch (полнотекстовый поиск) =====
   meilisearch-dev:
-    image: getmeili/meilisearch:v1.12
+    image: getmeili/meilisearch:v1.59.0
     container_name: uyezdny-meilisearch-dev
     ports:
       - "7700:7700"
@@ -69,7 +69,7 @@ services:
 
   # ===== Mailpit (почтовый сервер для dev — перехват писем) =====
   mailpit-dev:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.34.1
     container_name: uyezdny-mailpit-dev
     ports:
       - "1025:1025"  # SMTP
@@ -83,7 +83,7 @@ services:
   # Пин синхронизирован с prod (docker-compose.yml) — устраняет дрейф схем workflow.
   # n8n 2.x игнорирует BASIC_AUTH: дев-инстанс при первом старте также просит owner-аккаунт.
   n8n-dev:
-    image: n8nio/n8n:2.49.5
+    image: n8nio/n8n:2.50.7
     container_name: uyezdny-n8n-dev
     ports:
       - "5678:5678"

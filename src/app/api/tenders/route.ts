@@ -32,6 +32,7 @@ interface CreateTenderBody {
   budget?: number;
   deadline?: string;
   city?: string;
+  category?: string;
 }
 
 function parsePositiveInt(value: string | null, defaultValue: number, max: number): number {
@@ -54,14 +55,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .from("price_inquiries")
       .select("*")
       .in("status", ["pending", "responded"])
-      .order("created_at", { ascending: false })
+      .order("createdAt", { ascending: false })
       .limit(limit);
 
-    if (onlyMine) query = query.eq("user_id", user.userId);
+    if (onlyMine) query = query.eq("userId", user.userId);
 
     const { data: tenders, error } = await query;
     if (error) {
-      console.warn("[tenders] GET error:", error.message);
+      console.error("[tenders] GET failed:", error.message);
+      throw new HttpError(500, "Не удалось загрузить список тендеров");
     }
 
     return NextResponse.json({ tenders: tenders || [], total: (tenders || []).length });
@@ -123,21 +125,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       budget = body.budget;
     }
 
-    const deadline = typeof body.deadline === "string" ? body.deadline : null;
-    const city = typeof body.city === "string" ? body.city : null;
+    let deadline: string | null = null;
+    if (body.deadline !== undefined && body.deadline !== null) {
+      if (typeof body.deadline !== "string" || !Number.isFinite(Date.parse(body.deadline))) {
+        throw new HttpError(422, "Укажите корректный срок исполнения");
+      }
+      const deadlineDate = new Date(body.deadline);
+      if (deadlineDate.getTime() <= Date.now()) {
+        throw new HttpError(422, "Срок исполнения должен быть в будущем");
+      }
+      deadline = deadlineDate.toISOString();
+    }
+    const city = typeof body.city === "string" ? body.city.trim() : null;
+    if (city && city.length > 120) throw new HttpError(422, "Название города слишком длинное");
 
     const { data: tender, error } = await supabaseAdmin
       .from("price_inquiries")
       .insert({
-        user_id: user.userId,
-        message,
-        guest_count: guestCount,
+        userId: user.userId,
+        message: message.trim(),
+        guestCount,
         budget,
         deadline,
-        city,
+        city: city?.trim() || null,
+        category: typeof body.category === "string" ? body.category.trim().slice(0, 40) : null,
         status: "pending",
-        responses_count: 0,
-        created_at: new Date().toISOString(),
+        responsesCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       })
       .select()
       .single();

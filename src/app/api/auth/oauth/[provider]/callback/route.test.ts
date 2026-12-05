@@ -63,7 +63,7 @@ vi.mock("@/lib/session-cookies", () => ({
   clearSessionCookies: (response: any) => response,
   setSessionCookies: mocks.state.setSessionCookies,
 }));
-vi.mock("@/lib/auth", () => ({
+vi.mock("@/lib/auth/tfa-challenge", () => ({
   createTfaLoginToken: mocks.state.createTfaLoginToken,
 }));
 vi.mock("@/lib/session-registry", () => ({
@@ -138,6 +138,7 @@ function callbackRequest(
     `oauth_return_to_${provider}=%2Fdashboard%3Ftab%3Dorders`,
     `oauth_consent_pd_${provider}=${consent ? "1" : "0"}`,
     `oauth_consent_terms_${provider}=${consent ? "1" : "0"}`,
+    `oauth_consent_offer_${provider}=${consent ? "1" : "0"}`,
   ];
   const extra = options.extraQuery ? `&${options.extraQuery}` : "";
   return new NextRequest(

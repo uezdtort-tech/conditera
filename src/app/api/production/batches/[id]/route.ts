@@ -111,6 +111,24 @@ export async function PATCH(
         );
       }
       if (requested === "completed") {
+        const actualQty = Number(body.actual_qty);
+        const actualUnit = typeof body.actual_unit === "string" ? body.actual_unit.trim() : "";
+        if (!Number.isFinite(actualQty) || actualQty <= 0 || !actualUnit || actualUnit.length > 50) {
+          return NextResponse.json(
+            { error: "Для завершения партии укажите фактический выход: actual_qty > 0 и actual_unit" },
+            { status: 422 }
+          );
+        }
+        if (actualUnit.toLowerCase() !== String(row.planned_unit).trim().toLowerCase()) {
+          return NextResponse.json(
+            { error: `Единица фактического выхода должна совпадать с плановой: ${row.planned_unit}` },
+            { status: 422 }
+          );
+        }
+        updates.actual_qty = Math.round(actualQty * 1000) / 1000;
+        updates.actual_unit = actualUnit;
+        updates.completed_at = new Date().toISOString();
+
         // Гейт (RB.15): completed требует существующего списания этой партии
         const { data: writeOff, error: woErr } = await supabaseAdmin
           .from("inventory_write_offs")
@@ -142,14 +160,30 @@ export async function PATCH(
       .from("recipe_production_batches")
       .update(updates)
       .eq("id", row.id)
+      // Compare-and-set: конкурентный PATCH не должен перетирать переход,
+      // выполненный после первоначального чтения партии.
+      .eq("status", row.status)
       .select("*")
-      .single();
-    if (updErr || !updated) {
-      console.error("[production/batches/id] update failed:", updErr?.message);
+      .maybeSingle();
+    if (updErr) {
+      console.error("[production/batches/id] update failed:", updErr.message);
       return NextResponse.json({ error: "Не удалось обновить партию" }, { status: 500 });
     }
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Партия уже изменилась в другом запросе. Обновите список и повторите действие." },
+        { status: 409 }
+      );
+    }
 
-    return NextResponse.json({ batch: serializeBatch(updated as unknown as BatchRowLite) });
+    return NextResponse.json({
+      batch: {
+        ...serializeBatch(updated as unknown as BatchRowLite),
+        actual_qty: updated.actual_qty == null ? null : Number(updated.actual_qty),
+        actual_unit: updated.actual_unit ?? null,
+        completed_at: updated.completed_at ?? null,
+      },
+    });
   } catch (error) {
     console.error("[production/batches/id] PATCH error:", (error as Error).message);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });
@@ -215,7 +249,15 @@ export async function GET(
     }
 
     const snapshot = (versionRow as { snapshot: unknown }).snapshot as
-      | { ingredients?: unknown }
+      | {
+          ingredients?: unknown;
+          cost?: {
+            cost_per_unit_rub?: unknown;
+            cost_per_batch_rub?: unknown;
+            price_basis?: unknown;
+            computed_at?: unknown;
+          };
+        }
       | null;
     const rawNorms = snapshot && Array.isArray(snapshot.ingredients) ? snapshot.ingredients : [];
 
@@ -245,24 +287,49 @@ export async function GET(
           (i) => [i.id, i]
         )
       );
-      expectedItems = normItems.map((n) => {
+      const grouped = new Map<string, {
+        item_id: string; name: string; unit: string; qty_per_unit: number;
+        waste_weight: number; expected_qty: number; is_optional: boolean;
+      }>();
+      for (const n of normItems) {
         const itemId = String(n.inventory_item_id);
         const qtyPerUnit = Number(n.qty_per_unit) || 0;
         const wastePct = Number(n.waste_pct) || 0;
         const inv = invById.get(itemId);
-        return {
-          item_id: itemId,
-          name: inv?.name ?? "Позиция склада",
-          unit: typeof n.unit === "string" && n.unit ? n.unit : (inv?.unit ?? "шт"),
-          qty_per_unit: qtyPerUnit,
-          waste_pct: wastePct,
-          is_optional: n.is_optional === true,
-          expected_qty:
-            Number.isFinite(plannedQty) && plannedQty > 0
-              ? Math.round(qtyPerUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000
-              : 0,
-        };
-      });
+        const unit = typeof n.unit === "string" && n.unit ? n.unit : (inv?.unit ?? "шт");
+        const expectedQty = Number.isFinite(plannedQty) && plannedQty > 0
+          ? Math.round(qtyPerUnit * plannedQty * (1 + wastePct / 100) * 1000) / 1000
+          : 0;
+        const current = grouped.get(itemId);
+        if (current) {
+          if (current.unit.toLowerCase() !== unit.toLowerCase()) {
+            return NextResponse.json({ error: "Одна складская позиция привязана к нормам в разных единицах измерения" }, { status: 422 });
+          }
+          current.qty_per_unit += qtyPerUnit;
+          current.waste_weight += qtyPerUnit * wastePct;
+          current.expected_qty = Math.round((current.expected_qty + expectedQty) * 1000) / 1000;
+          current.is_optional = current.is_optional && n.is_optional === true;
+        } else {
+          grouped.set(itemId, {
+            item_id: itemId,
+            name: inv?.name ?? "Позиция склада",
+            unit,
+            qty_per_unit: qtyPerUnit,
+            waste_weight: qtyPerUnit * wastePct,
+            expected_qty: expectedQty,
+            is_optional: n.is_optional === true,
+          });
+        }
+      }
+      expectedItems = [...grouped.values()].map((item) => ({
+        item_id: item.item_id,
+        name: item.name,
+        unit: item.unit,
+        qty_per_unit: Math.round(item.qty_per_unit * 1000) / 1000,
+        waste_pct: item.qty_per_unit > 0 ? Math.round(item.waste_weight / item.qty_per_unit * 100) / 100 : 0,
+        is_optional: item.is_optional,
+        expected_qty: item.expected_qty,
+      }));
     }
 
     // Фактическое списание партии (реестр-первый, 0071)
@@ -273,17 +340,39 @@ export async function GET(
       .maybeSingle();
 
     return NextResponse.json({
-      batch: serializeBatch(row),
+      batch: {
+        ...serializeBatch(row),
+        actual_qty: (row as BatchRowLite & { actual_qty?: number | string | null }).actual_qty == null
+          ? null
+          : Number((row as BatchRowLite & { actual_qty?: number | string | null }).actual_qty),
+        actual_unit: (row as BatchRowLite & { actual_unit?: string | null }).actual_unit ?? null,
+        completed_at: (row as BatchRowLite & { completed_at?: string | null }).completed_at ?? null,
+      },
       card_version: {
         id: String((versionRow as { id: string }).id),
         version_no: Number((versionRow as { version_no: number }).version_no),
         card_id: String((versionRow as { card_id: string }).card_id),
       },
       expected_items: expectedItems,
+      cost_snapshot: snapshot?.cost
+        ? {
+            cost_per_unit_rub: Number(snapshot.cost.cost_per_unit_rub) || 0,
+            cost_per_batch_rub: Number(snapshot.cost.cost_per_batch_rub) || 0,
+            price_basis: typeof snapshot.cost.price_basis === "string" ? snapshot.cost.price_basis : null,
+            computed_at: typeof snapshot.cost.computed_at === "string" ? snapshot.cost.computed_at : null,
+          }
+        : null,
       write_off: woRow
         ? {
             id: String((woRow as { id: string }).id),
             created_at: String((woRow as { created_at: string }).created_at),
+            items: Array.isArray((woRow as { items?: unknown }).items)
+              ? ((woRow as { items: Array<Record<string, unknown>> }).items).map((item) => ({
+                  item_id: String(item.item_id ?? ""),
+                  quantity: Number(item.quantity) || 0,
+                  unit: typeof item.unit === "string" ? item.unit : null,
+                })).filter((item) => item.item_id)
+              : [],
           }
         : null,
     });

@@ -411,6 +411,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       .in("id", orderIds)
       .eq("payout_request_id", body.payoutId)
       .eq("payment_status", "released")
+      .in("status", ["DELIVERED", "COMPLETED"])
       .is("payout_transferred_at", null)
       .not("payout_reserved_at", "is", null)
       .select("id");
@@ -427,6 +428,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       .select("id")
       .in("id", orderIds)
       .eq("payout_request_id", body.payoutId)
+      .in("status", ["DELIVERED", "COMPLETED"])
       .not("payout_transferred_at", "is", null);
     if (alreadyErr) {
       console.error("[admin/payouts] already-marked read failed:", alreadyErr.message);

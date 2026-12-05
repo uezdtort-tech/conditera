@@ -142,7 +142,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
   READY: [
     {
       to: "IN_DELIVERY",
-      roles: ["COURIER", "ADMIN", "SUPER_ADMIN"],
+      roles: ["CONFECTIONER", "ADMIN", "SUPER_ADMIN"],
       label: "передан в доставку",
       event: "order.delivery_started",
       notification: "ORDER_OUT_FOR_DELIVERY",
@@ -212,6 +212,7 @@ export type LifecycleErrorCode =
   | "QC_GATE_FAILED"
   | "READY_PHOTO_REQUIRED"
   | "DELIVERY_ASSIGNMENT_REQUIRED"
+  | "DELIVERY_ADDRESS_REQUIRED"
   | "DELIVERY_INVARIANT_VIOLATION"
   | "ORDER_NOT_FOUND";
 
@@ -353,6 +354,7 @@ interface OrderRow {
   payment_status: string;
   payment_method: string | null;
   delivery_type: string | null;
+  delivery_address: string | null;
   category_slug: string | null;
 }
 
@@ -379,7 +381,7 @@ export async function applyOrderTransition(
     const res = await client.query<Omit<OrderRow, "category_slug">>(
       `SELECT o.id::text, o.number, o.status::text, o.user_id::text,
               o.confectioner_id::text, o.payment_status::text,
-              o.payment_method, o.delivery_type
+              o.payment_method, o.delivery_type, o.delivery_address
        FROM public.orders o
        WHERE o.id = $1::uuid
        LIMIT 1
@@ -480,9 +482,23 @@ export async function applyOrderTransition(
       }
     }
 
-    // При подтверждении доставки курьером одновременно закрываем его
-    // delivery assignment в той же транзакции. Если назначения нет, статус
-    // заказа не изменится и запись доставки не потеряется.
+    // Назначение доставки создаётся курьером после перехода заказа
+    // в IN_DELIVERY (assign_order_delivery требует этот статус).
+    // Общий PATCH не должен обходить явную передачу курьеру.
+    if (from === "READY" && input.to === "DELIVERED" &&
+        !["pickup", "self_pickup"].includes(order.delivery_type ?? "")) {
+      throw new LifecycleError(
+        "DELIVERY_INVARIANT_VIOLATION",
+        "Заказ с курьерской доставкой нельзя отметить переданным напрямую — используйте передачу курьеру"
+      );
+    }
+    if (input.to === "DELIVERED" && from === "IN_DELIVERY" &&
+        (order.delivery_type ?? "delivery") !== "delivery") {
+      throw new LifecycleError(
+        "DELIVERY_INVARIANT_VIOLATION",
+        "Статус IN_DELIVERY допустим только для заказа с курьерской доставкой"
+      );
+    }
     const courierCompleting =
       input.to === "DELIVERED" &&
       input.actorRoles.includes("COURIER") &&
@@ -490,8 +506,8 @@ export async function applyOrderTransition(
     if (input.to === "DELIVERED") {
       // Блокируем строки доставок в той же транзакции, что и заказ.
       // Несколько активных назначений — нарушение инварианта, переход запрещён.
-      const deliveryRows = await client.query<{ id: string; cost: number | string | null }>(
-        `SELECT id::text, cost
+      const deliveryRows = await client.query<{ id: string; cost: number | string | null; status: string }>(
+        `SELECT id::text, cost, status
            FROM public.deliveries
           WHERE order_id = $1::uuid
             AND status IN ('assigned', 'picked_up', 'on_the_way')
@@ -507,10 +523,12 @@ export async function applyOrderTransition(
           "У заказа несколько активных доставок; требуется исправление данных"
         );
       }
-      if (deliveryRows.rows.length === 0 && courierCompleting) {
+      if (deliveryRows.rows.length === 0 && from === "IN_DELIVERY") {
         throw new LifecycleError(
           "DELIVERY_ASSIGNMENT_REQUIRED",
-          "Подтвердить доставку может только назначенный курьер"
+          courierCompleting
+            ? "Подтвердить доставку может только курьер с активным назначением"
+            : "Нельзя подтвердить доставку без активного назначения курьера"
         );
       }
       if (deliveryRows.rows.length === 1) {
@@ -521,6 +539,12 @@ export async function applyOrderTransition(
           );
         }
         const delivery = deliveryRows.rows[0];
+        if (from === "IN_DELIVERY" && !["picked_up", "on_the_way"].includes(delivery.status)) {
+          throw new LifecycleError(
+            "DELIVERY_INVARIANT_VIOLATION",
+            "Курьер ещё не забрал заказ; подтвердить доставку нельзя"
+          );
+        }
         const deliveryUpdate = await client.query(
           `UPDATE public.deliveries
               SET status = 'delivered',
@@ -528,7 +552,7 @@ export async function applyOrderTransition(
                   courier_earnings = COALESCE(cost, 0),
                   updated_at = now()
             WHERE id = $1::uuid
-              AND status IN ('assigned', 'picked_up', 'on_the_way')
+              AND status IN ('picked_up', 'on_the_way')
             RETURNING id::text`,
           [delivery.id]
         );
@@ -542,6 +566,17 @@ export async function applyOrderTransition(
       }
     }
 
+    // До передачи в курьерскую доставку проверяем те же обязательные
+    // данные, которые затем потребует assign_order_delivery. Иначе заказ
+    // зависнет в IN_DELIVERY без возможности назначить курьера.
+    if (from === "READY" && input.to === "IN_DELIVERY") {
+      if ((order.delivery_type ?? "delivery") !== "delivery") {
+        throw new LifecycleError("DELIVERY_INVARIANT_VIOLATION", "Курьерская доставка не соответствует типу получения заказа");
+      }
+      if (!String(order.delivery_address ?? "").trim()) {
+        throw new LifecycleError("DELIVERY_ADDRESS_REQUIRED", "Укажите полный адрес доставки до передачи заказа курьеру");
+      }
+    }
     // --- 4. Атомарное изменение (CAS) ---
     const updates: Record<string, unknown> = { status: input.to };
     if (input.to === "CONFIRMED") updates.confirmed_at = new Date().toISOString();
@@ -728,6 +763,32 @@ export async function checkReadyGate(
     // handoff выполняется после READY — не блокирует готовность
     if (row.stage_key === "handoff") continue;
     if (!row.is_done) missing.push(row.label);
+  }
+
+  // Если к заказу привязаны производственные партии, каждая должна быть
+  // закрыта с фактическим выходом. Проверка выполняется внутри транзакции
+  // lifecycle и потому защищает все входы в READY, включая общий PATCH API.
+  const batches = await client.query(
+    `SELECT id::text, status, actual_qty, actual_unit
+       FROM public.recipe_production_batches
+      WHERE order_id = $1::uuid`,
+    [orderId]
+  );
+  for (const batch of batches.rows as Array<{
+    id: string;
+    status: string;
+    actual_qty: number | string | null;
+    actual_unit: string | null;
+  }>) {
+    // Cancelled batches are terminal and no longer represent production work.
+    if (batch.status === "cancelled") continue;
+    if (
+      batch.status !== "completed" ||
+      batch.actual_qty === null ||
+      !String(batch.actual_unit ?? "").trim()
+    ) {
+      missing.push(`Производственная партия ${batch.id.slice(0, 8)} — не завершена или не указан фактический выход`);
+    }
   }
 
   const photoRequired = readyPhotoRequiredForCategory(categorySlug);

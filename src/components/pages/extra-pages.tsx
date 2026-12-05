@@ -196,9 +196,39 @@ export function ReadyMadePage() {
 }
 
 export function TendersPage() {
-  const navigate = useAppStore((s) => s.navigate);
   const [showForm, setShowForm] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [mineOnly, setMineOnly] = useState(false);
+  const [viewingBidsFor, setViewingBidsFor] = useState<string | null>(null);
+  const [tenderBids, setTenderBids] = useState<Array<{ id: string; confectionerName: string; price: number; message: string | null; status: string; createdAt: string }>>([]);
+  const [bidsLoading, setBidsLoading] = useState(false);
+  const [tenders, setTenders] = useState<Array<{
+    id: string;
+    userId: string;
+    message: string | null;
+    guestCount: number | null;
+    budget: number | null;
+    deadline: string | null;
+    city: string | null;
+    category: string | null;
+    status: string;
+    responsesCount: number;
+    createdAt: string;
+  }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [bidTarget, setBidTarget] = useState<string | null>(null);
+  const [bidPrice, setBidPrice] = useState("");
+  const [bidMessage, setBidMessage] = useState("");
+  const [form, setForm] = useState({
+    title: "",
+    city: "",
+    budget: "",
+    deadline: "",
+    category: "wedding",
+    guestCount: "",
+    description: "",
+  });
 
   const categories = [
     { id: "all", label: "Все тендеры" },
@@ -209,313 +239,306 @@ export function TendersPage() {
     { id: "holiday", label: "Праздники" },
   ];
 
-  const tenders = [
-    {
-      id: "t1",
-      title: "Свадебный торт на 100 человек",
-      company: "Семья Ивановых",
-      city: "Москва",
-      budget: "30 000 — 50 000 ₽",
-      deadline: "2026-07-20",
-      responses: 8,
-      category: "wedding",
-      description: "Ищем кондитера для свадебного торта на 100 человек. 3 яруса, белый с золотом, свежие цветы. Нужна дегустация 2-3 начинок. Доставка в центр Москвы 20 июля, установка с 14:00.",
-      postedAt: "2 часа назад",
-      isHot: true,
-    },
-    {
-      id: "t2",
-      title: "Корпоративные капкейки на 200 шт",
-      company: "ООО «Технополис»",
-      city: "Москва",
-      budget: "20 000 — 35 000 ₽",
-      deadline: "2026-07-15",
-      responses: 12,
-      category: "corporate",
-      description: "Корпоративный заказ на 200 капкейков с логотипом компании (печать на вафельной бумаге). Доставка в офис на Кутузовском 20 июля к 10:00. Оплата по счёту с НДС.",
-      postedAt: "5 часов назад",
-      isHot: true,
-    },
-    {
-      id: "t3",
-      title: "Торты для ивента 5 шт",
-      company: "Event-агентство «Праздник»",
-      city: "Санкт-Петербург",
-      budget: "40 000 — 60 000 ₽",
-      deadline: "2026-08-01",
-      responses: 5,
-      category: "event",
-      description: "5 разных тортов для гастрономического фестиваля «Вкус России». Тематика — русская кухня: медовик, наполеон, прага, птичье молоко, киевский. Каждый торт на 30-40 порций.",
-      postedAt: "1 день назад",
-      isHot: false,
-    },
-    {
-      id: "t4",
-      title: "Торт на день рождения ребёнка (Дракон)",
-      company: "Семья Петровых",
-      city: "Казань",
-      budget: "8 000 — 15 000 ₽",
-      deadline: "2026-07-10",
-      responses: 4,
-      category: "private",
-      description: "Торт на 6 лет сыну в тематике драконов. 2 кг, фото-референт прилагается. Начинка — шоколад + вишня. Самовывоз или доставка в Советский район Казани.",
-      postedAt: "1 день назад",
-      isHot: false,
-    },
-    {
-      id: "t5",
-      title: "Праздничные наборы к 8 марта (50 боксов)",
-      company: "ООО «Женский клуб»",
-      city: "Екатеринбург",
-      budget: "50 000 — 80 000 ₽",
-      deadline: "2026-03-05",
-      responses: 7,
-      category: "holiday",
-      description: "50 подарочных боксов к 8 марта: макаронс (3 шт), шоколадные конфеты (5 шт), мини-торт (300г). Фирменная упаковка с лентой. Доставка 5 марта до 18:00.",
-      postedAt: "2 дня назад",
-      isHot: false,
-    },
-    {
-      id: "t6",
-      title: "Бенто-торты на корпоратив (30 шт)",
-      company: "IT-компания «Код»",
-      city: "Новосибирск",
-      budget: "25 000 — 40 000 ₽",
-      deadline: "2026-07-25",
-      responses: 6,
-      category: "corporate",
-      description: "30 бенто-тортов с поздравительными надписями для сотрудников. Дизайн — минимализм, пастельные тона. 4 разных начинки. Доставка в офис 25 июля к 12:00.",
-      postedAt: "3 дня назад",
-      isHot: false,
-    },
-    {
-      id: "t7",
-      title: "Торт-цифра на юбилей (60 лет)",
-      company: "Семья Сидоровых",
-      city: "Краснодар",
-      budget: "12 000 — 20 000 ₽",
-      deadline: "2026-07-18",
-      responses: 3,
-      category: "private",
-      description: "Торт в форме цифр «60», 4 кг. Зеркальная глазурь, золотистый декор. Начинка — сникерс (арахис + карамель). Доставка в центр Краснодара 18 июля к 19:00.",
-      postedAt: "3 дня назад",
-      isHot: false,
-    },
-    {
-      id: "t8",
-      title: "Десерт-бар на конференцию 300 человек",
-      company: "Конференция «Цифровой маркетинг 2026»",
-      city: "Москва",
-      budget: "80 000 — 150 000 ₽",
-      deadline: "2026-09-15",
-      responses: 9,
-      category: "event",
-      description: "Десерт-бар на 300 гостей: мини-пирожные (5 видов), макаронс (4 вкуса), шоколадные трюфели, фруктовые тарталетки. Брендирование под спонсора. Установка 15 сентября с 8:00.",
-      postedAt: "4 дня назад",
-      isHot: true,
-    },
-  ];
+  const loadTenders = async (onlyMine = mineOnly) => {
+    setLoading(true);
+    try {
+      const headers = await getSessionAuthHeaders();
+      const response = await fetch(`/api/tenders?limit=100${onlyMine ? "&mine=1" : ""}`, {
+        headers,
+        credentials: "include",
+        cache: "no-store",
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Не удалось загрузить тендеры");
+      setTenders(Array.isArray(payload.tenders) ? payload.tenders : []);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка загрузки тендеров");
+      setTenders([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadTenders();
+  }, []);
+
+  const loadBids = async (tenderId: string) => {
+    setViewingBidsFor(tenderId);
+    setBidsLoading(true);
+    try {
+      const headers = await getSessionAuthHeaders();
+      const response = await fetch(`/api/tenders/${encodeURIComponent(tenderId)}/bid`, { headers, credentials: "include", cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Не удалось загрузить отклики");
+      setTenderBids(Array.isArray(payload.bids) ? payload.bids : []);
+    } catch (error) {
+      setTenderBids([]);
+      toast.error(error instanceof Error ? error.message : "Ошибка загрузки откликов");
+    } finally {
+      setBidsLoading(false);
+    }
+  };
+
+  const publishTender = async () => {
+    if (!form.title.trim() || !form.city.trim() || !form.description.trim() || !form.deadline) {
+      toast.error("Заполните название, город, описание и срок исполнения");
+      return;
+    }
+    const budget = form.budget.trim() ? Number(form.budget) : null;
+    const guestCount = form.guestCount.trim() ? Number(form.guestCount) : null;
+    if (budget !== null && (!Number.isFinite(budget) || budget < 0 || budget > 10_000_000)) {
+      toast.error("Проверьте бюджет: допустимо от 0 до 10 000 000 ₽");
+      return;
+    }
+    if (guestCount !== null && (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 1000)) {
+      toast.error("Количество персон должно быть целым числом от 1 до 1000");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const headers = await getSessionAuthHeaders(undefined, { json: true });
+      const response = await fetch("/api/tenders", {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({
+          message: `${form.title.trim()}\n\n${form.description.trim()}`,
+          city: form.city.trim(),
+          budget,
+          deadline: (() => { const date = new Date(`${form.deadline}T23:59:59`); if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error("Срок исполнения должен быть в будущем"); return date.toISOString(); })(),
+          category: form.category,
+          guestCount,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Не удалось создать тендер");
+      toast.success("Тендер опубликован");
+      setForm({ title: "", city: "", budget: "", deadline: "", category: "wedding", guestCount: "", description: "" });
+      setShowForm(false);
+      await loadTenders(mineOnly);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка публикации тендера");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submitBid = async () => {
+    if (!bidTarget) return;
+    const price = Number(bidPrice);
+    if (!Number.isFinite(price) || price <= 0 || price > 10_000_000) {
+      toast.error("Укажите цену от 1 до 10 000 000 ₽");
+      return;
+    }
+    try {
+      const headers = await getSessionAuthHeaders(undefined, { json: true });
+      const response = await fetch(`/api/tenders/${encodeURIComponent(bidTarget)}/bid`, {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({ price, message: bidMessage.trim() || undefined }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Не удалось отправить отклик");
+      toast.success("Отклик сохранён");
+      setBidTarget(null);
+      setBidPrice("");
+      setBidMessage("");
+      await loadTenders();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка отправки отклика");
+    }
+  };
 
   const filteredTenders = activeCategory === "all"
     ? tenders
-    : tenders.filter(t => t.category === activeCategory);
+    : tenders.filter((t) => t.category === activeCategory);
 
   return (
     <div className="container mx-auto px-4 py-6 lg:py-10 max-w-6xl">
-      {/* ===== HERO ===== */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
           <Badge className="mb-3 bg-purple-100 text-purple-800 border-purple-200">
-            <TrendingUp className="h-3 w-3 mr-1" />
-            Тендеры
+            <TrendingUp className="h-3 w-3 mr-1" /> Тендеры
           </Badge>
-          <h1 className="font-display text-2xl lg:text-4xl font-bold mb-2">
-            Тендеры на кондитерские изделия
-          </h1>
+          <h1 className="font-display text-2xl lg:text-4xl font-bold mb-2">Тендеры на кондитерские изделия</h1>
           <p className="text-muted-foreground text-lg max-w-2xl">
-            Корпоративные и частные заказы большого объёма. Откликайтесь на
-            тендеры и получайте крупные заказы от проверенных заказчиков.
+            Реальные заказы покупателей и организаций. Предлагайте цену и договаривайтесь об исполнении.
           </p>
         </div>
-        <Button onClick={() => setShowForm(!showForm)} size="lg">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => { const next = !mineOnly; setMineOnly(next); setViewingBidsFor(null); setTenderBids([]); void loadTenders(next); }} size="lg">{mineOnly ? "Все тендеры" : "Мои тендеры"}</Button>
+          <Button onClick={() => setShowForm((value) => !value)} size="lg">
           {showForm ? "Скрыть форму" : "+ Создать тендер"}
-        </Button>
+          </Button>
+        </div>
       </div>
 
-      {/* ===== STATS ===== */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        {[
-          { label: "Активных тендеров", value: tenders.length, icon: TrendingUp },
-          { label: "Откликов сегодня", value: 47, icon: Users },
-          { label: "Средний бюджет", value: "35 000 ₽", icon: CreditCard },
-          { label: "Конверсия в заказ", value: "32%", icon: Award },
-        ].map((s, i) => {
-          const Icon = s.icon;
-          return (
-            <Card key={i} className="p-4 text-center">
-              <Icon className="h-5 w-5 mx-auto mb-2 text-primary" />
-              <div className="font-display text-xl lg:text-2xl font-bold">{s.value}</div>
-              <div className="text-xs text-muted-foreground">{s.label}</div>
-            </Card>
-          );
-        })}
+      <div className="grid grid-cols-2 lg:grid-cols-2 gap-3 mb-6">
+        <Card className="p-4 text-center">
+          <TrendingUp className="h-5 w-5 mx-auto mb-2 text-primary" />
+          <div className="font-display text-xl lg:text-2xl font-bold">{tenders.length}</div>
+          <div className="text-xs text-muted-foreground">Активных тендеров</div>
+        </Card>
+        <Card className="p-4 text-center">
+          <Users className="h-5 w-5 mx-auto mb-2 text-primary" />
+          <div className="font-display text-xl lg:text-2xl font-bold">{tenders.reduce((sum, tender) => sum + tender.responsesCount, 0)}</div>
+          <div className="text-xs text-muted-foreground">Сохранённых откликов</div>
+        </Card>
       </div>
 
-      {/* ===== CREATE FORM ===== */}
       {showForm && (
         <Card className="p-6 mb-6 border-primary/30">
           <h3 className="font-display font-semibold mb-4 text-lg">Новый тендер</h3>
           <div className="grid sm:grid-cols-2 gap-3 mb-3">
             <div>
-              <Label className="text-sm">Название тендера *</Label>
-              <Input placeholder="Торт на свадьбу 100 чел." className="mt-1" />
+              <Label>Название тендера *</Label>
+              <Input value={form.title} onChange={(e) => setForm((v) => ({ ...v, title: e.target.value }))} placeholder="Торт на свадьбу на 100 персон" className="mt-1" />
             </div>
             <div>
-              <Label className="text-sm">Город *</Label>
-              <Input placeholder="Москва" className="mt-1" />
+              <Label>Город *</Label>
+              <Input value={form.city} onChange={(e) => setForm((v) => ({ ...v, city: e.target.value }))} placeholder="Казань" className="mt-1" />
             </div>
             <div>
-              <Label className="text-sm">Бюджет</Label>
-              <Input placeholder="30 000 — 50 000 ₽" className="mt-1" />
+              <Label>Бюджет, ₽</Label>
+              <Input type="number" min="0" max="10000000" value={form.budget} onChange={(e) => setForm((v) => ({ ...v, budget: e.target.value }))} placeholder="30000" className="mt-1" />
             </div>
             <div>
-              <Label className="text-sm">Срок исполнения *</Label>
-              <Input type="date" className="mt-1" />
+              <Label>Срок исполнения *</Label>
+              <Input type="date" value={form.deadline} onChange={(e) => setForm((v) => ({ ...v, deadline: e.target.value }))} className="mt-1" />
             </div>
             <div>
-              <Label className="text-sm">Категория</Label>
-              <select className="mt-1 w-full px-3 py-2 rounded-md border border-input bg-background text-sm">
-                <option value="wedding">Свадьба</option>
-                <option value="corporate">Корпоратив</option>
-                <option value="event">Ивент</option>
-                <option value="private">Частный заказ</option>
-                <option value="holiday">Праздник</option>
+              <Label>Категория</Label>
+              <select value={form.category} onChange={(e) => setForm((v) => ({ ...v, category: e.target.value }))} className="mt-1 w-full px-3 py-2 rounded-md border border-input bg-background text-sm">
+                {categories.filter((category) => category.id !== "all").map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
               </select>
             </div>
             <div>
-              <Label className="text-sm">Количество персон / штук</Label>
-              <Input placeholder="100 человек / 200 шт" className="mt-1" />
+              <Label>Количество персон / изделий</Label>
+              <Input type="number" min="1" max="1000" value={form.guestCount} onChange={(e) => setForm((v) => ({ ...v, guestCount: e.target.value }))} placeholder="100" className="mt-1" />
             </div>
           </div>
-          <div className="mb-3">
-            <Label className="text-sm">Описание *</Label>
-            <Textarea
-              rows={4}
-              placeholder="Подробно опишите, что нужно: тематика, дизайн, начинки, особенности доставки, бюджет..."
-              className="mt-1"
-            />
-          </div>
           <div className="mb-4">
-            <Label className="text-sm">Фото-референс (необязательно)</Label>
-            <Input type="file" accept="image/*" multiple className="mt-1" />
+            <Label>Описание *</Label>
+            <Textarea rows={4} value={form.description} onChange={(e) => setForm((v) => ({ ...v, description: e.target.value }))} placeholder="Тематика, дизайн, начинки, доставка и другие требования..." className="mt-1" />
           </div>
           <div className="flex gap-2">
-            <Button
-              onClick={() => {
-                toast.success("Тендер создан!", {
-                  description: "Кондитеры получат уведомление о новом тендере в течение 5 минут",
-                });
-                setShowForm(false);
-              }}
-            >
-              Опубликовать тендер
+            <Button onClick={() => void publishTender()} disabled={submitting}>
+              {submitting ? "Публикуем…" : "Опубликовать тендер"}
             </Button>
-            <Button variant="outline" onClick={() => setShowForm(false)}>
-              Отмена
-            </Button>
+            <Button variant="outline" onClick={() => setShowForm(false)} disabled={submitting}>Отмена</Button>
           </div>
         </Card>
       )}
 
-      {/* ===== CATEGORY FILTERS ===== */}
       <div className="flex flex-wrap gap-2 mb-6">
-        {categories.map(cat => {
-          const isActive = activeCategory === cat.id;
-          const count = cat.id === "all"
-            ? tenders.length
-            : tenders.filter(t => t.category === cat.id).length;
+        {categories.map((category) => {
+          const isActive = activeCategory === category.id;
+          const count = category.id === "all" ? tenders.length : tenders.filter((t) => t.category === category.id).length;
           return (
-            <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                isActive
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted hover:bg-muted/70 text-muted-foreground"
-              }`}
-            >
-              {cat.label}
-              <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-                isActive ? "bg-primary-foreground/20" : "bg-background/70"
-              }`}>{count}</span>
+            <button key={category.id} onClick={() => setActiveCategory(category.id)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${isActive ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70 text-muted-foreground"}`}>
+              {category.label}
+              <span className={`text-xs px-1.5 py-0.5 rounded-full ${isActive ? "bg-primary-foreground/20" : "bg-background/70"}`}>{count}</span>
             </button>
           );
         })}
       </div>
 
-      {/* ===== TENDERS LIST ===== */}
-      <div className="space-y-4">
-        {filteredTenders.map((t) => (
-          <Card key={t.id} className={`p-5 hover:shadow-lg transition-shadow ${t.isHot ? "border-purple-200 bg-purple-50/30" : ""}`}>
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  {t.isHot && (
-                    <Badge className="bg-red-500/10 text-red-600 border-red-500/20">
-                      🔥 Горячий
-                    </Badge>
-                  )}
-                  <h3 className="font-display font-semibold text-lg">{t.title}</h3>
-                  <Badge variant="secondary">{t.responses} откликов</Badge>
+      {loading ? (
+        <Card className="p-8 text-center text-muted-foreground">Загружаем реальные тендеры…</Card>
+      ) : filteredTenders.length === 0 ? (
+        <Card className="p-8 text-center">
+          <h3 className="font-semibold mb-2">Пока нет активных тендеров</h3>
+          <p className="text-sm text-muted-foreground">Создайте первый тендер или загляните позже.</p>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {filteredTenders.map((tender) => {
+            const title = tender.message?.split("\n")[0] || "Запрос на кондитерские изделия";
+            const description = tender.message?.split("\n").slice(1).join("\n").trim() || tender.message || "";
+            return (
+              <Card key={tender.id} className="p-5 hover:shadow-lg transition-shadow">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                      <h3 className="font-display font-semibold text-lg">{title}</h3>
+                      <Badge variant="secondary">{tender.responsesCount} откликов</Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-3 leading-relaxed whitespace-pre-line">{description}</p>
+                    <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                      {tender.guestCount && <span className="flex items-center gap-1"><Users className="h-4 w-4" />{tender.guestCount} персон / изделий</span>}
+                      {tender.city && <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{tender.city}</span>}
+                      {tender.deadline && <span className="flex items-center gap-1"><Clock className="h-4 w-4" />до {new Date(tender.deadline).toLocaleDateString("ru-RU")}</span>}
+                      <span className="text-xs">опубликован {new Date(tender.createdAt).toLocaleDateString("ru-RU")}</span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 sm:min-w-[140px]">
+                    <div className="text-xs text-muted-foreground">Бюджет</div>
+                    <div className="font-display font-bold text-lg mb-2">{tender.budget !== null ? formatCurrency(tender.budget) : "По договорённости"}</div>
+                    {mineOnly ? (
+                      <Button size="sm" variant="outline" className="w-full" onClick={() => void loadBids(tender.id)}>Посмотреть отклики</Button>
+                    ) : (
+                      <Button size="sm" className="w-full" onClick={() => setBidTarget(tender.id)}>Откликнуться</Button>
+                    )}
+                  </div>
                 </div>
-                <p className="text-sm text-muted-foreground mb-3 leading-relaxed">{t.description}</p>
-                <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <Users className="h-4 w-4" />
-                    {t.company}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-4 w-4" />
-                    {t.city}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Clock className="h-4 w-4" />
-                    до {t.deadline}
-                  </span>
-                  <span className="flex items-center gap-1 text-xs">
-                    опубликован {t.postedAt}
-                  </span>
-                </div>
-              </div>
-              <div className="text-right shrink-0 sm:min-w-[140px]">
-                <div className="text-xs text-muted-foreground">Бюджет</div>
-                <div className="font-display font-bold text-lg mb-2">{t.budget}</div>
-                <Button size="sm" className="w-full">
-                  Откликнуться
-                </Button>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
-      {/* ===== INFO ===== */}
+      {viewingBidsFor && mineOnly && (
+        <Card className="p-5 mt-5 border-primary/30">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h3 className="font-semibold">Отклики на мой тендер</h3>
+            <Button size="sm" variant="outline" onClick={() => { setViewingBidsFor(null); setTenderBids([]); }}>Закрыть</Button>
+          </div>
+          {bidsLoading ? <p className="text-sm text-muted-foreground">Загружаем отклики…</p> : tenderBids.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Пока нет предложений от кондитеров.</p>
+          ) : (
+            <div className="space-y-3">{tenderBids.map((bid) => (
+              <div key={bid.id} className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 rounded-lg border p-3">
+                <div><div className="font-semibold">{bid.confectionerName}</div><div className="text-sm text-muted-foreground whitespace-pre-line">{bid.message || "Без комментария"}</div><div className="text-xs text-muted-foreground mt-1">{new Date(bid.createdAt).toLocaleString("ru-RU")}</div></div>
+                <div className="font-semibold whitespace-nowrap">{formatCurrency(bid.price)}</div>
+              </div>
+            ))}</div>
+          )}
+        </Card>
+      )}
+
+      {bidTarget && (
+        <Card className="p-5 mt-5 border-primary/30">
+          <h3 className="font-semibold mb-3">Ваше предложение по тендеру</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Цена, ₽ *</Label>
+              <Input type="number" min="1" max="10000000" value={bidPrice} onChange={(e) => setBidPrice(e.target.value)} placeholder="25000" />
+            </div>
+            <div>
+              <Label>Комментарий</Label>
+              <Input value={bidMessage} onChange={(e) => setBidMessage(e.target.value)} placeholder="Сроки, условия, варианты…" />
+            </div>
+          </div>
+          <div className="flex gap-2 mt-3">
+            <Button onClick={() => void submitBid()}>Отправить отклик</Button>
+            <Button variant="outline" onClick={() => setBidTarget(null)}>Отмена</Button>
+          </div>
+        </Card>
+      )}
+
       <Card className="p-6 mt-8 bg-primary/5 border-primary/20">
         <h2 className="font-display text-xl font-bold mb-3">Как работают тендеры</h2>
         <div className="grid sm:grid-cols-3 gap-4">
           {[
-            { num: "1", title: "Опубликуйте тендер", text: "Опишите подробно, что нужно. Приложите фото-референс, укажите бюджет и сроки. Это бесплатно." },
-            { num: "2", title: "Получайте отклики", text: "Кондитеры присылают предложения с ценой, портфолио и условиями. Обычно 5–15 откликов в течение 24 часов." },
-            { num: "3", title: "Выберите исполнителя", text: "Сравните отклики, посмотрите портфолио, пообщайтесь в чате. Выберите лучшего и заключите сделку через эскроу." },
+            { num: "1", title: "Опубликуйте тендер", text: "Опишите заказ, укажите город, бюджет и сроки." },
+            { num: "2", title: "Получайте отклики", text: "Подтверждённые кондитеры сохраняют предложения с ценой и условиями." },
+            { num: "3", title: "Выберите исполнителя", text: "Сравните предложения и продолжите согласование заказа." },
           ].map((step) => (
             <div key={step.num} className="flex items-start gap-3">
-              <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shrink-0">
-                {step.num}
-              </div>
-              <div>
-                <div className="font-semibold text-sm mb-1">{step.title}</div>
-                <div className="text-xs text-muted-foreground leading-relaxed">{step.text}</div>
-              </div>
+              <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shrink-0">{step.num}</div>
+              <div><div className="font-semibold text-sm mb-1">{step.title}</div><div className="text-xs text-muted-foreground leading-relaxed">{step.text}</div></div>
             </div>
           ))}
         </div>
@@ -1454,7 +1477,7 @@ export function CheckoutPage() {
   // «Перейти к оформлению заказа» во вкладке «Предложения кондитеров»).
   const pendingNegotiationId = useAppStore((s) => s.pendingNegotiationId);
   const [step, setStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "cash" | "split">("card");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "sbp">("card");
   // Получение: доставка / самовывоз (уходит в POST /api/checkout как deliveryType)
   const [deliveryType, setDeliveryType] = useState<"delivery" | "pickup">("delivery");
   // Данные получателя (controlled — уходят в POST /api/checkout как customerName/customerPhone)
@@ -1909,8 +1932,7 @@ export function CheckoutPage() {
               <div className="space-y-2">
                 {[
                   { id: "card" as const, label: "Банковской картой онлайн", desc: "Visa, Mastercard, Мир — редирект на защищённую страницу" },
-                  { id: "split" as const, label: "СБП — Система быстрых платежей", desc: "Перевод по QR-коду" },
-                  { id: "cash" as const, label: "Наличными при получении", desc: "Доступно при доставке курьером" },
+                  { id: "sbp" as const, label: "СБП — Система быстрых платежей", desc: "Оплата через защищённую страницу YooKassa" },
                 ].map((m) => (
                   <button
                     key={m.id}

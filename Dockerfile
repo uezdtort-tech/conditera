@@ -21,10 +21,10 @@
 # без rate-limit 429 Docker Hub, на который ловил CI). oven/bun публичных зеркал не
 # имеет — bun-CLI ставится из npm registry поверх node (musl-бинарь @oven/…-musl).
 # merge с origin/main (Dependabot PR #10/#11): node 20 → 26, зеркало ECR сохранено.
-FROM public.ecr.aws/docker/library/node:26-alpine AS deps
+FROM public.ecr.aws/docker/library/node:26.14.0-alpine AS deps
 WORKDIR /app
 
-RUN npm install -g bun@1 && bun --version
+RUN test "$(node --version)" = "v26.14.0" && test "$(npm --version)" = "11.21.3" && npm install -g bun@1 && bun --version
 
 COPY package.json bun.lock ./
 COPY .npmrc* ./
@@ -34,25 +34,34 @@ COPY .npmrc* ./
 RUN bun install --frozen-lockfile
 
 # --- Этап 2: Build ---
-FROM public.ecr.aws/docker/library/node:26-alpine AS builder
+FROM public.ecr.aws/docker/library/node:26.14.0-alpine AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# pay4: идентификация версии образа (передаётся из CI как GIT_SHA=${{ github.sha }})
+# Публичные переменные Next.js встраиваются в клиентский bundle на этапе build.
+# Они не являются секретами; service-role/JWT/payment secrets сюда не передавать.
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
 ARG GIT_SHA=unknown
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
+ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
 ENV APP_VERSION=${GIT_SHA}
 
-# Собираем Next.js со standalone-выходом (см. next.config.ts: output: "standalone")
+# Не выпускаем образ с пустой публичной конфигурацией Supabase.
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+RUN test -n "$NEXT_PUBLIC_APP_URL" \
+ && test -n "$NEXT_PUBLIC_SUPABASE_URL" \
+ && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
+ && npm run build
 
 # --- Этап 3: Migrator (одноразовый init-контейнер) ---
 # Запускается перед web, применяет SQL миграции через psql и завершается.
-# Использует postgres:18-alpine чтобы был psql клиент (merge с origin/main,
-# Dependabot PR #4: 16 → 18; зеркало ECR сохранено).
-FROM public.ecr.aws/docker/library/postgres:18-alpine AS migrator
+# Использует PostgreSQL 17 client image для согласования с единственным PG17.12 runtime.
+FROM public.ecr.aws/docker/library/postgres:17-alpine AS migrator
 WORKDIR /migrations
 
 # Копируем все SQL миграции
@@ -67,7 +76,7 @@ RUN chmod +x /docker-entrypoint-initdb.d/01-apply-migrations.sh
 ENTRYPOINT ["sh", "/docker-entrypoint-initdb.d/01-apply-migrations.sh"]
 
 # --- Этап 4: Production runner ---
-FROM public.ecr.aws/docker/library/node:26-alpine AS runner
+FROM public.ecr.aws/docker/library/node:26.14.0-alpine AS runner
 WORKDIR /app
 
 # Версия образа (commit SHA) — видна в /api/health
@@ -82,12 +91,17 @@ ENV HOSTNAME="0.0.0.0"
 # Создаём непривилегированного пользователя
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs && \
-    apk add --no-cache dumb-init openssl wget
+    apk add --no-cache dumb-init openssl wget postgresql17-client && \
+    PG_DUMP_MAJOR="$(pg_dump --version | awk '{print $NF}' | cut -d. -f1)" && \
+    PSQL_MAJOR="$(psql --version | awk '{print $NF}' | cut -d. -f1)" && \
+    test "$PG_DUMP_MAJOR" = 17 && \
+    test "$PSQL_MAJOR" = 17
 
 # Standalone-сборка Next.js содержит только нужные node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/ops/backup-verify-restore.mjs ./scripts/ops/backup-verify-restore.mjs
 
 # Supabase JS клиент (для runtime запросов к БД)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@supabase ./node_modules/@supabase

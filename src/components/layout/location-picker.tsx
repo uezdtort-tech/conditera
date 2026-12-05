@@ -1,202 +1,222 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { MapPin, Navigation, Search, Check } from "lucide-react";
-import { useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MapPin, Navigation, Search, Check, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
-import { confectionerServesCity } from "@/lib/finance";
+import type { City, StoredCity } from "@/types/city";
 
-const POPULAR_CITIES = [
-  "Москва",
-  "Санкт-Петербург",
-  "Тула",
-  "Новосибирск",
-  "Екатеринбург",
-  "Казань",
-  "Нижний Новгород",
-  "Краснодар",
-  "Вологда",
-  "Самара",
-];
+const STORAGE_KEYS = {
+  id: "selected_city_id",
+  name: "selected_city_name",
+  slug: "selected_city_slug",
+};
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+function readStoredCity(): StoredCity | null {
+  try {
+    const name = localStorage.getItem(STORAGE_KEYS.name);
+    const id = localStorage.getItem(STORAGE_KEYS.id);
+    const slug = localStorage.getItem(STORAGE_KEYS.slug);
+    if (!name || !slug) return null;
+    return { id: id || slug, name, slug };
+  } catch { return null; }
+}
+
+function persistCity(city: StoredCity) {
+  try {
+    const recent = JSON.parse(localStorage.getItem("selected_city_recent") || "[]") as StoredCity[];
+    const next = [city, ...recent.filter((item) => item.slug !== city.slug)].slice(0, 5);
+    localStorage.setItem("selected_city_recent", JSON.stringify(next));
+    localStorage.setItem(STORAGE_KEYS.id, city.id);
+    localStorage.setItem(STORAGE_KEYS.name, city.name);
+    localStorage.setItem(STORAGE_KEYS.slug, city.slug);
+  } catch { /* Private browsing may disable storage; cookie remains best-effort. */ }
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${STORAGE_KEYS.id}=${encodeURIComponent(city.id)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+  document.cookie = `${STORAGE_KEYS.name}=${encodeURIComponent(city.name)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+  document.cookie = `${STORAGE_KEYS.slug}=${encodeURIComponent(city.slug)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+}
 
 export function LocationPicker() {
   const userCity = useAppStore((s) => s.userCity);
   const setUserCity = useAppStore((s) => s.setUserCity);
-  const detectUserLocation = useAppStore((s) => s.detectUserLocation);
-  const confectioners = useAppStore((s) => s.confectioners);
-
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [majorCities, setMajorCities] = useState<City[]>([]);
+  const [recentCities, setRecentCities] = useState<StoredCity[]>([]);
+  const [results, setResults] = useState<City[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [suggestedCity, setSuggestedCity] = useState<City | null>(null);
+  const [initialized, setInitialized] = useState(false);
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Города, где есть кондитеры
-  const availableCities = Array.from(
-    new Set(
-      confectioners.flatMap((c) => [
-        c.city,
-        ...(c.location.deliveryCities || []),
-      ])
-    )
-  ).filter(Boolean);
-
-  const filteredCities = availableCities.filter((city) =>
-    city.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const handleDetect = async () => {
-    toast.info("Определяем местоположение...");
-    await detectUserLocation();
-    toast.success("Местоположение определено", {
-      description: userCity ? `Ваш город: ${userCity}` : undefined,
-    });
+  const applyCity = useCallback((city: Pick<City, "id" | "name" | "slug">, source: "manual" | "geo" | "ip") => {
+    persistCity(city);
+    try { setRecentCities(JSON.parse(localStorage.getItem("selected_city_recent") || "[]")); } catch { setRecentCities([]); }
+    setUserCity(city.name);
+    setSuggestedCity(null);
     setOpen(false);
-  };
+    setQuery("");
+    toast.success(source === "manual" ? `Город изменён на ${city.name}` : `Город подтверждён: ${city.name}`);
+  }, [setUserCity]);
 
-  const handleSelectCity = (city: string) => {
-    setUserCity(city);
-    const count = confectioners.filter((c) => confectionerServesCity(c, city)).length;
-    toast.success(`Город: ${city}`, {
-      description: `Найдено кондитеров: ${count}`,
-    });
-    setOpen(false);
-    setSearch("");
-  };
+  const detectAutomatically = useCallback(async (silent = false) => {
+    setDetecting(true);
+    try {
+      let detected: City | null = null;
+      if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+        try {
+          const position = await new Promise<GeolocationPosition>((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 })
+          );
+          const response = await fetch("/api/geo/reverse", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+          });
+          if (response.ok) {
+            const payload = await response.json();
+            detected = payload.data?.city ?? null;
+          }
+        } catch { /* Permission denied, timeout, or reverse lookup failure: continue with IP. */ }
+      }
+      let source: "geo" | "ip" = "geo";
+      if (!detected) {
+        source = "ip";
+        const response = await fetch("/api/geo/ip", { cache: "no-store" });
+        if (response.ok) {
+          const payload = await response.json();
+          detected = payload.data?.city ?? null;
+          if (!detected && payload.data?.fallback) {
+            const fallbackResponse = await fetch(`/api/cities/search?q=${encodeURIComponent(payload.data.fallback.name)}&limit=1`);
+            if (fallbackResponse.ok) detected = (await fallbackResponse.json()).data?.[0] ?? null;
+          }
+        }
+      }
+      if (detected) {
+        if (silent) setSuggestedCity(detected);
+        else applyCity(detected, source);
+      } else if (!silent) {
+        toast.error("Не удалось определить город. Выберите его вручную.");
+      }
+    } catch {
+      if (!silent) toast.error("Не удалось определить город. Проверьте подключение или выберите город вручную.");
+    } finally { setDetecting(false); }
+  }, [applyCity]);
+
+  useEffect(() => {
+    let cancelled = false;
+    try { setRecentCities(JSON.parse(localStorage.getItem("selected_city_recent") || "[]")); } catch { setRecentCities([]); }
+    const saved = readStoredCity();
+    if (saved) {
+      setUserCity(saved.name);
+      setInitialized(true);
+    } else {
+      setInitialized(true);
+      void detectAutomatically(true);
+    }
+    fetch("/api/cities/major")
+      .then((r) => r.ok ? r.json() : Promise.reject())
+      .then((payload) => { if (!cancelled) setMajorCities(Array.isArray(payload.data) ? payload.data : []); })
+      .catch(() => { if (!cancelled) setMajorCities([]); });
+    return () => { cancelled = true; };
+  }, [detectAutomatically, setUserCity]);
+
+  useEffect(() => {
+    if (debounce.current) clearTimeout(debounce.current);
+    const value = query.trim();
+    if (value.length < 2) { setResults([]); setLoading(false); return; }
+    setLoading(true);
+    debounce.current = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/cities/search?q=${encodeURIComponent(value)}&limit=12`);
+        const payload = await response.json();
+        setResults(response.ok && Array.isArray(payload.data) ? payload.data : []);
+      } catch { setResults([]); }
+      finally { setLoading(false); }
+    }, 180);
+    return () => { if (debounce.current) clearTimeout(debounce.current); };
+  }, [query]);
+
+  const normalizedQuery = query.trim().toLocaleLowerCase("ru-RU");
+  const localMatches = normalizedQuery.length >= 2
+    ? majorCities.filter((city) => `${city.name} ${city.region ?? ""}`.toLocaleLowerCase("ru-RU").includes(normalizedQuery))
+    : [];
+  // Популярные города остаются доступны даже при временной ошибке API поиска.
+  const currentList = normalizedQuery.length >= 2
+    ? (results.length > 0 ? results : localMatches)
+    : majorCities;
+  const title = useMemo(() => query.trim().length >= 2 ? "Результаты поиска" : "Популярные города", [query]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="hidden md:flex gap-1.5 text-sm text-muted-foreground hover:text-foreground px-2"
-        >
-          <MapPin className="h-4 w-4 text-primary" />
-          <span className="max-w-[120px] truncate">{userCity || "Выбрать город"}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
-        <div className="p-3 border-b">
-          <div className="flex items-center gap-2 mb-2">
-            <MapPin className="h-4 w-4 text-primary" />
-            <span className="font-semibold text-sm">Ваше местоположение</span>
-          </div>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Поиск города..."
-              className="pl-8 h-9"
-            />
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full mt-2 text-xs"
-            onClick={handleDetect}
-          >
-            <Navigation className="h-3 w-3 mr-1.5" />
-            Определить автоматически
-          </Button>
-        </div>
+    <div className="relative flex items-center">
+      <Button
+        type="button" variant="ghost" size="sm"
+        className="h-9 max-w-[150px] gap-1.5 px-2 text-sm text-muted-foreground hover:text-foreground sm:max-w-[180px]"
+        onClick={() => setOpen(true)}
+        aria-label={userCity ? `Выбранный город: ${userCity}. Изменить город` : "Выбрать город"}
+      >
+        <MapPin className="h-4 w-4 shrink-0 text-primary" />
+        <span className="hidden max-w-[125px] truncate lg:inline">{initialized ? userCity || "Выберите город" : "Определяем…"}</span>
+        <span className="sr-only sm:hidden">{userCity || "Выберите город"}</span>
+      </Button>
 
-        <div className="p-3 max-h-72 overflow-y-auto">
-          {search && filteredCities.length > 0 ? (
-            <div className="space-y-1">
-              <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">
-                Найденные города
-              </div>
-              {filteredCities.map((city) => (
-                <CityButton
-                  key={city}
-                  city={city}
-                  active={userCity === city}
-                  confectionersCount={
-                    confectioners.filter((c) => confectionerServesCity(c, city)).length
-                  }
-                  onClick={() => handleSelectCity(city)}
-                />
-              ))}
+      {suggestedCity && (
+        <div role="status" className="fixed left-4 right-4 top-20 z-[70] mx-auto w-auto max-w-[21rem] rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl">
+          <div className="text-sm font-medium">Ваш город — {suggestedCity.name}?</div>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" className="flex-1" onClick={() => applyCity(suggestedCity, "geo")}>Да, всё верно</Button>
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => { setSuggestedCity(null); setOpen(true); }}>Выбрать другой</Button>
+          </div>
+          <button type="button" onClick={() => setSuggestedCity(null)} className="absolute right-2 top-2 rounded p-1 text-muted-foreground hover:bg-accent" aria-label="Закрыть предложение"><X className="h-3.5 w-3.5" /></button>
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={(nextOpen) => { setOpen(nextOpen); if (!nextOpen) setQuery(""); }}>
+        <DialogContent className="top-auto bottom-0 max-h-[85dvh] w-full max-w-none translate-y-0 rounded-t-2xl rounded-b-none p-0 sm:top-1/2 sm:bottom-auto sm:max-w-md sm:-translate-y-1/2 sm:rounded-xl">
+          <DialogHeader className="border-b px-4 pb-3 pt-5 text-left sm:px-5">
+            <DialogTitle>Выберите город</DialogTitle>
+            <DialogDescription>Покажем кондитеров и предложения, доступные в вашем городе</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Название города или региона" className="h-11 pl-9" aria-label="Поиск города" />
+              {loading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
             </div>
-          ) : (
-            <>
-              <div className="text-xs font-semibold text-muted-foreground uppercase mb-2">
-                Популярные города
-              </div>
-              <div className="space-y-1 mb-3">
-                {POPULAR_CITIES.map((city) => (
-                  <CityButton
-                    key={city}
-                    city={city}
-                    active={userCity === city}
-                    confectionersCount={
-                      confectioners.filter((c) => confectionerServesCity(c, city)).length
-                    }
-                    onClick={() => handleSelectCity(city)}
-                  />
-                ))}
-              </div>
-              {availableCities.length > 0 && (
+            <Button type="button" variant="outline" className="h-10 w-full justify-start gap-2" disabled={detecting} onClick={() => void detectAutomatically(false)}>
+              {detecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
+              Определить автоматически
+            </Button>
+            <div className="max-h-[42dvh] space-y-1 overflow-y-auto overscroll-contain pb-2">
+              {query.trim().length < 2 && recentCities.length > 0 && (
                 <>
-                  <div className="text-xs font-semibold text-muted-foreground uppercase mb-2 pt-2 border-t">
-                    Города с кондитерами
-                  </div>
-                  <div className="space-y-1">
-                    {availableCities
-                      .filter((c) => !POPULAR_CITIES.includes(c))
-                      .map((city) => (
-                        <CityButton
-                          key={city}
-                          city={city}
-                          active={userCity === city}
-                          confectionersCount={
-                            confectioners.filter((cc) => confectionerServesCity(cc, city)).length
-                          }
-                          onClick={() => handleSelectCity(city)}
-                        />
-                      ))}
-                  </div>
+                  <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Недавно выбранные</div>
+                  {recentCities.map((city) => <button key={city.slug} type="button" onClick={() => applyCity({ id: city.id, name: city.name, slug: city.slug }, "manual")} className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-accent">{city.name}</button>)}
                 </>
               )}
-            </>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function CityButton({
-  city,
-  active,
-  confectionersCount,
-  onClick,
-}: {
-  city: string;
-  active: boolean;
-  confectionersCount: number;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-sm transition-colors ${
-        active ? "bg-primary/10 text-primary font-medium" : "hover:bg-accent"
-      }`}
-    >
-      <span className="flex items-center gap-1.5">
-        {active && <Check className="h-3 w-3" />}
-        {city}
-      </span>
-      {confectionersCount > 0 && (
-        <span className="text-xs text-muted-foreground">{confectionersCount} конд.</span>
-      )}
-    </button>
+              <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+              {currentList.map((city) => (
+                <button key={city.id} type="button" onClick={() => applyCity(city, "manual")}
+                  className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-current={userCity === city.name ? "true" : undefined}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{city.name}</span>
+                    {city.region && city.region !== city.name && <span className="block truncate text-xs text-muted-foreground">{city.region}</span>}
+                  </span>
+                  {userCity === city.name && <Check className="ml-3 h-4 w-4 shrink-0 text-primary" />}
+                </button>
+              ))}
+              {!loading && query.trim().length >= 2 && currentList.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">Город не найден. Попробуйте другое написание.</p>}
+              {query.trim().length < 2 && currentList.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">Список городов пока недоступен. Попробуйте поиск.</p>}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

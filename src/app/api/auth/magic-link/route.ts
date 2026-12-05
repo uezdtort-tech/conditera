@@ -19,9 +19,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const origin = new URL(request.url).origin;
-    const returnTo = typeof body.returnTo === "string" && body.returnTo.startsWith("/") && !body.returnTo.startsWith("//")
-      ? body.returnTo
-      : "/dashboard";
+    const requestedReturnTo = typeof body.returnTo === "string" ? body.returnTo : "";
+    let returnTo = "/dashboard";
+    if (
+      requestedReturnTo.startsWith("/") &&
+      !requestedReturnTo.startsWith("//") &&
+      !requestedReturnTo.includes("\\") &&
+      !/[\u0000-\u001f\u007f]/.test(requestedReturnTo)
+    ) {
+      try {
+        const candidate = new URL(requestedReturnTo, origin);
+        if (candidate.origin === origin) {
+          returnTo = `${candidate.pathname}${candidate.search}${candidate.hash}`;
+        }
+      } catch {
+        // Keep the safe same-origin dashboard fallback.
+      }
+    }
     const redirectTo = new URL("/auth/callback", origin);
     redirectTo.searchParams.set("flow", "magic");
     redirectTo.searchParams.set("returnTo", returnTo);

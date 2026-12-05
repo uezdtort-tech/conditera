@@ -22,6 +22,47 @@
    перед SSH-шагом.
 4. Сеть compose называется `conditera-net` (проверьте в docker-compose.yml —
    migrator подключается именно к ней).
+5. В `.env.production` должны быть заполнены все обязательные production values:
+   SMTP host/user/password/from, YooKassa live Shop ID/Secret Key, Yandex/VK/Google
+   OAuth client credentials + точные callback URLs. GoTrue external-provider flags
+   `EXTERNAL_YANDEX_ENABLED`, `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_VK_ENABLED`
+   остаются `false`: вход выполняется собственными PKCE callback routes Conditera.
+   Также нужны Supabase keys, JWT/TFA/CRON secrets и оба PostgreSQL URL. Примеры-заглушки из template не являются
+   рабочими значениями; runtime guard остановит production server.
+6. Перед выпуском на Linux host выполнить `bash scripts/env-check.sh production`.
+   Ошибка preflight означает BLOCKED, не обходить её заглушками.
+   
+**Compose build args:** при ручной сборке всегда передавайте
+`docker compose --env-file .env.production -f docker-compose.yml ...`.
+Секция `env_file:` сервиса задаёт runtime environment контейнера, но не
+переменные Compose interpolation для `build.args`. Production web image
+компилирует `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` и
+`NEXT_PUBLIC_APP_URL` в Next.js bundle; они должны совпадать с runtime env.
+
+## Восстановление единого Supabase Runtime
+
+В production используется единый сервис `supabase-runtime`, в котором Kong
+работает вместе с остальными компонентами Supabase. Отдельный контейнер
+`supabase-kong` и самостоятельный запуск исторического
+`docker-compose.supabase.yml` не являются поддерживаемой процедурой
+восстановления: они могут создать конкурирующий gateway и сетевые aliases.
+
+Для диагностики используйте только канонический launcher, который собирает
+итоговую конфигурацию из согласованных Compose-файлов и обоих защищённых env-файлов:
+
+```bash
+bash scripts/deploy-single-container.sh --config
+bash scripts/deploy-single-container.sh --status
+bash scripts/deploy-single-container.sh --health
+bash scripts/deploy-single-container.sh --logs
+```
+
+Если runtime требует пересоздания после изменения конфигурации, сначала
+проверьте backup и release gates, затем выполняйте операцию в согласованное
+окно обслуживания через канонический launcher. Не запускайте
+`docker compose ... up supabase-kong`, не переключайте PostgreSQL volume и
+не выполняйте `down -v`. PostgreSQL 17 и существующие volumes должны
+оставаться нетронутыми до отдельного разрешения владельца на cutover.
 
 ## Публикация (каждый релиз)
 

@@ -4,6 +4,7 @@ import { resolveSupabaseServerUrl, SUPABASE_COOKIE_NAME } from "@/lib/supabase/u
 
 import { clearSessionCookies } from "@/lib/session-cookies";
 import { isUserSessionActive } from "@/lib/session-registry";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 
 /**
@@ -78,6 +79,40 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (!claims.session_id || claims.sub !== user.id ||
         !(await isUserSessionActive(claims.session_id, user.id))) {
       return clearAllAuthCookies(NextResponse.json({ user: null }, { status: 200 }), request);
+    }
+
+    const { data: sessionPolicy, error: sessionPolicyError } = await supabaseAdmin
+      .from("user_sessions")
+      .select("auth_method")
+      .eq("id", claims.session_id)
+      .eq("user_id", user.id)
+      .is("revoked_at", null)
+      .maybeSingle();
+    if (sessionPolicyError || !sessionPolicy) {
+      return clearAllAuthCookies(NextResponse.json({ error: "SESSION_VALIDATION_UNAVAILABLE" }, { status: 503 }), request);
+    }
+    if (sessionPolicy.auth_method === "password_recovery") {
+      // The reset page needs only the account identifier. Never expose the
+      // recovery access token or the full profile/roles to browser JavaScript.
+      const { data: recoveryProfile, error: recoveryProfileError } = await supabase
+        .from("profiles")
+        .select("is_blocked, deleted_at")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (recoveryProfileError || !recoveryProfile) {
+        return clearAllAuthCookies(NextResponse.json({ error: "SESSION_VALIDATION_UNAVAILABLE" }, { status: 503 }), request);
+      }
+      if (recoveryProfile.is_blocked || recoveryProfile.deleted_at) {
+        return clearAllAuthCookies(NextResponse.json({ error: "ACCOUNT_UNAVAILABLE" }, { status: 403 }), request);
+      }
+      const recoveryResponse = NextResponse.json({
+        user: { id: user.id, email: user.email },
+        sessionMode: "password_recovery",
+      }, { headers: { "Cache-Control": "no-store" } });
+      for (const cookie of response.headers.getSetCookie()) {
+        recoveryResponse.headers.append("Set-Cookie", cookie);
+      }
+      return recoveryResponse;
     }
 
     // Загрузить profile + roles

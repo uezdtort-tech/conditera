@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-import { isYookassaConfigured, createPayment } from "@/lib/yookassa";
+import { isYookassaConfigured, createPayment, isLocalE2EPaymentStubEnabled } from "@/lib/yookassa";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -28,6 +28,10 @@ describe("P1.1 payment guard: production + stub configuration", () => {
 
   it("production + stub-конфигурация → создание платежа ЗАПРЕЩЕНО (FAIL, mock отключён)", async () => {
     vi.stubEnv("NODE_ENV", "production");
+    // CI E2E задаёт локальный payment stub глобально. Этот тест проверяет
+    // именно production без специального локального E2E-разрешения.
+    vi.stubEnv("E2E_PAYMENT_STUB_ENABLED", "false");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://conditera.ru");
     const result = await createPayment({
       amount: 3700,
       description: "Заказ DEMO-1048",
@@ -56,11 +60,37 @@ describe("P1.1 payment guard: production + stub configuration", () => {
     expect(result.payment?.confirmation?.confirmation_url).toBeTruthy();
   });
 
+  it("локальный E2E mock разрешён только с флагом и loopback URL", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("E2E_PAYMENT_STUB_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+    expect(isLocalE2EPaymentStubEnabled()).toBe(true);
+
+    const localResult = await createPayment({
+      amount: 3700,
+      description: "E2E локальный заказ",
+      orderId: "e2e-local-order",
+      returnUrl: "http://localhost:3000/checkout/success",
+    });
+    expect(localResult.success).toBe(true);
+    expect(localResult.payment?.id).toMatch(/^mock_/);
+
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://conditera.ru");
+    expect(isLocalE2EPaymentStubEnabled()).toBe(false);
+    const productionResult = await createPayment({
+      amount: 3700,
+      description: "Production order",
+      orderId: "production-order",
+      returnUrl: "https://conditera.ru/checkout/success",
+    });
+    expect(productionResult.success).toBe(false);
+  });
+
   it("production + настроенный шлюз → реальный запрос к провайдеру (не mock)", async () => {
     // Ключи читаются на import — перезагружаем модуль с настроенными env
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("YOOKASSA_SHOP_ID", "real-shop-1");
-    vi.stubEnv("YOOKASSA_SECRET_KEY", "real-secret-1");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
     vi.resetModules();
     const mod = await import("@/lib/yookassa");
     expect(mod.isYookassaConfigured()).toBe(true);
@@ -86,7 +116,7 @@ describe("P1.1 payment guard: production + stub configuration", () => {
   it("повторная оплата после отмены — новое поколение Idempotence-Key (P1.1)", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("YOOKASSA_SHOP_ID", "real-shop-1");
-    vi.stubEnv("YOOKASSA_SECRET_KEY", "real-secret-1");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
     vi.resetModules();
     const mod = await import("@/lib/yookassa");
     const fetchMock = vi.fn().mockResolvedValue(

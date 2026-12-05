@@ -20,7 +20,6 @@ import { finishSession, initAgentLogSession, logStep } from "../lib/agent-log.mj
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(require.resolve("./setup.mjs")), "..", "..");
 const { Client } = require("pg");
-const bcrypt = require("bcryptjs");
 
 const MIGRATIONS_DIR = path.join(ROOT, "supabase", "migrations");
 const COMPAT_SQL = path.join(ROOT, "supabase", "compat", "0000_supabase_compat.sql");
@@ -224,6 +223,13 @@ function preprocessStatement(stmt) {
     }
   }
 
+  // pg_cron is conditionally installed inside a DO block for Supabase PG17.
+  // It is managed in the postgres maintenance DB, not the application DB;
+  // vanilla PostgreSQL also lacks the extension, so skip the whole DO block.
+  if (/CREATE\s+EXTENSION\s+pg_cron/i.test(s) && SKIP_EXTENSIONS.includes("pg_cron")) {
+    return { skip: true, reason: "pg_cron is managed outside the application database" };
+  }
+
   // pgsodium is conditionally installed inside a DO block for Supabase PG17.
   // Skip the complete block in vanilla PostgreSQL where pgsodium is unavailable.
   if (/CREATE\s+EXTENSION\s+pgsodium/i.test(s) && SKIP_EXTENSIONS.includes("pgsodium")) {
@@ -318,11 +324,181 @@ const DEMO_USERS = [
   { id: "11111111-1111-4111-8111-111111111108", email: "support@demo.ru", role: "SUPPORT", name: "Демо Поддержка" },
   { id: "11111111-1111-4111-8111-111111111109", email: "decor@demo.ru", role: "SUPPLIER", name: "Демо Поставщик декора" },
   { id: "11111111-1111-4111-8111-111111111110", email: "animator@demo.ru", role: "ANIMATOR_AGENCY", name: "Демо Аниматоры" },
+  { id: "22222222-2222-4222-8222-222222222201", email: "courier@demo.ru", role: "COURIER", name: "Демо Курьер" },
 ];
+
+function createDemoAnonToken(secret) {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
+    role: "anon",
+    iss: "local",
+    iat: now,
+    exp: now + 10 * 365 * 24 * 60 * 60,
+  })}`;
+  const signature = crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
+  return `${unsigned}.${signature}`;
+}
+
+function createDemoServiceRoleToken(secret, role = "service_role") {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
+    iss: "supabase",
+    aud: "authenticated",
+    role,
+    iat: now,
+    exp: now + 60 * 60,
+  })}`;
+  const signature = crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
+  return `${unsigned}.${signature}`;
+}
+
+async function provisionDemoUserWithGoTrue(user, client) {
+  // Jobs that run a real GoTrue instance opt in explicitly. UI-only Playwright
+  // jobs use the local auth stub and retain their isolated SQL fixtures.
+  if (process.env.DEMO_USERS_VIA_GOTRUE !== "true") return false;
+
+  const authUrl = process.env.SUPABASE_AUTH_URL?.trim();
+  const jwtSecret = process.env.JWT_SECRET?.trim();
+  if (!authUrl || !jwtSecret) {
+    throw new Error("CI demo seeding requires SUPABASE_AUTH_URL and JWT_SECRET");
+  }
+
+  const baseUrl = new URL(authUrl);
+  if (!["127.0.0.1", "localhost", "::1"].includes(baseUrl.hostname)) {
+    throw new Error("Refusing to seed demo users through a non-loopback GoTrue endpoint");
+  }
+
+  const serviceRoleToken = createDemoServiceRoleToken(jwtSecret);
+  const userEndpoint = new URL(`/admin/users/${encodeURIComponent(user.id)}`, baseUrl).toString();
+  const createEndpoint = new URL("/admin/users", baseUrl).toString();
+  const headers = {
+    Authorization: `Bearer ${serviceRoleToken}`,
+    apikey: serviceRoleToken,
+    "Content-Type": "application/json",
+  };
+  const payload = {
+    id: user.id,
+    email: user.email,
+    password: DEMO_PASSWORD,
+    email_confirm: true,
+    aud: "authenticated",
+    role: "authenticated",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: { name: user.name, demo: true },
+  };
+
+  const lookup = await fetch(userEndpoint, { method: "GET", headers });
+  let method;
+  let endpoint;
+  if (lookup.status === 404) {
+    method = "POST";
+    endpoint = createEndpoint;
+  } else if (lookup.ok) {
+    method = "PUT";
+    endpoint = userEndpoint;
+  } else {
+    const detail = (await lookup.text()).slice(0, 180);
+    throw new Error(`GoTrue demo-user lookup failed (${lookup.status}): ${detail}`);
+  }
+
+  const response = await fetch(endpoint, {
+    method,
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 220);
+    throw new Error(`GoTrue demo-user ${method} failed for ${user.email} (${response.status}): ${detail}`);
+  }
+
+  const result = await response.json();
+  if (result.id && result.id !== user.id) {
+    throw new Error(`GoTrue created an unexpected id for ${user.email}`);
+  }
+
+  const storedUser = await client.query(
+    `SELECT u.encrypted_password, u.email_confirmed_at, u.instance_id, u.email,
+            u.aud, u.role, u.is_sso_user,
+            (SELECT count(*)::int FROM auth.identities i
+              WHERE i.user_id = u.id AND i.provider = 'email') AS email_identity_count,
+            (SELECT count(*)::int FROM auth.users candidate
+              WHERE candidate.instance_id = '00000000-0000-0000-0000-000000000000'::uuid
+                AND lower(candidate.email) = lower(u.email)
+                AND candidate.aud = 'authenticated'
+                AND candidate.is_sso_user = false) AS gotrue_email_lookup_count
+       FROM auth.users u WHERE u.id = $1`,
+    [user.id]
+  );
+  if (storedUser.rowCount !== 1) {
+    throw new Error(`GoTrue did not persist auth.users row for ${user.email}`);
+  }
+  const storedHash = storedUser.rows[0].encrypted_password || "";
+  const hashCheck = await client.query(
+    "SELECT crypt($1, $2) = $2 AS matches",
+    [DEMO_PASSWORD, storedHash]
+  );
+  const passwordMatches = hashCheck.rows[0]?.matches === true;
+  const emailIdentityCount = Number(storedUser.rows[0].email_identity_count || 0);
+  const emailConfirmed = storedUser.rows[0].email_confirmed_at != null;
+  const gotrueLookupCount = Number(storedUser.rows[0].gotrue_email_lookup_count || 0);
+  console.log(
+    `[seed] GoTrue user ${user.email}: hash=${storedHash.slice(0, 4) || "empty"}, pgcrypto_match=${passwordMatches}, confirmed=${emailConfirmed}, identities=${emailIdentityCount}, instance_id=${storedUser.rows[0].instance_id}, aud=${storedUser.rows[0].aud}, role=${storedUser.rows[0].role}, is_sso_user=${storedUser.rows[0].is_sso_user}, login_lookup_rows=${gotrueLookupCount}`
+  );
+  if (!passwordMatches || !emailConfirmed || emailIdentityCount < 1 || gotrueLookupCount !== 1) {
+    throw new Error(`GoTrue demo identity is incomplete or not discoverable for ${user.email}`);
+  }
+
+  // Verify with the same locally generated anon JWT the Next.js app uses.
+  const anonToken = createDemoAnonToken(jwtSecret);
+  const authCheck = await fetch(new URL("/token?grant_type=password", baseUrl), {
+    method: "POST",
+    headers: {
+      apikey: anonToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email: user.email, password: DEMO_PASSWORD }),
+  });
+  if (!authCheck.ok) {
+    const detail = (await authCheck.text()).slice(0, 220);
+    throw new Error(`GoTrue rejected the seeded password for ${user.email} (${authCheck.status}): ${detail}`);
+  }
+  const authSession = await authCheck.json();
+  if (!authSession.access_token) {
+    throw new Error(`GoTrue did not issue an access token for ${user.email}`);
+  }
+
+  // The probe must not leave a synthetic session that contaminates the
+  // account-sharing and concurrent-session business scenarios.
+  const logoutResponse = await fetch(new URL("/logout?scope=local", baseUrl), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${authSession.access_token}`,
+      apikey: anonToken,
+      "Content-Type": "application/json",
+    },
+  });
+  if (!logoutResponse.ok) {
+    const detail = (await logoutResponse.text()).slice(0, 180);
+    throw new Error(`GoTrue could not revoke the seed verification session for ${user.email} (${logoutResponse.status}): ${detail}`);
+  }
+  return true;
+}
 
 async function upsertDemoUsers(client) {
   console.log("\n─── Demo users ───");
-  const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+  // Generate the bcrypt hash with PostgreSQL's pgcrypto so GoTrue receives
+  // its native $2a$ format. bcryptjs emits $2b$ hashes; direct auth.users
+  // seeding must match the bcrypt format accepted by the GoTrue runtime.
+  const passwordHashResult = await client.query(
+    "SELECT crypt($1, gen_salt('bf', 10)) AS hash",
+    [DEMO_PASSWORD]
+  );
+  const passwordHash = passwordHashResult.rows[0]?.hash;
+  if (typeof passwordHash !== "string" || !passwordHash.startsWith("$2a$")) {
+    throw new Error("PostgreSQL pgcrypto did not produce a GoTrue-compatible bcrypt hash");
+  }
 
   // Плэйсхолдеры из seed.sql (RECIPE_DEVELOPER / LOYALTY_PARTNERS) — чтобы
   // FK-сиды (recipe_marketplace.author_id, loyalty_partners.user_id) прошли.
@@ -334,23 +510,36 @@ async function upsertDemoUsers(client) {
   ]) {
     const id = `00000000-0000-0000-0000-00000000000${idx}`;
     await client.query(
-      `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-       VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
+      `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+       VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, '', now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
        ON CONFLICT (id) DO NOTHING`,
       [id, `system-${idx}@conditera.local`, JSON.stringify({ name: meta })]
     );
   }
 
   for (const u of DEMO_USERS) {
+    const goTrueProvisioned = await provisionDemoUserWithGoTrue(u, client);
     try {
       await client.query("BEGIN");
-      await client.query(
-        `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-         VALUES ($1, $2, '', now(), $3::jsonb, now(), now())
-         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, updated_at = now()`,
-        [u.id, u.email, JSON.stringify({ name: u.name, demo: true })]
-      );
+      if (!goTrueProvisioned) {
+        await client.query(
+          `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+           VALUES ('00000000-0000-0000-0000-000000000000'::uuid, $1, 'authenticated', 'authenticated', $2, $4, now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, $3::jsonb, false, now(), now())
+           ON CONFLICT (id) DO UPDATE SET
+             email = EXCLUDED.email,
+             encrypted_password = EXCLUDED.encrypted_password,
+             aud = EXCLUDED.aud,
+             role = EXCLUDED.role,
+             raw_app_meta_data = EXCLUDED.raw_app_meta_data,
+             raw_user_meta_data = EXCLUDED.raw_user_meta_data,
+             updated_at = now()`,
+          [u.id, u.email, JSON.stringify({ name: u.name, demo: true }), passwordHash]
+        );
+      }
 
+      // GoTrue-created demo users have native email identities and no legacy
+      // profile hash. The non-CI SQL fixture retains its legacy hash path.
+      const profilePasswordHash = goTrueProvisioned ? null : passwordHash;
       await client.query(
         `INSERT INTO public.profiles (id, email, name, is_verified, password_hash, is_blocked, loyalty_level, bonus_balance)
          VALUES ($1, $2, $3, true, $4, false, 'BRONZE', 0)
@@ -359,7 +548,7 @@ async function upsertDemoUsers(client) {
            name = EXCLUDED.name,
            is_verified = true,
            password_hash = EXCLUDED.password_hash`,
-        [u.id, u.email, u.name, passwordHash]
+        [u.id, u.email, u.name, profilePasswordHash]
       );
 
       await client.query(
@@ -517,7 +706,11 @@ function ensureEnvKeys() {
     console.log(`  + ${key}: ${maskSecret(value)}`);
   };
   const addOrReplaceGenerated = (key, value) => {
-    if (process.env[key]) {
+    const envValue = process.env[key];
+    const isCiPlaceholder =
+      key === "NEXT_PUBLIC_SUPABASE_ANON_KEY" &&
+      envValue === "ci-only-anon-key-not-for-deploy-00000000";
+    if (envValue && !isCiPlaceholder) {
       console.log(`  = ${key}: supplied by process environment`);
       return;
     }
@@ -719,6 +912,101 @@ async function main() {
       if (sa !== sb) return sa - sb; // 0016 до 0016b
       return a.localeCompare(b);
     });
+
+    // Migration filename aliases: preserve the existing schema_migrations
+    // ledger when historical branches renamed/re-numbered equivalent SQL files.
+    // Only aliases whose canonical file exists in this tree are materialized.
+    const migrationAliases = [
+      ["0061_user_consent_events.sql", "0061a_user_consent_events.sql"],
+      ["0062_reference_catalog.sql", "0062b_reference_catalog.sql"],
+      ["0062a_reference_catalog.sql", "0062b_reference_catalog.sql"],
+      ["0062_cart_sync_custom.sql", "0062a_cart_sync_custom.sql"],
+      ["0063_financial_ledger.sql", "0063a_financial_ledger.sql"],
+      ["0064_supplier_procurement.sql", "0064a_supplier_procurement.sql"],
+      ["0103_enforce_single_active_account_session.sql", "0104_enforce_single_active_account_session.sql"],
+      ["0104_order_disputes_and_immutable_evidence.sql", "0105_order_disputes_and_immutable_evidence.sql"],
+      ["0105_order_dispute_messages.sql", "0106_order_dispute_messages.sql"],
+      ["0106_abandoned_cart_delivery_tracking.sql", "0107_abandoned_cart_delivery_tracking.sql"],
+      ["0063a_cake_project_spec.sql", "0063_cake_project_spec.sql"],
+      ["0064a_product_slices_rls.sql", "0064_product_slices_rls.sql"],
+      ["0065_cms_home_blocks.sql", "0109_cms_home_blocks.sql"],
+      ["0068_cms_design_warm_defaults.sql", "0110_cms_design_warm_defaults.sql"],
+      ["0069_cms_atomic_home_reorder.sql", "0111_cms_atomic_home_reorder.sql"],
+      ["0070_cms_reorder_write_serialization.sql", "0112_cms_reorder_write_serialization.sql"],
+      ["0071_cms_home_section_composition.sql", "0113_cms_home_section_composition.sql"],
+      ["0072_cms_public_section_configuration.sql", "0114_cms_public_section_configuration.sql"],
+      ["0073_cms_home_section_default_order.sql", "0115_cms_home_section_default_order.sql"],
+      ["0066_service_role_default_grants.sql", "0066a_service_role_default_grants.sql"],
+      ["0067_repair_updated_at_triggers.sql", "0067a_repair_updated_at_triggers.sql"],
+      ["0068_moderation_queue_schema_alignment.sql", "0102_moderation_queue_schema_alignment.sql"],
+      ["0074_escrow_release_cancel_guard.sql", "0088_escrow_release_cancel_guard.sql"],
+      ["0075_order_access_rls.sql", "0089_order_access_rls.sql"],
+      ["0076_atomic_courier_assignment.sql", "0090_atomic_courier_assignment.sql"],
+      ["0077_private_order_media_storage.sql", "0091_private_order_media_storage.sql"],
+      ["0078_order_ready_photo_limit.sql", "0092_order_ready_photo_limit.sql"],
+      ["0079_user_session_registry.sql", "0093_user_session_registry.sql"],
+      ["0080_session_refresh_rotation.sql", "0094_session_refresh_rotation.sql"],
+      ["0081_fix_assign_order_delivery_ambiguity.sql", "0095_fix_assign_order_delivery_ambiguity.sql"],
+      ["0082_quote_project_media.sql", "0096_quote_project_media.sql"],
+      ["0083_quote_acceptance_to_order.sql", "0097_quote_acceptance_to_order.sql"],
+      ["0084_quote_customer_rejection.sql", "0098_quote_customer_rejection.sql"],
+      ["0085_atomic_save_confectioner_quote.sql", "0099_atomic_save_confectioner_quote.sql"],
+      ["0086_fix_quote_confectioner_identity.sql", "0100_fix_quote_confectioner_identity.sql"],
+      ["0087_quote_media_private_bucket.sql", "0101_quote_media_private_bucket.sql"],
+      ["0087_user_consent_events.sql", "0061a_user_consent_events.sql"],
+      ["0087_restrict_public_analytics_and_trigger_rpcs.sql", "0117_restrict_public_analytics_and_trigger_rpcs.sql"],
+      ["0108_restrict_public_analytics_and_trigger_rpcs.sql", "0117_restrict_public_analytics_and_trigger_rpcs.sql"],
+      ["0109_restrict_public_analytics_and_trigger_rpcs.sql", "0117_restrict_public_analytics_and_trigger_rpcs.sql"],
+      ["0088_reference_catalog.sql", "0062b_reference_catalog.sql"],
+      ["0088_harden_yookassa_refund_rpc.sql", "0103_harden_yookassa_refund_rpc.sql"],
+      ["0089_financial_ledger.sql", "0063a_financial_ledger.sql"],
+      ["0089_enforce_single_active_account_session.sql", "0104_enforce_single_active_account_session.sql"],
+      ["0089_abandoned_cart_delivery_tracking.sql", "0107_abandoned_cart_delivery_tracking.sql"],
+      ["0090_supplier_procurement.sql", "0064a_supplier_procurement.sql"],
+      ["0090_order_disputes_and_immutable_evidence.sql", "0105_order_disputes_and_immutable_evidence.sql"],
+      ["0091_order_ready_photo_limit.sql", "0092_order_ready_photo_limit.sql"],
+      ["0092_user_session_registry.sql", "0093_user_session_registry.sql"],
+      ["0093_session_refresh_rotation.sql", "0094_session_refresh_rotation.sql"],
+      ["0094_fix_assign_order_delivery_ambiguity.sql", "0095_fix_assign_order_delivery_ambiguity.sql"],
+      ["0095_harden_yookassa_refund_rpc.sql", "0103_harden_yookassa_refund_rpc.sql"],
+      ["0096_order_disputes_and_immutable_evidence.sql", "0105_order_disputes_and_immutable_evidence.sql"],
+      ["0097_order_dispute_messages.sql", "0106_order_dispute_messages.sql"],
+      ["0098_abandoned_cart_delivery_tracking.sql", "0107_abandoned_cart_delivery_tracking.sql"],
+      ["0099_postgrest_maintenance_enum_compat.sql", "0108_postgrest_maintenance_enum_compat.sql"],
+      ["0100_moderation_queue_schema_alignment.sql", "0102_moderation_queue_schema_alignment.sql"],
+      ["0091_service_role_default_grants.sql", "0066a_service_role_default_grants.sql"],
+      ["0091_order_dispute_messages.sql", "0106_order_dispute_messages.sql"],
+      ["0092_repair_updated_at_triggers.sql", "0067a_repair_updated_at_triggers.sql"],
+      ["0092_postgrest_maintenance_enum_compat.sql", "0108_postgrest_maintenance_enum_compat.sql"],
+      ["0095_user_session_registry.sql", "0093_user_session_registry.sql"],
+      ["0096_session_refresh_rotation.sql", "0094_session_refresh_rotation.sql"],
+      ["0097_enforce_single_active_account_session.sql", "0104_enforce_single_active_account_session.sql"],
+      ["0098_fix_assign_order_delivery_ambiguity.sql", "0095_fix_assign_order_delivery_ambiguity.sql"],
+      ["0099_quote_project_media.sql", "0096_quote_project_media.sql"],
+      ["0100_quote_acceptance_to_order.sql", "0097_quote_acceptance_to_order.sql"],
+      ["0101_quote_customer_rejection.sql", "0098_quote_customer_rejection.sql"],
+      ["0102_atomic_save_confectioner_quote.sql", "0099_atomic_save_confectioner_quote.sql"],
+      ["0103_fix_quote_confectioner_identity.sql", "0100_fix_quote_confectioner_identity.sql"],
+      ["0104_quote_media_private_bucket.sql", "0101_quote_media_private_bucket.sql"],
+      ["0105_escrow_release_cancel_guard.sql", "0088_escrow_release_cancel_guard.sql"],
+      ["0106_order_access_rls.sql", "0089_order_access_rls.sql"],
+      ["0107_atomic_courier_assignment.sql", "0090_atomic_courier_assignment.sql"],
+      ["0108_private_order_media_storage.sql", "0091_private_order_media_storage.sql"],
+      ["0109_order_ready_photo_limit.sql", "0092_order_ready_photo_limit.sql"],
+      ["0102_harden_yookassa_refund_rpc.sql", "0103_harden_yookassa_refund_rpc.sql"],
+      ["0103_abandoned_cart_delivery_tracking.sql", "0107_abandoned_cart_delivery_tracking.sql"],
+      ["0107_postgrest_maintenance_enum_compat.sql", "0108_postgrest_maintenance_enum_compat.sql"],
+      ["0108_moderation_queue_schema_alignment.sql", "0102_moderation_queue_schema_alignment.sql"],
+    ];
+    for (const [legacyName, canonicalName] of migrationAliases) {
+      if (!appliedFiles.has(legacyName) || appliedFiles.has(canonicalName) || !files.includes(canonicalName)) continue;
+      await client.query(
+        "INSERT INTO public.schema_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING",
+        [canonicalName]
+      );
+      appliedFiles.add(canonicalName);
+      console.log(`  ↪ migration ledger alias: ${legacyName} → ${canonicalName}`);
+    }
 
     // Z-v24: детекция дубликатов migration ID ДО применения любого SQL.
     // Конвенция проекта: вариантные файлы одного номера именуются ЧИСЛО+БУКВА

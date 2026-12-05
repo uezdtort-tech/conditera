@@ -160,11 +160,14 @@ function toConfectioner(c: ConfectionerPublic): Confectioner {
 
 export function ConfectionersMarquee() {
   const storeConfectioners = useAppStore((s) => s.confectioners);
+  const selectedCity = useAppStore((s) => s.userCity);
   const navigate = useAppStore((s) => s.navigate);
   const setConfectioners = useAppStore((s) => s.setConfectioners);
 
-  // Живой запрос в Supabase. Если упал / пусто — fallback на store.
+  // Живой запрос учитывает выбранный город: при смене города React Query
+  // получает отдельный ключ и не показывает кондитеров из прежнего города.
   const { data: liveData, isSuccess, isError } = useConfectioners({
+    city: selectedCity || undefined,
     sort: "rating",
     limit: 30,
   });
@@ -209,11 +212,14 @@ export function ConfectionersMarquee() {
     : "mock (пусто в БД)";
 
   return (
-    <section className="container mx-auto px-4">
-      <div className="marquee-group relative overflow-hidden py-2">
+    <section
+      className="container relative isolate mx-auto w-full min-w-0 max-w-full overflow-x-clip overflow-y-hidden px-4"
+      style={{ contain: "paint" }}
+    >
+      <div className="marquee-group relative isolate min-w-0 max-w-full overflow-x-clip overflow-y-hidden py-2">
         {/* Заголовок */}
-        <div className="flex items-center justify-between mb-3 px-1">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 mb-3 px-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75 animate-ping" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -242,9 +248,9 @@ export function ConfectionersMarquee() {
         </div>
 
         {/* Бегущая строка с маской по краям */}
-        <div className="marquee-mask">
+        <div className="marquee-mask relative w-full min-w-0 max-w-full overflow-x-clip overflow-y-hidden">
           <div
-            className="flex gap-3 animate-marquee"
+            className="flex w-max max-w-none gap-3 animate-marquee"
             style={{ "--marquee-duration": duration } as React.CSSProperties}
           >
             {marqueeItems.map((conf, idx) => (

@@ -14,7 +14,7 @@
  *
  * Тело: { note?: string } (опционально; по умолчанию «Дефицит по заказу #<number>»).
  * Ответ 201: { draft: {...}, items: [...] }.
- * Побочный эффект: recordEvent('purchase.draft_created', …) — fire-and-forget.
+ * Событие purchase.draft_created сохраняется до ответа, чтобы аудит закупки был наблюдаем сразу после 201.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -169,7 +169,7 @@ export async function POST(
       inserted.push(res.rows[0]);
     }
 
-    void recordEvent("purchase.draft_created", {
+    await recordEvent("purchase.draft_created", {
       entityType: "purchase_draft",
       entityId: draft.id,
       actorId: user.id,

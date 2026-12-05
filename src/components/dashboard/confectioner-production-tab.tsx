@@ -303,11 +303,18 @@ export function ConfectionerProductionTab() {
     mutationFn: async (input: {
       batchId: string;
       status: "in_progress" | "completed" | "cancelled";
+      actual_qty?: number;
+      actual_unit?: string;
     }) => {
       const res = await csrfFetch(`/api/production/batches/${input.batchId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: input.status }),
+        body: JSON.stringify({
+          status: input.status,
+          ...(input.status === "completed"
+            ? { actual_qty: input.actual_qty, actual_unit: input.actual_unit }
+            : {}),
+        }),
       });
       if (!res.ok) throw new Error(await apiError(res));
     },
@@ -677,6 +684,7 @@ export function ConfectionerProductionTab() {
                     <TableHeader className="sticky top-0 z-10 bg-card">
                       <TableRow>
                         <TableHead>Партия</TableHead>
+                        <TableHead>Заказ</TableHead>
                         <TableHead>Объём</TableHead>
                         <TableHead>Статус</TableHead>
                         <TableHead>Списание</TableHead>
@@ -688,7 +696,7 @@ export function ConfectionerProductionTab() {
                       {batches.map((batch) => {
                         const badge = BATCH_STATUS_BADGE[batch.status];
                         const woKnown =
-                          batch.status === "completed" || writeOffKnown[batch.id] === true;
+                          !!batch.write_off_at || batch.status === "completed" || writeOffKnown[batch.id] === true;
                         return (
                           <TableRow key={batch.id}>
                             <TableCell className="min-w-44 max-w-64">
@@ -699,8 +707,20 @@ export function ConfectionerProductionTab() {
                                 </div>
                               )}
                             </TableCell>
+                            <TableCell className="whitespace-nowrap text-sm">
+                              {batch.order_id
+                                ? batch.order_number !== null && batch.order_number !== undefined
+                                  ? `№${batch.order_number}`
+                                  : shortId(batch.order_id)
+                                : <span className="text-muted-foreground">Без заказа</span>}
+                            </TableCell>
                             <TableCell className="whitespace-nowrap tabular-nums">
-                              {batch.planned_qty} {batch.planned_unit}
+                              <div>{batch.planned_qty} {batch.planned_unit} <span className="text-xs text-muted-foreground">план</span></div>
+                              {batch.actual_qty != null && batch.actual_unit && (
+                                <div className="text-sm font-medium text-emerald-700">
+                                  {batch.actual_qty} {batch.actual_unit} <span className="text-xs font-normal">факт</span>
+                                </div>
+                              )}
                             </TableCell>
                             <TableCell>
                               <Badge variant={badge?.variant ?? "secondary"} className={badge?.className}>
@@ -772,13 +792,26 @@ export function ConfectionerProductionTab() {
                                       variant="outline"
                                       size="sm"
                                       className="h-11"
-                                      onClick={() =>
+                                      onClick={() => {
+                                        const rawQty = window.prompt(
+                                          "Фактический выход готовой продукции:",
+                                          String(batch.planned_qty)
+                                        );
+                                        if (rawQty === null) return;
+                                        const actualQty = Number(rawQty.replace(",", "."));
+                                        if (!Number.isFinite(actualQty) || actualQty <= 0) {
+                                          toast.error("Укажите фактический выход больше нуля");
+                                          return;
+                                        }
                                         patchBatchStatus.mutate({
                                           batchId: batch.id,
                                           status: "completed",
-                                        })
-                                      }
-                                      disabled={patchBatchStatus.isPending}
+                                          actual_qty: actualQty,
+                                          actual_unit: batch.planned_unit,
+                                        });
+                                      }}
+                                      disabled={patchBatchStatus.isPending || !woKnown}
+                                      title={!woKnown ? "Сначала выполните списание сырья по технологической карте" : undefined}
                                     >
                                       <CheckCheck className="h-4 w-4" /> Завершить
                                     </Button>
@@ -834,6 +867,7 @@ export function ConfectionerProductionTab() {
         onOpenChange={setBatchDialogOpen}
         approvedCards={approvedCards}
         initialCardId={batchDialogCardId}
+        ownerId={userId ?? ""}
         onCreated={() => void qc.invalidateQueries({ queryKey: ["production-batches"] })}
       />
       <WriteOffDialog
