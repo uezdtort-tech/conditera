@@ -6,7 +6,7 @@
  *        используется кабинетом клиента для состояния «Отзыв отправлен».
  *
  * POST — отзыв по завершённому заказу (ТЗ §15). Auth обязателен.
- *   Body: { orderId, rating 1-5, text?, photos? (≤3 URL из /api/upload) }
+ *   Body: { orderId, productId, rating 1-5, text?, photos? (≤3 URL из /api/upload) }
  *   Проверки: заказ принадлежит пользователю; статус DELIVERED/COMPLETED;
  *   товар из order_items[0].product_id (custom без product → 422);
  *   ONE order → ONE review (409); один отзыв на товар (409).
@@ -168,6 +168,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       rating?: unknown;
       text?: unknown;
       photos?: unknown;
+      productId?: unknown;
     } | null;
 
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
@@ -228,29 +229,33 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // Load order items separately instead of relying on PostgREST's
-    // embedded relationship cache. This remains reliable immediately after
-    // clean migrations and schema reloads.
+    // The client identifies the reviewed item explicitly. Timestamp ties in
+    // order_items are common because items are inserted in one transaction;
+    // choosing LIMIT 1 by created_at alone can attach a review to another item.
+    const requestedProductId = typeof body?.productId === "string" ? body.productId : "";
+    if (requestedProductId && !UUID_RE.test(requestedProductId)) {
+      return NextResponse.json({ error: "VALIDATION", message: "Некорректный productId" }, { status: 400 });
+    }
     const { data: orderItems, error: orderItemsErr } = await supabaseAdmin
       .from("order_items")
-      .select("product_id, product_title")
-      .eq("order_id", orderId)
-      .order("created_at", { ascending: true })
-      .limit(1);
+      .select("product_id")
+      .eq("order_id", orderId);
 
     if (orderItemsErr) {
       console.error("[reviews] POST order items load:", orderItemsErr.message);
       return NextResponse.json({ error: "Не удалось загрузить позиции заказа" }, { status: 500 });
     }
 
-    const firstItem = orderItems?.[0] as OrderItemRow | undefined;
-    if (!firstItem || !firstItem.product_id) {
+    const purchasedProductIds = [...new Set((orderItems || [])
+      .map((item) => item.product_id)
+      .filter((id): id is string => typeof id === "string" && UUID_RE.test(id)))];
+    const productId = requestedProductId || (purchasedProductIds.length === 1 ? purchasedProductIds[0] : "");
+    if (!productId || !purchasedProductIds.includes(productId)) {
       return NextResponse.json(
-        { error: "REVIEW_NOT_ALLOWED", message: "Товар недоступен для отзыва" },
+        { error: "REVIEW_PRODUCT_REQUIRED", message: "Выберите товар из состава заказа для отзыва" },
         { status: 422 }
       );
     }
-    const productId = firstItem.product_id;
 
     // ONE order → ONE review
     const { data: byOrder } = await supabaseAdmin
