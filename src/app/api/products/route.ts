@@ -582,6 +582,37 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
       const input = parsed.data;
 
+      // Рецепт и срок производства образуют единый контракт готовности товара.
+      // Черновик без обоих полей разрешён; частичная/битая привязка — нет.
+      const hasRecipe = Boolean(input.recipeId);
+      const hasProductionTime = input.productionTimeHours != null && input.productionTimeHours > 0;
+      if (hasRecipe !== hasProductionTime) {
+        return NextResponse.json(
+          {
+            error: "PRODUCT_PRODUCTION_REQUIREMENTS_INCOMPLETE",
+            message: "Укажите одновременно существующий рецепт и положительное время производства либо оставьте оба поля пустыми для черновика.",
+          },
+          { status: 422 }
+        );
+      }
+      if (input.recipeId) {
+        const { data: recipe, error: recipeError } = await supabaseAdmin
+          .from("recipes")
+          .select("id")
+          .eq("id", input.recipeId)
+          .maybeSingle();
+        if (recipeError) {
+          console.error("[products] recipe validation failed:", recipeError.message);
+          return NextResponse.json({ error: "Не удалось проверить рецепт" }, { status: 503 });
+        }
+        if (!recipe) {
+          return NextResponse.json(
+            { error: "RECIPE_NOT_FOUND", message: "Указанный рецепт не найден." },
+            { status: 422 }
+          );
+        }
+      }
+
       // Целевой кондитер должен существовать в auth.users
       const pool = getPool();
       const exists = await pool.query(
