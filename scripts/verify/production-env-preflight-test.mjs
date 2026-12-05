@@ -8,7 +8,7 @@ import { validateProductionEnv } from "./production-env-preflight.mjs";
 
 const production = {
   DOMAIN: "conditera.ru", NODE_ENV: "production", NEXT_PUBLIC_APP_URL: "https://conditera.ru",
-  NEXT_PUBLIC_SUPABASE_URL: "https://conditera.ru/api", NEXT_PUBLIC_SUPABASE_ANON_KEY: "a".repeat(64),
+  NEXT_PUBLIC_SUPABASE_URL: "https://conditera.ru/api", SUPABASE_INTERNAL_URL: "http://supabase-runtime:8000", NEXT_PUBLIC_SUPABASE_ANON_KEY: "a".repeat(64),
   SUPABASE_SERVICE_ROLE_KEY: "s".repeat(64), POSTGRES_PASSWORD: "p".repeat(64),
   MEILI_URL: "http://meilisearch:7700", MEILI_MASTER_KEY: "m".repeat(64),
   SMTP_HOST: "mail.conditera.ru", SMTP_PORT: "465", SMTP_USER: "noreply@conditera.ru",
