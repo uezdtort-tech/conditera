@@ -62,7 +62,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const { data: tenders, error } = await query;
     if (error) {
-      console.warn("[tenders] GET error:", error.message);
+      console.error("[tenders] GET failed:", error.message);
+      throw new HttpError(500, "Не удалось загрузить список тендеров");
     }
 
     return NextResponse.json({ tenders: tenders || [], total: (tenders || []).length });
@@ -124,8 +125,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       budget = body.budget;
     }
 
-    const deadline = typeof body.deadline === "string" ? body.deadline : null;
-    const city = typeof body.city === "string" ? body.city : null;
+    let deadline: string | null = null;
+    if (body.deadline !== undefined && body.deadline !== null) {
+      if (typeof body.deadline !== "string" || !Number.isFinite(Date.parse(body.deadline))) {
+        throw new HttpError(422, "Укажите корректный срок исполнения");
+      }
+      deadline = new Date(body.deadline).toISOString();
+    }
+    const city = typeof body.city === "string" ? body.city.trim() : null;
+    if (city && city.length > 120) throw new HttpError(422, "Название города слишком длинное");
 
     const { data: tender, error } = await supabaseAdmin
       .from("price_inquiries")
