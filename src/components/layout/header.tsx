@@ -286,7 +286,7 @@ export function Header() {
             </Button>
 
             {/* Visual search (по фото) */}
-            <VisualSearchButton compact />
+            <div className="hidden sm:block"><VisualSearchButton compact /></div>
 
             {/* Actions */}
             <div className="flex items-center gap-0.5 sm:gap-2 ml-auto">
