@@ -309,13 +309,13 @@ async function uploadS3Object(filepath: string, objectKey: string): Promise<stri
   const serviceKey = hmac(regionKey, "s3");
   const signingKey = hmac(serviceKey, "aws4_request");
   const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
-  const authorization = "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + scope +
+  const authHeader = "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + scope +
     ", SignedHeaders=" + signedHeaders + ", Signature=" + signature;
   const stream = createReadStream(filepath);
   const response = await fetch(url, {
     method: "PUT",
     headers: {
-      Authorization: authorization,
+      Authorization: authHeader,
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
       "content-type": "application/octet-stream",
