@@ -184,7 +184,11 @@ test.describe('API v2.0 — AI assistant', () => {
    * маршрут проверяет аутентификацию ДО валидации тела (безопасностный порядок),
    * поэтому неавторизованный запрос с CSRF получает 401, а не 422.
    */
+  let demoLoginPromise: Promise<string> | null = null;
   async function loginDemo(): Promise<string> {
+    if (demoLoginPromise) return demoLoginPromise;
+    demoLoginPromise = (async () => {
+    const email = process.env.PROFILE_E2E_CUSTOMER_EMAIL || 'customer@demo.ru';
     const response = await apiFetch('/api/auth/login', {
       method: 'POST',
       headers: {
@@ -193,12 +197,14 @@ test.describe('API v2.0 — AI assistant', () => {
         'x-real-ip': '10.250.250.251',
         'user-agent': 'Playwright-E2E/1.0 (+https://conditera.ru)',
       },
-      body: JSON.stringify({ email: 'customer@demo.ru', password: 'Demo123!' }),
+      body: JSON.stringify({ email, password: 'Demo123!' }),
     })
     if (!response.ok) throw new Error(`Demo login failed: ${response.status}`)
     const data = (await response.json()) as { accessToken?: string }
     if (!data.accessToken) throw new Error('Demo login: no accessToken')
     return data.accessToken
+    })();
+    return demoLoginPromise;
   }
 
   // [theirs] Ни CSRF, ни сессии — fail-closed 401
