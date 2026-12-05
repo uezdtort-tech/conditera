@@ -52,7 +52,7 @@ conditera.ru, www.conditera.ru {
         @blocked_auth_token_creation {
                 path /api/auth/v1/token
                 method POST
-                not query grant_type=refresh_token
+                not expression {http.request.uri.query} == "grant_type=refresh_token"
         }
         handle @blocked_auth_token_creation {
                 respond 403
