@@ -133,9 +133,11 @@ test.describe('Smoke tests — базовая работоспособность
   })
 
   test('CSRF protection blocks POST without token', async ({ request }) => {
-    const response = await request.post('/api/orders', {
-      data: { test: 'data' },
-      headers: { 'Content-Type': 'application/json', Cookie: 'cd_session=e2e-cookie-session' },
+    // Use the canonical GoTrue cookie name. The synthetic value is deliberately
+    // not a valid session; this route applies the CSRF gate before its auth gate.
+    const response = await request.post('/api/loyalty/partners', {
+      data: { company_name: 'E2E CSRF probe', company_type: 'bank', contact_email: 'csrf-probe@example.test' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'sb-conditera-auth-token=e2e-cookie-session' },
     })
     expect(response.status()).toBe(403)
     const body = await response.json()
