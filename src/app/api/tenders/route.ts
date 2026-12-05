@@ -32,6 +32,7 @@ interface CreateTenderBody {
   budget?: number;
   deadline?: string;
   city?: string;
+  category?: string;
 }
 
 function parsePositiveInt(value: string | null, defaultValue: number, max: number): number {
@@ -135,6 +136,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         budget,
         deadline,
         city: city?.trim() || null,
+        category: typeof body.category === "string" ? body.category.trim().slice(0, 40) : null,
         status: "pending",
         responsesCount: 0,
         createdAt: new Date().toISOString(),
