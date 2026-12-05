@@ -271,7 +271,7 @@ export function Header() {
             </button>
 
             {/* Location picker — desktop */}
-            <div className="hidden lg:block">
+            <div className="shrink-0">
               <LocationPicker />
             </div>
 
@@ -406,10 +406,6 @@ export function Header() {
                   </SheetHeader>
 
                   <div className="p-3 space-y-1 max-h-[calc(100vh-80px)] overflow-y-auto">
-                    <div className="mb-3 rounded-lg border border-border/70 bg-card px-2 py-2">
-                      <LocationPicker />
-                    </div>
-
                     {/* Конструктор */}
                     <Button className="btn-primary-gradient w-full" onClick={() => { navigate("cake-builder"); setMobileMenuOpen(false); }}>
                       <Cake className="h-4 w-4 mr-2" />Конструктор торта
