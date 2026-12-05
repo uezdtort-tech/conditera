@@ -29,12 +29,14 @@ function base64url(value) {
 function createServiceRoleJwt(secret) {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  // Keep the exact local JWT contract emitted by scripts/db/setup.mjs.
+  // Match setup.mjs:createDemoServiceRoleToken, which GoTrue Admin API
+  // uses for the same isolated CI database and JWT secret.
   const payload = base64url(JSON.stringify({
+    iss: "supabase",
+    aud: "authenticated",
     role: "service_role",
-    iss: "local",
     iat: now,
-    exp: now + 10 * 365 * 24 * 3600,
+    exp: now + 3600,
   }));
   const unsigned = `${header}.${payload}`;
   const signature = crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
