@@ -1565,10 +1565,18 @@ async function main() {
 
   // Владелец завершает свой сеанс на старом устройстве — только после этого
   // разрешается контролируемый перенос аккаунта на новое устройство.
+  const ownerSessionClaims = JSON.parse(Buffer.from(customer.split(".")[1], "base64url").toString("utf8"));
+  const ownerSessionId = ownerSessionClaims.session_id;
   const ownerLogout = await api("POST", "/api/auth/logout", { token: customer });
   assert("владелец может завершить текущий сеанс перед сменой устройства",
     ownerLogout.status === 200 && ownerLogout.json?.ok === true,
     JSON.stringify(ownerLogout.json));
+  const revokedOwnerSession = await client.query(
+    `SELECT revoked_at FROM public.user_sessions WHERE id = $1::uuid AND user_id = $2::uuid`,
+    [ownerSessionId, CUSTOMER_ID],
+  );
+  assert("logout отзывает серверную запись прежнего GoTrue-сеанса",
+    revokedOwnerSession.rows.length === 1 && revokedOwnerSession.rows[0]?.revoked_at !== null);
   const approvedDeviceLogin = await api("POST", "/api/auth/login", {
     body: { email: customerEmail, password: PASSWORD },
     extraHeaders: {
