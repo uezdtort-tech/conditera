@@ -125,7 +125,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       // Webhook мог подтвердить платёж, но ещё не успеть обновить orders.payment_status.
       const { data: payment, error: paymentLookupError } = await supabaseAdmin
         .from("payments")
-        .select("id, yookassa_payment_id, amount, status")
+        .select("id, yookassa_payment_id, amount, refund_amount, status")
         .eq("order_id", orderId)
         .in("status", ["pending", "waiting_for_capture", "succeeded"])
         .order("created_at", { ascending: false })
@@ -145,14 +145,18 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
         payment.yookassa_payment_id
       ) {
         try {
-          const { refundPayment } = await import("@/lib/yookassa");
-          const result = await refundPayment(
-            payment.yookassa_payment_id,
-            Number(payment.amount),
-            `Возврат по отменённому заказу ${order.number || id}`,
-            `uezd_konditer:refund:late:${id}`
-          );
-          if (result.success) {
+          const refundAmount = Math.max(0, Number(payment.amount) - Number(payment.refund_amount ?? 0));
+          if (refundAmount === 0) {
+            refundPending = false;
+          } else {
+            const { refundPayment } = await import("@/lib/yookassa");
+            const result = await refundPayment(
+              payment.yookassa_payment_id,
+              refundAmount,
+              `Возврат по отменённому заказу ${order.number || id}`,
+              `uezd_konditer:refund:late:${id}`
+            );
+            if (result.success) {
             // 200 означает принятие запроса; финальный статус ждём от webhook.
             refundPending = result.refund?.status !== "succeeded";
             if (refundPending) {
@@ -161,9 +165,10 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
                 result.refund?.id
               );
             }
-          } else {
-            refundPending = true;
-            console.error("[orders/:id/cancel] YooKassa refund failed:", result.error);
+            } else {
+              refundPending = true;
+              console.error("[orders/:id/cancel] YooKassa refund failed:", result.error);
+            }
           }
         } catch (e: unknown) {
           refundPending = true;
