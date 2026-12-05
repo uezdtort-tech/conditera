@@ -57,8 +57,8 @@ beforeEach(() => {
   mocks.getUserFromRequest.mockResolvedValue({ id: USER_ID });
   mocks.verifyAccessToken.mockResolvedValue({ sub: USER_ID, session_id: CURRENT_SESSION_ID });
   mocks.getSessionTokensFromRequest.mockReturnValue({
-    access_token: "access-token",
-    refresh_token: "refresh-token",
+    access_token: "test-access-token",
+    refresh_token: "test-refresh-token",
   });
   mocks.isUserSessionActive.mockResolvedValue(true);
   mocks.setSession.mockResolvedValue({ error: null });
@@ -105,8 +105,8 @@ describe("DELETE /api/auth/sessions/[sessionId]", () => {
     });
     expect(mocks.isUserSessionActive).toHaveBeenCalledWith(OTHER_SESSION_ID, USER_ID);
     expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "access-token",
-      refresh_token: "refresh-token",
+      access_token: "test-access-token",
+      refresh_token: "test-refresh-token",
     });
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "others" });
     expect(mocks.revokeAllUserSessions).toHaveBeenCalledWith(
