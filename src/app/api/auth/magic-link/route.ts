@@ -25,7 +25,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       requestedReturnTo.startsWith("/") &&
       !requestedReturnTo.startsWith("//") &&
       !requestedReturnTo.includes("\\") &&
-      !/[\\u0000-\\u001f\\u007f]/.test(requestedReturnTo)
+      !/[\u0000-\u001f\u007f]/.test(requestedReturnTo)
     ) {
       try {
         const candidate = new URL(requestedReturnTo, origin);
