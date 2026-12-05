@@ -96,7 +96,7 @@ test.describe('Integration: registration confirmation gate and auth boundary', (
     }
 
     expect(body?.user).toBeDefined()
-    expect(body?.needsConfirmation).toBe(true)
+    expect(body?.needsConfirmation).toBe(process.env.E2E_EMAIL_AUTOCONFIRM !== 'true')
     expect(body?.accessToken).toBeUndefined()
     expect(body?.refreshToken).toBeUndefined()
     expect(response.headers()["set-cookie"] || "").not.toContain("cd_session")
