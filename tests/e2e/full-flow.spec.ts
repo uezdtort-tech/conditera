@@ -316,7 +316,8 @@ test.describe("Customer checkout — browser UI", () => {
     // Используем отдельную GoTrue-учётную запись для checkout-сценария,
     // созданную seed-e2e-profile-users.mjs для этого run и browser project.
     // Это исключает конкурирующие входы в общий demo/profile-аккаунт.
-    const customerEmail = process.env.E2E_CHECKOUT_CUSTOMER_EMAIL || "customer@demo.ru";
+    const customerEmail = process.env.E2E_CHECKOUT_CUSTOMER_EMAIL || (process.env.CI ? "" : "customer@demo.ru");
+    expect(customerEmail, "CI must seed a dedicated checkout buyer; shared demo accounts are forbidden").toBeTruthy();
     await page.getByLabel("Email", { exact: true }).fill(customerEmail);
     await page.getByLabel("Пароль", { exact: true }).fill("Demo123!");
     await page.getByRole("button", { name: "Войти", exact: true }).click();
