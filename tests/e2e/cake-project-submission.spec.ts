@@ -12,6 +12,7 @@ test.describe("Создание проекта торта и переговор�
   let csrfToken = "";
   let confectionerContext: APIRequestContext | null = null;
   let confectionerToken = "";
+  let confectionerCsrfToken = "";
 
   test.afterEach(async ({ request }) => {
     // Тест использует общие demo-аккаунты; обязательно освобождаем их сессии,
@@ -26,12 +27,16 @@ test.describe("Создание проекта торта и переговор�
     }
     if (confectionerContext && confectionerToken) {
       await confectionerContext.post(APP + "/api/auth/logout", {
-        headers: { Authorization: "Bearer " + confectionerToken },
+        headers: {
+          Authorization: "Bearer " + confectionerToken,
+          ...(confectionerCsrfToken ? { "x-csrf-token": confectionerCsrfToken } : {}),
+        },
       }).catch(() => {});
     }
     await confectionerContext?.dispose();
     confectionerContext = null;
     confectionerToken = "";
+    confectionerCsrfToken = "";
     csrfToken = "";
   });
 
@@ -58,6 +63,7 @@ test.describe("Создание проекта торта и переговор�
     const confectionerCsrfResponse = await confectionerContext.get(APP + "/api/csrf-token");
     expect(confectionerCsrfResponse.ok()).toBeTruthy();
     const confectionerCsrf = await confectionerCsrfResponse.json() as { token: string };
+    confectionerCsrfToken = confectionerCsrf.token;
     const confectionerLogin = await confectionerContext.post(APP + "/api/auth/login", {
       data: { email: INQUIRY_CONFECTIONER_EMAIL, password: DEMO_PASSWORD },
       headers: { ...TEST_DEVICE_HEADERS, "x-csrf-token": confectionerCsrf.token },
