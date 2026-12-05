@@ -381,7 +381,7 @@ export const EMAIL_TEMPLATES = {
         <strong>Тема:</strong> ${escapeHtml(params.subject)}
       </div>
       <div style="background:#f8f4ef;padding:16px;border-radius:6px;margin:16px 0;">
-        ${params.replyText.replace(/\n/g, "<br>")}
+        ${escapeHtml(params.replyText).replace(/\n/g, "<br>")}
       </div>
       <p style="color:#999;font-size:14px;">— ${escapeHtml(params.supporterName)}, поддержка «Уездного кондитера»</p>
       <a href="https://conditera.ru/dashboard?tab=crm-tickets" class="button">Ответить в тикете</a>
