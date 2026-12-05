@@ -139,7 +139,13 @@ export async function POST(
   }
 
   const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) {
+  let trustedOrigin = request.nextUrl.origin;
+  try {
+    if (process.env.NEXT_PUBLIC_APP_URL) trustedOrigin = new URL(process.env.NEXT_PUBLIC_APP_URL).origin;
+  } catch {
+    return NextResponse.json({ error: "OAuth application origin is misconfigured" }, { status: 503 });
+  }
+  if (!origin || origin !== trustedOrigin) {
     return NextResponse.json({ error: "Cross-origin OAuth initiation is forbidden" }, { status: 403 });
   }
   const csrfCookie = request.cookies.get(CSRF_COOKIE_NAME)?.value ?? null;
@@ -171,8 +177,8 @@ export async function POST(
     !/[\\u0000-\\u001f\\u007f]/.test(requestedReturnTo)
   ) {
     try {
-      const candidate = new URL(requestedReturnTo, request.nextUrl.origin);
-      if (candidate.origin === request.nextUrl.origin) {
+      const candidate = new URL(requestedReturnTo, trustedOrigin);
+      if (candidate.origin === trustedOrigin) {
         returnTo = `${candidate.pathname}${candidate.search}${candidate.hash}`;
       }
     } catch {
