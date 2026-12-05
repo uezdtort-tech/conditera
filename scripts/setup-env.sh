@@ -168,6 +168,7 @@ set_env_value() {
 # === Start from template ===
 log "Создаём $ENV_FILE из $TEMPLATE"
 cp "$TEMPLATE" "$ENV_FILE"
+if [ "$MODE" = "prod" ]; then chmod 600 "$ENV_FILE"; fi
 if [ -n "$BACKUP" ] && [ -f "$BACKUP" ]; then
   bash scripts/restore-env-values.sh "$BACKUP" "$ENV_FILE"
   log "Существующие непустые значения сохранены из бэкапа."
