@@ -179,7 +179,7 @@ export async function getUserFromRequest(request: Request): Promise<Authenticate
     const requestPath = new URL(request.url).pathname;
     if (
       sessionPolicy.auth_method === "password_recovery" &&
-      !["/api/auth/password/update", "/api/auth/logout"].includes(requestPath)
+      !["/api/auth/password/update", "/api/auth/session", "/api/auth/logout"].includes(requestPath)
     ) {
       return null;
     }
