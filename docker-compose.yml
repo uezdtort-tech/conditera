@@ -198,7 +198,7 @@ services:
   # Для Prisma этого достаточно — все запросы в явных транзакциях.
   pgbouncer:
     profiles: ["legacy-app-db"]
-    image: pgbouncer/pgbouncer:1.26.1
+    image: pgbouncer/pgbouncer:1.25
     container_name: conditera-pgbouncer
     <<: *default-restart
     environment:
@@ -306,7 +306,7 @@ services:
   # ===== Redis (кэш, сессии, Socket.IO adapter, rate-limiting) =====
   redis:
     profiles: ["legacy-app-db"]
-    image: redis:8.8-alpine
+    image: redis:8.8.5-alpine
     container_name: conditera-redis
     <<: *default-restart
     command: redis-server --save 60 1 --loglevel warning --maxmemory 256mb --maxmemory-policy allkeys-lru
@@ -458,7 +458,7 @@ services:
   #   docker compose up -d web db redis chat-service n8n caddy
   # Или создать профиль: docker compose --profile simplex up -d
   smp-server:
-    image: simplexchat/smp-server:v7.0.1
+    image: simplexchat/smp-server:v7.1.0
     container_name: conditera-smp
     <<: *default-restart
     profiles: ["simplex", "full"]
