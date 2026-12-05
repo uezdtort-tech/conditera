@@ -32,7 +32,7 @@ test.describe("Создание проекта торта и переговор�
 
     const customerLogin = await request.post(APP + "/api/auth/login", {
       data: { email: "customer@demo.ru", password: DEMO_PASSWORD },
-      headers: TEST_DEVICE_HEADERS,
+      headers: { ...TEST_DEVICE_HEADERS, "x-csrf-token": csrfToken },
     });
     expect(customerLogin.ok(), await customerLogin.text()).toBeTruthy();
     const customerBody = await customerLogin.json();
