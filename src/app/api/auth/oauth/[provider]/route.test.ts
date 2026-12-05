@@ -88,6 +88,12 @@ describe("OAuth initiation — Yandex ID and VK ID", () => {
     expect(response.cookies.get("oauth_return_to_yandex")?.value).toBe("/dashboard");
   });
 
+  it("запрещает запуск OAuth через GET даже при передаче returnTo", async () => {
+    const response = await GET(new NextRequest(`${ORIGIN}/api/auth/oauth/yandex?returnTo=%2Fdashboard`), context("yandex"));
+    expect(response.status).toBe(405);
+    expect(await response.json()).toMatchObject({ error: "OAuth initiation requires a CSRF-protected POST request" });
+  });
+
   it("режим check сообщает, настроен ли провайдер, без запуска OAuth", async () => {
     const configured = await GET(checkRequest("vk"), context("vk"));
     expect(configured.status).toBe(200);
