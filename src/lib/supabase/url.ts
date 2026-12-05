@@ -45,8 +45,13 @@ export function resolveSupabaseBrowserUrl(): string {
     if (envUrl && !LOCAL_PATTERN.test(envUrl)) return envUrl;
     return window.location.origin;
   }
-  // SSR-контекст (защита от случайного вызова на сервере)
-  return resolveSupabaseServerUrl();
+  // Client components are also evaluated during Next.js prerender/build.
+  // Never resolve the server-only internal Kong URL here: this function is
+  // specifically for the browser SDK, and build workers have no runtime
+  // Docker network. Use the public URL embedded in the client bundle; the
+  // local fallback is only a harmless construction-time value when a build
+  // intentionally omits public Supabase configuration.
+  return envUrl || "http://127.0.0.1:3000";
 }
 
 /**
