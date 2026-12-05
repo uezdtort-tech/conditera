@@ -203,16 +203,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       roles.push("CUSTOMER");
     }
 
-    // A magic link is still a primary authentication factor. Do not expose a
-    // full GoTrue session to accounts with 2FA enabled until the second factor
-    // has been verified by /api/auth/2fa/verify.
-    if (flow === "magic" && profile.two_factor_enabled) {
+    // Magic links and recovery links are only the first factor. Do not expose
+    // a full GoTrue session until the second factor has been verified.
+    if ((flow === "magic" || flow === "recovery") && profile.two_factor_enabled) {
       const email = profile.email || confirmedEmail || data.user.email || "";
       const tfaTempToken = await createTfaLoginToken({
         userId,
         email,
         roles,
         accountType: profile.account_type || "individual",
+        authMethod: flow === "recovery" ? "password_recovery" : "two_factor",
         goTrueSession: {
           access_token: data.session.access_token,
           refresh_token: data.session.refresh_token,
