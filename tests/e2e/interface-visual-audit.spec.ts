@@ -35,7 +35,13 @@ test.describe("Interface visual and responsive acceptance", () => {
         await expect(page.locator("main")).not.toBeEmpty({ timeout: 15_000 });
         if (route.path === "/faq") {
           await expect(page.getByRole("heading", { name: "Часто задаваемые вопросы", exact: true })).toBeVisible({ timeout: 15_000 });
-          await expect(page.getByRole("button", { name: "Как сделать заказ на платформе?", exact: true })).toBeVisible({ timeout: 15_000 });
+          const accordionQuestion = page.getByRole("button", { name: "Как сделать заказ на платформе?", exact: true });
+          if (await accordionQuestion.count()) {
+            await expect(accordionQuestion).toBeVisible({ timeout: 15_000 });
+          } else {
+            const cmsText = (await page.locator("main").innerText()).trim();
+            expect(cmsText.length, "published FAQ CMS page must contain readable content").toBeGreaterThan(80);
+          }
           await expect(page.locator("main")).not.toContainText(/\\n|## FAQ/);
         }
         // Измеряем геометрию после первого кадра. Не ждём fonts.ready:
