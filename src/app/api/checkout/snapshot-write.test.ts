@@ -17,7 +17,7 @@
  * supabaseAdmin замокан билдером с записью вызовов; getPool замокан
  * canned-ответами. Реальная БД не затрагивается.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const USER = { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", email: "a@test.local", roles: ["CUSTOMER"] };
@@ -203,6 +203,24 @@ beforeEach(() => {
   captured.length = 0;
   productsQueryError = null;
   vi.mocked(extractIdempotencyKey).mockReturnValue(undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("POST /api/checkout — production payment fail-closed", () => {
+  it("не создаёт заказ, если production YooKassa не настроена", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const res = await POST(checkoutRequest(PRODUCT_BODY));
+
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toMatchObject({
+      code: "PAYMENT_PROVIDER_NOT_CONFIGURED",
+    });
+    expect(captured.some((call) => call.table === "orders" && call.op === "insert")).toBe(false);
+  });
 });
 
 describe("POST /api/checkout — фиксация metadata.acceptance_snapshot (Z-v29)", () => {
