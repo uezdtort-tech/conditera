@@ -111,6 +111,7 @@ services:
       KONG_NGINX_PROXY_PROXY_BUSY_BUFFERS_SIZE: "320k"
       SUPABASE_ANON_KEY: ${ANON_KEY:?ANON_KEY is required}
       SUPABASE_SERVICE_KEY: ${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required for API-key signature validation}
     ports:
       - "8000:8000"  # Главный API gateway
     volumes:
