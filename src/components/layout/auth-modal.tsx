@@ -277,9 +277,11 @@ export function AuthModal() {
       // Маппим API-ответ в store-модель User и ставим как единого пользователя
       const storeUser = mapApiUserToStoreUser(data.user);
       setSupabaseUser(storeUser);
-      // /login redirects only after the modal closes; keep the successful
-      // authentication transition atomic so the server-rendered dashboard loads.
       setAuthModalOpen(false);
+      // On the shared home-page modal, recreate the browser Supabase client
+      // after the GoTrue SSR cookie is written so browser-side RLS queries
+      // do not continue with the pre-login anonymous client.
+      if (window.location.pathname !== "/login") window.location.reload();
 
       toast.success("Добро пожаловать!", {
         description: `Вы вошли как ${storeUser.name}`,
@@ -332,6 +334,7 @@ export function AuthModal() {
       const storeUser = mapApiUserToStoreUser(data.user);
       setSupabaseUser(storeUser);
       setAuthModalOpen(false);
+      if (window.location.pathname !== "/login") window.location.reload();
       setTfaTempToken(null);
       setTfaCode("");
       setPassword("");
