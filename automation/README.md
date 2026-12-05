@@ -12,7 +12,7 @@ n8n 2.x использует owner account. Устаревшие `N8N_BASIC_AUTH
 - `APP_URL=http://web:3000` — внутренний адрес приложения для workflow HTTP nodes;
 - `CRON_SECRET` — секрет для разрешённых cron endpoints.
 
-`scripts/conditera-n8n-entrypoint.mjs` выполняет bootstrap owner account при первой инициализации volume. После создания owner account пароль хранится в самом n8n; изменение env-переменной не является процедурой ротации существующего owner password.
+`scripts/n8n-entrypoint.mjs` выполняет bootstrap owner account при первой инициализации volume. После создания owner account пароль хранится в самом n8n; изменение env-переменной не является процедурой ротации существующего owner password.
 
 ## Production allowlist workflows
 
