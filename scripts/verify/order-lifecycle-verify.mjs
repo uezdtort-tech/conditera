@@ -245,13 +245,20 @@ async function deleteOrder(orderId) {
   // escrow_accounts создаётся триггером/эккаунтингом при payment_status='escrow'
   await client.query(`DELETE FROM public.escrow_accounts WHERE order_id = $1::uuid`, [orderId]).catch(() => {});
   await client.query(`DELETE FROM public.loyalty_transactions WHERE order_id = $1::uuid`, [orderId]).catch(() => {});
-  // financial_ledger.payment_id references payments(id); remove child rows first.
-  await client.query(
-    `DELETE FROM public.financial_ledger
-      WHERE payment_id IN (SELECT id FROM public.payments WHERE order_id = $1::uuid)`,
+  // Финансовый журнал append-only: никогда не отключаем его защиту и не
+  // удаляем строки ради уборки E2E. Если у заказа есть финансовые записи,
+  // сохраняем связку order → payment → financial_ledger как аудиторский след.
+  const financialRows = await client.query(
+    `SELECT count(*)::int AS count
+       FROM public.financial_ledger fl
+       JOIN public.payments p ON p.id = fl.payment_id
+      WHERE p.order_id = $1::uuid`,
     [orderId]
-  ).catch(() => {});
-  await client.query(`DELETE FROM public.payments WHERE order_id = $1::uuid`, [orderId]).catch(() => {});
+  );
+  const hasFinancialAuditTrail = Number(financialRows.rows[0]?.count || 0) > 0;
+  if (!hasFinancialAuditTrail) {
+    await client.query(`DELETE FROM public.payments WHERE order_id = $1::uuid`, [orderId]).catch(() => {});
+  }
   await client.query(`DELETE FROM public.deliveries WHERE order_id = $1::uuid`, [orderId]).catch(() => {});
   await client.query(`DELETE FROM public.order_media WHERE order_id = $1::uuid`, [orderId]);
   await client.query(`DELETE FROM public.capacity_reservations WHERE order_id = $1::uuid`, [orderId]);
@@ -1781,16 +1788,29 @@ main()
         [testOrders]
       );
       if (registeredCustomerId) {
-        // Удаляем все оставшиеся тестовые заказы этого покупателя, включая
-        // возможные записи, не попавшие в testOrders из вспомогательных сценариев.
-        await client.query(`DELETE FROM public.orders WHERE user_id = $1::uuid`, [registeredCustomerId]);
-        // Удаляем созданные этим E2E сигналы нового устройства: они не должны
-        // оставлять тестовые security events, уведомления и admin-задачи.
+        // Пользователь и заказ с финансовым append-only следом остаются в
+        // одноразовой CI-БД: удаление нарушило бы FK аудиторского журнала.
+        // Остальные персональные E2E-артефакты удаляем штатно.
+        const retainedOrders = await client.query(
+          `SELECT count(*)::int AS count FROM public.orders o
+            WHERE o.user_id = $1::uuid
+              AND EXISTS (
+                SELECT 1 FROM public.payments p
+                JOIN public.financial_ledger fl ON fl.payment_id = p.id
+                WHERE p.order_id = o.id
+              )`,
+          [registeredCustomerId]
+        );
         await client.query(`DELETE FROM public.ops_tasks WHERE type = 'ACCOUNT_NEW_DEVICE' AND entity_id = $1`, [registeredCustomerId]).catch(() => {});
         await client.query(`DELETE FROM public.notifications WHERE user_id = $1::uuid`, [registeredCustomerId]).catch(() => {});
         await client.query(`DELETE FROM public.user_security_events WHERE user_id = $1::uuid`, [registeredCustomerId]).catch(() => {});
         await client.query(`DELETE FROM public.user_sessions WHERE user_id = $1::uuid`, [registeredCustomerId]).catch(() => {});
-        await client.query(`DELETE FROM auth.users WHERE id = $1::uuid`, [registeredCustomerId]);
+        if (Number(retainedOrders.rows[0]?.count || 0) === 0) {
+          await client.query(`DELETE FROM public.orders WHERE user_id = $1::uuid`, [registeredCustomerId]);
+          await client.query(`DELETE FROM auth.users WHERE id = $1::uuid`, [registeredCustomerId]);
+        } else {
+          console.log(`cleanup: сохранены пользователь и ${retainedOrders.rows[0].count} заказ(а) с неизменяемым финансовым журналом`);
+        }
       }
       const left = await client.query(`SELECT count(*)::int AS c FROM public.orders WHERE number LIKE 'P05V-%'`);
       console.log(`cleanup: заказов удалено ${testOrders.length}, осталось P05V: ${left.rows[0].c}`);
