@@ -75,6 +75,8 @@ const baseCompose = readFileSync(join(root, "docker-compose.yml"), "utf8");
 const n8nService = baseCompose.slice(baseCompose.indexOf("  n8n:"), baseCompose.indexOf("\n  caddy:", baseCompose.indexOf("  n8n:")));
 assert.ok(n8nService.includes("- APP_URL=http://web:3000"), "n8n cron calls must resolve through the internal web service, not a user-controlled public host");
 assert.ok(compose.includes("conditera-n8n-entrypoint.mjs"), "PG17 runtime must use the controlled n8n entrypoint");
+assert.ok(compose.includes("N8N_ADMIN_EMAIL") && compose.includes("N8N_ADMIN_PASSWORD"), "n8n owner bootstrap credentials must reach the runtime container");
+assert.ok(compose.includes("N8N_ENCRYPTION_KEY"), "n8n credential encryption key must reach the runtime container");
 assert.ok(existsSync(join(root, "src/app/api/cron/backup/route.ts")), "Backup API route must exist");
 assert.ok(existsSync(join(root, "src/app/api/cron/status/route.ts")), "Cron status API route must exist");
 
