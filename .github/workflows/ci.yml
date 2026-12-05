@@ -362,9 +362,9 @@ jobs:
       - name: Validate Kong 2.8 Compose contract
         run: |
           node scripts/verify/kong-compose-contract.mjs
-          JWT_SECRET=ci-kong-contract-signing-secret-32-bytes-minimum \
-          SUPABASE_ANON_KEY="$(node -e 'const c=require("node:crypto");const s=process.env.JWT_SECRET;const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const h=b({alg:"HS256",typ:"JWT"});const p=b({role:process.argv[1]});const d=h+"."+p;process.stdout.write(d+"."+c.createHmac("sha256",s).update(d).digest("base64url"))' anon)" \
-          SUPABASE_SERVICE_KEY="$(JWT_SECRET=ci-kong-contract-signing-secret-32-bytes-minimum node -e 'const c=require("node:crypto");const s=process.env.JWT_SECRET;const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const h=b({alg:"HS256",typ:"JWT"});const p=b({role:process.argv[1]});const d=h+"."+p;process.stdout.write(d+"."+c.createHmac("sha256",s).update(d).digest("base64url"))' service_role)" \
+          export JWT_SECRET=ci-kong-contract-signing-secret-32-bytes-minimum
+          export SUPABASE_ANON_KEY="$(JWT_SECRET="$JWT_SECRET" node -e 'const c=require("node:crypto");const s=process.env.JWT_SECRET;const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const h=b({alg:"HS256",typ:"JWT"});const p=b({role:process.argv[1]});const d=h+"."+p;process.stdout.write(d+"."+c.createHmac("sha256",s).update(d).digest("base64url"))' anon)"
+          export SUPABASE_SERVICE_KEY="$(JWT_SECRET="$JWT_SECRET" node -e 'const c=require("node:crypto");const s=process.env.JWT_SECRET;const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const h=b({alg:"HS256",typ:"JWT"});const p=b({role:process.argv[1]});const d=h+"."+p;process.stdout.write(d+"."+c.createHmac("sha256",s).update(d).digest("base64url"))' service_role)"
           KONG_DECLARATIVE_CONFIG="$PWD/supabase/kong.yml" \
           KONG_RENDERED_CONFIG_PATH="$RUNNER_TEMP/kong-rendered.yml" \
           KONG_RENDER_ONLY=true \
