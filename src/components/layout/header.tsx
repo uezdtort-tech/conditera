@@ -271,17 +271,17 @@ export function Header() {
             </button>
 
             {/* Location picker — desktop */}
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <LocationPicker />
             </div>
 
             {/* Global search — рядом с локацией */}
-            <div className="hidden md:block flex-1 max-w-md">
+            <div className="hidden lg:block flex-1 max-w-md">
               <GlobalSearch />
             </div>
 
             {/* Mobile search trigger */}
-            <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(true)} className="md:hidden h-11 w-11" aria-label="Поиск">
+            <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(true)} className="lg:hidden h-11 w-11" aria-label="Поиск">
               <Search className="h-4 w-4" />
             </Button>
 
@@ -291,7 +291,7 @@ export function Header() {
             {/* Actions */}
             <div className="flex items-center gap-0.5 sm:gap-2 ml-auto">
               {/* Конструктор */}
-              <Button variant="default" size="sm" onClick={() => navigate("cake-builder")} className="btn-primary-gradient hidden md:flex">
+              <Button variant="default" size="sm" onClick={() => navigate("cake-builder")} className="btn-primary-gradient hidden lg:flex">
                 <Cake className="h-4 w-4 mr-1.5" />Конструктор
               </Button>
 
@@ -302,7 +302,7 @@ export function Header() {
               </Button>
 
               {/* Chat */}
-              <Button variant="ghost" size="icon" onClick={() => setChatOpen(true)} className="h-9 w-9 hidden sm:flex" aria-label="Чат">
+              <Button variant="ghost" size="icon" onClick={() => setChatOpen(true)} className="h-9 w-9 hidden lg:flex" aria-label="Чат">
                 <MessageCircle className="h-4 w-4" />
               </Button>
 
@@ -318,7 +318,7 @@ export function Header() {
               {/* Auth */}
               {isAuthenticated && user ? (
                 <>
-                  <div className="hidden sm:block">
+                  <div className="hidden lg:block">
                     <ThemeToggle />
                   </div>
                   <DropdownMenu>
@@ -381,7 +381,7 @@ export function Header() {
                   <div className="hidden sm:block">
                     <ThemeToggle />
                   </div>
-                  <Button size="sm" onClick={() => setAuthModalOpen(true)} className="btn-primary-gradient hidden sm:flex">
+                  <Button size="sm" onClick={() => setAuthModalOpen(true)} className="btn-primary-gradient hidden lg:flex">
                     <UserIcon className="h-4 w-4 mr-1.5" />Войти
                   </Button>
                 </>
@@ -406,6 +406,10 @@ export function Header() {
                   </SheetHeader>
 
                   <div className="p-3 space-y-1 max-h-[calc(100vh-80px)] overflow-y-auto">
+                    <div className="mb-3 rounded-lg border border-border/70 bg-card px-2 py-2">
+                      <LocationPicker />
+                    </div>
+
                     {/* Конструктор */}
                     <Button className="btn-primary-gradient w-full" onClick={() => { navigate("cake-builder"); setMobileMenuOpen(false); }}>
                       <Cake className="h-4 w-4 mr-2" />Конструктор торта
