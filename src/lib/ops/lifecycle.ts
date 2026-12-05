@@ -780,6 +780,8 @@ export async function checkReadyGate(
     actual_qty: number | string | null;
     actual_unit: string | null;
   }>) {
+    // Cancelled batches are terminal and no longer represent production work.
+    if (batch.status === "cancelled") continue;
     if (
       batch.status !== "completed" ||
       batch.actual_qty === null ||
