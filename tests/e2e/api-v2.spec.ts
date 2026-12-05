@@ -188,7 +188,7 @@ test.describe('API v2.0 — AI assistant', () => {
   async function loginDemo(): Promise<string> {
     if (demoLoginPromise) return demoLoginPromise;
     demoLoginPromise = (async () => {
-    const email = process.env.PROFILE_E2E_CUSTOMER_EMAIL || 'customer@demo.ru';
+    const email = process.env.E2E_API_CUSTOMER_EMAIL || 'customer@demo.ru';
     const response = await apiFetch('/api/auth/login', {
       method: 'POST',
       headers: {
