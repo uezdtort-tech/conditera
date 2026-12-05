@@ -56,7 +56,7 @@
 | Компонент | Статус | Действие владельца |
 |---|---|---|
 | Домен / HTTPS | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | прод-домен + TLS reverse-proxy (Caddy prod); заголовки безопасности дублирует приложение (proxy.ts); `NEXT_PUBLIC_APP_URL` = канонический домен |
-| Production DB | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL` на PostgreSQL 18; применить 85 миграций ledger-мигратором, сверить `schema_migrations` = `ls supabase/migrations \| wc -l` |
+| Production DB | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL` на PostgreSQL **17** (единственная целевая major-версия); применить миграции ledger-мигратором, сверить `schema_migrations` с реестром `supabase/migrations` |
 | JWT/DB secrets | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL`, `JWT_SECRET`, `TFA_ENCRYPTION_KEY`; refresh tokens выпускает и ротирует GoTrue. При ротации `JWT_SECRET` обновить согласованные ключи Supabase/PostgREST и перезапустить runtime по release runbook |
 | Yandex ID OAuth + callback URLs | НЕ ПОДКЛЮЧЕНО | creds `YANDEX_CLIENT_ID/SECRET` + зарегистрировать callback URL(ы) в консоли провайдера |
 | VK ID OAuth + callbacks | НЕ ПОДКЛЮЧЕНО | creds `VK_CLIENT_ID/SECRET` + callback URL(ы) |
