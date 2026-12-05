@@ -82,9 +82,9 @@ function buildMinimalMp4(size = 1024) {
 
 /** CSRF double-submit: cookie csrf_token + заголовок x-csrf-token (одинаковое значение). */
 let CSRF = null;
-/** Случайный x-real-ip на прогон: анти-фрод логина лимитирует 20/час на IP,
- * что ломает многократные регрессионные прогоны с локальной машины. */
-const RUN_IP = `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
+/** Общая тестовая идентичность устройства для последовательных verifier-скриптов.
+ * Не меняем IP между сценариями: защита аккаунта должна видеть тот же девайс. */
+const RUN_IP = process.env.VERIFY_TEST_IP || "10.250.250.250";
 async function ensureCsrf() {
   if (CSRF) return CSRF;
   const res = await fetch(`${BASE}/api/csrf-token`, { headers: { "x-real-ip": RUN_IP } });
