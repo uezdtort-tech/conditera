@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { AuthModal } from "@/components/layout/auth-modal";
@@ -18,7 +17,6 @@ import { toast } from "sonner";
  *   • закрытие модалки без входа (крестик/Escape/overlay) → редирект на /.
  */
 export default function LoginClient({ returnTo = "/dashboard", oauthError }: { returnTo?: string; oauthError?: string }): React.JSX.Element {
-  const router = useRouter();
   const setAuthModalOpen = useAppStore((s) => s.setAuthModalOpen);
   const authModalOpen = useAppStore((s) => s.authModalOpen);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
