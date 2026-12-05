@@ -161,7 +161,10 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
 
     if (bidErr) {
       if (bidErr.message.includes("TENDER_CLOSED_OR_NOT_FOUND")) {
-        throw new HttpError(409, "Тендер уже закрыт или не существует");
+        throw new HttpError(409, "Тендер уже закрыт или срок подачи откликов истёк");
+      }
+      if (bidErr.message.includes("TENDER_BID_FINALIZED")) {
+        throw new HttpError(409, "Это предложение уже принято, отклонено или отозвано и не может быть изменено");
       }
       console.error("[tenders/bid] bid upsert failed:", bidErr.message);
       throw new HttpError(500, "Не удалось сохранить отклик");
