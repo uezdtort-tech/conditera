@@ -1,7 +1,7 @@
 # RELEASE CANDIDATE — Z-v33 (финальный gate цикла)
 
 **Дата:** 2026-11-13 (UTC). **Статус:** RELEASE CANDIDATE.
-**Вердикт:** OWNER ACTION REQUIRED — **код готов к публикации** (machine-гейт зелёный); production build + прод-конфигурация + push — действия владельца вне песочницы.
+**Вердикт:** OWNER ACTION REQUIRED — **CI production build и изолированный PG17/browser smoke PASS**; live production environment, live payment credentials/webhook, backup restore rehearsal и deploy остаются действиями владельца.
 
 ## 1. Идентификация
 
@@ -27,8 +27,8 @@
 | 6 | Protected-paths redline | **PASS** | `bash scripts/protected-paths.sh status` → H×4, exit 0; redline-тест **9/9**; `core.hooksPath=scripts/hooks`; 0 защищённых путей в статусе |
 | 7 | Migration consistency | **PASS** | `ls supabase/migrations \| wc -l` = **85** = `SELECT count(*) FROM public.schema_migrations` = **85**; filename-diff пуст; пропуски 0056/0073 и суффиксы 0016b/0017b — норма |
 | 8 | PostgreSQL integration | **PASS** (committed equivalents) | **39/39** = inventory-concurrency **8/8** + checkout-idempotency **15/15** + diagnostics **16/16** на живом PG; точный 11-сценарный harness Z-v32 C-2 — NOT RUN (эфемерный, в репо не сохранён) — `node scripts/verify/{inventory-concurrency,checkout-idempotency,diagnostics}-verify.mjs` |
-| 9 | Production build | **NOT RUN — OWNER ACTION REQUIRED** | песочница: запрет запуска + 3.9 GiB RAM/no swap (OOM-прецедент exit 137 на фазе TypeScript, Z-v26/Z-v32) → `bun run build` выполняет владелец |
-| 10 | Production build smoke | **NOT RUN — OWNER ACTION REQUIRED** | строго зависит от строки 9 (`bun run start` + `/`, `/api/products`, `/api/auth/login`) |
+| 9 | Production build | **PASS — CI** | актуальный CI на `9024816c`: Next.js production build и Docker image build завершились успешно; run [47542252360](https://github.com/uezdtort-tech/conditera/actions/runs/47542252360). Это не production-host build/deploy. |
+| 10 | Production build smoke | **PASS — isolated PG17 CI** | приложение запущено на PostgreSQL 17; сквозной бизнес-сценарий и Playwright Chromium/Mobile Chrome завершились успешно; runs [47542213580](https://github.com/uezdtort-tech/conditera/actions/runs/47542213580), [47542252541](https://github.com/uezdtort-tech/conditera/actions/runs/47542252541). Live production host не проверялся. |
 | 11 | Key API smoke (live) | **PASS** | 5/5 endpoints 200 анонимно: `/`, `/api/products`, `/api/cms/settings`, `/api/video-feed`, `/api/recipes/…/acceptances` (честно пусто); 0 логинов из лимита |
 | 12 | Три роли (покупатель/кондитер/админ) | **PASS** — цикловые доказательства | покупатель: регистрация 201 + автологин, покупка UK-2026-943071 с `order_items.price_version_id NOT NULL` (живой снимок цены), серверная доставка, чат, отмена по правилам, негативные 403/400; кондитер: товар с фото через защищённый upload (201), Acceptance Gate GREEN (`/api/orders/availability`), панель истории цен, PENDING→CONFIRMED с order_status_history, чат; админ: block/unblock с эффектом login-403, 6 UI-секций, матрица прав 8 роутов × 4 роли — все PASS; machine-корреляция: `api-auth-matrix.test.ts`, `upload-role-guard.test.ts`, route-тесты сессии/refresh/заявок/отмены — в 1922 зелёных (исправлено ADDENDUM ZV33-9b) |
 | 13 | Catalog & orders | **PASS** | products 200 (13 published, live); vitest зелёные: vitrine-products, catalog-page, checkout/negotiation-rebind, orders/[id]/cancel, price-version-bind; ZV33-8a/8b — цикловые записи |
@@ -54,7 +54,7 @@
 
 ## 5. ДЕЙСТВИЯ ВЛАДЕЛЬЦА
 
-1. **Production build** на машине ≥8 GB RAM (рекомендуется 12–16) или CI runner — точная команда `bun run build`, затем smoke `bun run start` и проверка `/`, `/api/products`, `/api/auth/login`; зафиксировать exit code (критерий PASS ⇔ exit 0).
+1. **Production host smoke** после предоставления владельцем production env: запустить собранный образ на целевом сервере, проверить `/`, `/api/products`, `/api/auth/login` и health; CI build/smoke уже PASS, но не заменяет проверку production runtime.
 2. **Заполнить production env** по `docs/release/PRODUCTION_ENVIRONMENT_REQUIREMENTS.md` (ключи списком, без значений в документах). Обязательные: `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `TFA_ENCRYPTION_KEY`, `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Условные: `YOOKASSA_*`, `YANDEX_*`, `VK_*`, `GOOGLE_*`, `SMTP/MAILGUN_*`, `TELEGRAM_*`, `BOT_SECRET`. **ВАЖНО:** при ротации `JWT_SECRET` перегенерировать `SUPABASE_SERVICE_ROLE_KEY`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` той же схемой HS256 (iss=local, role claim) — иначе PostgREST-шим деградирует их до anon-прав (урок ZV33-3b).
 3. **Подтвердить fast-forward push:** origin/main `8a31081` — предок HEAD; `git push origin main` (без force) публикует 283 коммита; push — отдельный согласованный этап (§7 OS-документа).
 4. **Production deploy — только после отдельного подтверждения** владельцем (вне этой сессии; см. UPDATE_RUNBOOK §3–5).
@@ -63,6 +63,6 @@
 ## 6. Чего НЕ сделано
 
 - **Автоматический rollback БД не реализован:** миграции forward-only (ledger `schema_migrations`), механизма понижения нет; откат = восстановление из бэкапа по `docs/operations/ROLLBACK_RUNBOOK.md` (§4) и `BACKUP_RECOVERY.md` (§5).
-- **Production build не выполнен в песочнице** (строки 9–10 матрицы: NOT RUN — OWNER ACTION REQUIRED; причина — запрет запуска + 3.9 GiB RAM/no swap, OOM-прецедент exit 137).
+- **Production host build/smoke** отдельно не выполнялись: CI production build и изолированный PG17 smoke PASS, но production сервер и его секреты не доступны в этой сессии.
 - Бэкапы: расписание/офсайт-хранитель — `READY FOR OWNER APPROVAL` (`BACKUP_RECOVERY.md` §2, D-EXT-3/D-EXT-5).
 - Точный 11-сценарный интеграционный harness Z-v32 C-2 не сохранён в репо (эфемерный); тематические эквиваленты закоммичены и зелёные (39/39).
