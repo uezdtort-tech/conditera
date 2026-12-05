@@ -4,15 +4,17 @@ set -Eeuo pipefail
 : "${DATABASE_URL:?DATABASE_URL is required}"
 : "${JWT_SECRET:?JWT_SECRET is required}"
 
-# GoTrue stores its migration ledger in the connection search_path. Keep it
-# inside auth so it cannot collide with Conditera public.schema_migrations(filename). 
+# Match the known-good PG17 business-scenario runtime: libpq's
+# search_path parameter and the auth schema as GoTrue's database namespace.
+# Avoid the legacy options= URL form, which made the isolated E2E GoTrue
+# runtime diverge from the full PG17 integration environment.
 GOTRUE_DATABASE_URL="$DATABASE_URL"
 if [[ "$GOTRUE_DATABASE_URL" == *\?* ]]; then
   GOTRUE_DATABASE_URL+="&"
 else
   GOTRUE_DATABASE_URL+="?"
 fi
-GOTRUE_DATABASE_URL+="options=-c%20search_path%3Dauth"
+GOTRUE_DATABASE_URL+="search_path=auth"
 
 CONTAINER_NAME="conditera-e2e-gotrue"
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
@@ -25,7 +27,6 @@ docker run --detach \
   --env GOTRUE_API_HOST=0.0.0.0 \
   --env GOTRUE_API_PORT=9999 \
   --env GOTRUE_DB_DRIVER=postgres \
-  --env GOTRUE_DB_NAMESPACE=auth \
   --env "GOTRUE_DB_DATABASE_URL=$GOTRUE_DATABASE_URL" \
   --env "GOTRUE_JWT_SECRET=$JWT_SECRET" \
   --env GOTRUE_JWT_EXP=3600 \
@@ -34,7 +35,13 @@ docker run --detach \
   --env GOTRUE_SITE_URL=http://127.0.0.1:3000 \
   --env GOTRUE_URI_ALLOW_LIST=http://127.0.0.1:3000/** \
   --env GOTRUE_EXTERNAL_EMAIL_ENABLED=true \
-  --env GOTRUE_MAILER_AUTOCONFIRM=true \
+  --env GOTRUE_ENABLE_SIGNUP=true \
+  --env GOTRUE_ENABLE_EMAIL_SIGNUP=true \
+  --env GOTRUE_ENABLE_EMAIL_AUTOCONFIRM=true \
+  --env GOTRUE_ENABLE_SMS_SIGNUP=false \
+  --env GOTRUE_EXTERNAL_PHONE_ENABLED=false \
+  --env GOTRUE_JWT_ADMIN_GROUPS=service_role,admin \
+  --env GOTRUE_SMTP_ADMIN_EMAIL=noreply@conditera.test \
   --env GOTRUE_DISABLE_SIGNUP=false \
   --env GOTRUE_LOG_LEVEL=info \
   supabase/gotrue:v2.199.0 >/dev/null
