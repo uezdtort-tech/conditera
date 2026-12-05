@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { checkFraudLimit } from "@/lib/anti-fraud";
+import { randomBytes } from "node:crypto";
 
 export const runtime = "nodejs";
 
@@ -20,12 +21,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const origin = new URL(request.url).origin;
     const redirectTo = new URL("/auth/callback", origin);
+    const recoveryState = randomBytes(32).toString("base64url");
     redirectTo.searchParams.set("flow", "recovery");
+    redirectTo.searchParams.set("recoveryState", recoveryState);
     redirectTo.searchParams.set("returnTo", "/auth/reset-password");
 
     const response = NextResponse.json({
       ok: true,
       message: "Если аккаунт существует, письмо со ссылкой для сброса пароля отправлено.",
+    });
+    response.cookies.set("conditera_recovery_flow", recoveryState, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 10 * 60,
+      path: "/auth/callback",
     });
     const supabaseUrl = resolveSupabaseServerUrl();
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
