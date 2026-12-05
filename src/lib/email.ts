@@ -213,14 +213,16 @@ export async function sendEmail(options: SendEmailOptions): Promise<{
  * Шаблоны писем с HTML-вёрсткой.
  * Все шаблоны используют общий layout (шапка + контент + подвал).
  */
+const HTML_ESCAPE_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 function escapeHtml(value: unknown): string {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  })[character] || character);
+  return String(value ?? "").replace(/[&<>"']/g, (character) => HTML_ESCAPE_MAP[character] || character);
 }
 
 function safeEmailHref(value: string): string {
