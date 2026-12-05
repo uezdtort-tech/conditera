@@ -39,10 +39,19 @@ async function startOAuth(
   expect(csrfResponse.status()).toBe(200);
   const { token } = await csrfResponse.json() as { token: string };
   expect(token).toBeTruthy();
+  // APIRequestContext cookie persistence is not guaranteed across all runner
+  // configurations. Forward the exact double-submit cookie issued by this
+  // response, rather than relying on an implicit browser cookie jar.
+  const csrfSetCookie = (await csrfResponse.headersArray())
+    .find((header) => header.name.toLowerCase() === "set-cookie" && header.value.startsWith("csrf_token="))
+    ?.value;
+  expect(csrfSetCookie, "CSRF endpoint must issue its matching cookie").toBeTruthy();
+  const csrfCookie = csrfSetCookie!.split(";", 1)[0];
 
   return request.post(baseUrl + "/api/auth/oauth/" + provider, {
     headers: {
       origin,
+      cookie: csrfCookie,
       "x-csrf-token": token,
     },
     data: body,
