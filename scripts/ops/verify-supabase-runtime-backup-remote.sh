@@ -48,6 +48,9 @@ if [[ "$BACKUP_DIR" == s3://* ]]; then
   command -v aws >/dev/null 2>&1 || fail "AWS CLI is required to download the off-host bundle"
   S3_ARGS=()
   [[ -z "${BACKUP_S3_ENDPOINT:-}" ]] || S3_ARGS+=(--endpoint-url "$BACKUP_S3_ENDPOINT")
+  export AWS_ACCESS_KEY_ID="${BACKUP_S3_ACCESS_KEY_ID:-${AWS_ACCESS_KEY_ID:-}}"
+  export AWS_SECRET_ACCESS_KEY="${BACKUP_S3_SECRET_ACCESS_KEY:-${AWS_SECRET_ACCESS_KEY:-}}"
+  export AWS_SESSION_TOKEN="${BACKUP_S3_SESSION_TOKEN:-${AWS_SESSION_TOKEN:-}}"
   REMOTE_URI="${BACKUP_DIR%/}/$BACKUP_NAME/"
   AWS_DEFAULT_REGION="${BACKUP_S3_REGION:-auto}" aws s3 cp "$REMOTE_URI" "$TMP_DIR/encrypted/" --recursive --only-show-errors "${S3_ARGS[@]}" \
     || fail "cannot download encrypted backup bundle from S3"
@@ -139,6 +142,7 @@ echo "SUPABASE-RUNTIME-RESTORE-VERIFY: PASSED"
 echo "database_schema_and_rows=verified"
 echo "storage_volume=restored_and_hash_verified"
 echo "storage_files=$RESTORED_FILES_COUNT"
-echo "restore_target=$BACKUP_RESTORE_DATABASE_URL"
+RESTORE_TARGET_SAFE="$(node -e 'const u = new URL(process.argv[1]); u.username = ""; u.password = ""; console.log(u.toString())' "$BACKUP_RESTORE_DATABASE_URL")"
+echo "restore_target=$RESTORE_TARGET_SAFE"
 echo "cluster_globals=encrypted_and_checksum_verified"
 echo "NOTE: apply the verified cluster-globals dump under the restore runbook's role-conflict procedure before production cutover."
