@@ -131,6 +131,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     if (flow === "recovery") {
+      // Keep this verified recovery session, but revoke every other native
+      // GoTrue session before allowing the password to be changed.
+      const { error: otherSessionsRevokeError } = await auth.auth.signOut({ scope: "others" });
+      if (otherSessionsRevokeError) {
+        console.error("[auth/callback] GoTrue recovery session revocation failed:", otherSessionsRevokeError.message);
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+        unregisteredSessionTokens = null;
+        return redirectWithError(request, "Не удалось безопасно завершить другие устройства. Запросите новую ссылку.");
+      }
+
       // The email recovery link is verified before removing the legacy bcrypt
       // fallback. Otherwise /api/auth/login could keep rejecting the new
       // GoTrue password because an older profiles.password_hash still exists.
