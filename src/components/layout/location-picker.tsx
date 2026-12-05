@@ -161,7 +161,7 @@ export function LocationPicker() {
         aria-label={userCity ? `Выбранный город: ${userCity}. Изменить город` : "Выбрать город"}
       >
         <MapPin className="h-4 w-4 shrink-0 text-primary" />
-        <span className="hidden max-w-[125px] truncate sm:inline">{initialized ? userCity || "Выберите город" : "Определяем…"}</span>
+        <span className="hidden max-w-[125px] truncate lg:inline">{initialized ? userCity || "Выберите город" : "Определяем…"}</span>
         <span className="sr-only sm:hidden">{userCity || "Выберите город"}</span>
       </Button>
 
