@@ -221,13 +221,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Bootstrap embedded PostgreSQL + migrations + seed
+      - name: Start embedded PostgreSQL 17 and prepare empty auth schema
         run: |
           node scripts/db/runtime.mjs start
-          bun run db:setup
+          node --input-type=module -e 'import pg from "pg"; const db = new pg.Client({ connectionString: process.env.DATABASE_URL }); await db.connect(); await db.query("CREATE SCHEMA IF NOT EXISTS auth"); await db.end();'
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:54329/conditera
-          JWT_SECRET: e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa
 
       - name: Restore build cache
         uses: actions/cache@v6
@@ -235,22 +234,25 @@ jobs:
           path: .next
           key: nextjs-build-${{ github.sha }}
 
-      - name: Start embedded PostgreSQL, apply migrations and seed E2E data
+      # GoTrue must own auth.users/auth.identities migrations before db:setup
+      # applies Conditera compatibility schema and project migrations.
+      - name: Start real GoTrue against the isolated PostgreSQL 17 database
+        run: bash scripts/db/start-e2e-gotrue.sh
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+
+      - name: Apply project migrations and demo seeds after GoTrue
         run: bun run db:setup
         env:
           SEED_MODE: demo
+          DEMO_USERS_VIA_GOTRUE: "true"
           DATABASE_URL: ${{ env.DATABASE_URL }}
           JWT_SECRET: ${{ env.JWT_SECRET }}
           JWT_REFRESH_SECRET: ${{ env.JWT_REFRESH_SECRET }}
           TFA_ENCRYPTION_KEY: ${{ env.TFA_ENCRYPTION_KEY }}
           CRON_SECRET: ${{ env.CRON_SECRET }}
           NODE_ENV: ${{ env.NODE_ENV }}
-
-      - name: Start real GoTrue against the isolated PostgreSQL 17 database
-        run: bash scripts/db/start-e2e-gotrue.sh
-        env:
-          DATABASE_URL: ${{ env.DATABASE_URL }}
-          JWT_SECRET: ${{ env.JWT_SECRET }}
 
       - name: Seed isolated buyer and confectioner accounts for profile and order E2E
         shell: bash
