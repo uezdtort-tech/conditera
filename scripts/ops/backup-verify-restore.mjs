@@ -98,7 +98,7 @@ async function verifySupabaseRuntimeManifest(sqlBackupPath) {
     throw new Error("Unsupported Supabase runtime backup manifest");
   }
   const sourceVersion = String(values.get("postgres_server_version") || "");
-  if (!/^(15|16|17)\\./.test(sourceVersion)) {
+  if (!/^(15|16|17)\./.test(sourceVersion)) {
     throw new Error("Supabase runtime backup source must be PostgreSQL 15, 16 or 17; newer sources require a separate compatibility plan");
   }
   const databaseName = values.get("database_dump");
