@@ -32,6 +32,9 @@ fi
 case "$ANON_KEY_VALUE" in
   *[!A-Za-z0-9._-]*) fail "SUPABASE_ANON_KEY contains unsupported characters" ;;
 esac
+case "$SERVICE_KEY_VALUE" in
+  *[!A-Za-z0-9._-]*) fail "SUPABASE_SERVICE_KEY contains unsupported characters" ;;
+esac
 JWT_SECRET_VALUE="${JWT_SECRET:-}"
 [ -n "$JWT_SECRET_VALUE" ] || fail "JWT_SECRET is required to validate Supabase API keys"
 command -v openssl >/dev/null 2>&1 || fail "openssl is required to validate Supabase API keys"
