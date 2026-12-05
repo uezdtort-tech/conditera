@@ -267,7 +267,11 @@ async function deleteOrder(orderId) {
   await client.query(`DELETE FROM public.order_status_history WHERE order_id = $1::uuid`, [orderId]);
   await client.query(`DELETE FROM public.domain_events WHERE entity_type='order' AND entity_id = $1::text`, [orderId]);
   await client.query(`DELETE FROM public.ops_tasks WHERE entity_id = $1::text`, [orderId]);
-  await client.query(`DELETE FROM public.orders WHERE id = $1::uuid`, [orderId]);
+  if (!hasFinancialAuditTrail) {
+    await client.query(`DELETE FROM public.orders WHERE id = $1::uuid`, [orderId]);
+  } else {
+    console.log(`cleanup: order ${orderId} retained with immutable financial audit trail`);
+  }
 }
 
 // Минимальный валидный PNG 1×1 (red pixel)
