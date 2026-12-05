@@ -95,6 +95,10 @@ services:
     profiles: !override []
   n8n:
     profiles: !override []
+    environment:
+      - N8N_ADMIN_EMAIL=${N8N_ADMIN_EMAIL:?N8N_ADMIN_EMAIL required for n8n owner bootstrap}
+      - N8N_ADMIN_PASSWORD=${N8N_ADMIN_PASSWORD:?N8N_ADMIN_PASSWORD required for n8n owner bootstrap}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY required for n8n credential encryption}
     command: ["node", "/usr/local/bin/conditera-n8n-entrypoint.mjs"]
     volumes:
       - ./scripts/n8n-entrypoint.mjs:/usr/local/bin/conditera-n8n-entrypoint.mjs:ro
