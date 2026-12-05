@@ -6,6 +6,9 @@ import crypto from "node:crypto";
  * come from the configured Supabase runtime and must never be generated here.
  */
 export function generateSupabaseJwt(role, secret) {
+  if (process.env.NODE_ENV === "production" && role === "service_role") {
+    throw new Error("Refusing to generate a service_role JWT in production; use the configured Supabase runtime credentials.");
+  }
   if (!["anon", "service_role"].includes(role)) {
     throw new Error("Unsupported local Supabase JWT role.");
   }
