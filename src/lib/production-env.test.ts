@@ -11,7 +11,6 @@ function validEnv(): Record<string, string | undefined> {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "a".repeat(48),
     SUPABASE_SERVICE_ROLE_KEY: "b".repeat(48),
     JWT_SECRET: "c".repeat(64),
-    JWT_REFRESH_SECRET: "d".repeat(64),
     TFA_ENCRYPTION_KEY: "e".repeat(64),
     CRON_SECRET: "f".repeat(32),
     SMTP_HOST: "smtp.conditera.test",
@@ -22,7 +21,9 @@ function validEnv(): Record<string, string | undefined> {
     SMTP_SECURE: "true",
     YOOKASSA_SHOP_ID: "123456",
     YOOKASSA_SECRET_KEY: "live_test_secret_key_123456789",
-    EXTERNAL_YANDEX_ENABLED: "true",
+    EXTERNAL_YANDEX_ENABLED: "false",
+    EXTERNAL_GOOGLE_ENABLED: "false",
+    EXTERNAL_VK_ENABLED: "false",
     YANDEX_CLIENT_ID: "yandex-client-id",
     YANDEX_OAUTH_REDIRECT: "https://conditera.ru/api/auth/oauth/yandex/callback",
     YANDEX_CLIENT_SECRET: "yandex-client-secret",
@@ -44,7 +45,6 @@ describe("assertProductionEnvironment", () => {
 
   it.each([
     "JWT_SECRET",
-    "JWT_REFRESH_SECRET",
     "TFA_ENCRYPTION_KEY",
     "SUPABASE_SERVICE_ROLE_KEY",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
@@ -64,6 +64,8 @@ describe("assertProductionEnvironment", () => {
     "YANDEX_CLIENT_ID",
     "YANDEX_OAUTH_REDIRECT",
     "EXTERNAL_YANDEX_ENABLED",
+    "EXTERNAL_GOOGLE_ENABLED",
+    "EXTERNAL_VK_ENABLED",
   ])("rejects a missing required variable: %s", (name) => {
     const env = validEnv();
     delete env[name];
@@ -82,10 +84,12 @@ describe("assertProductionEnvironment", () => {
     expect(() => assertProductionEnvironment(env)).toThrow(/YANDEX_OAUTH_REDIRECT/);
   });
 
-  it("requires Yandex OAuth to be enabled for production", () => {
-    const env = validEnv();
-    env.EXTERNAL_YANDEX_ENABLED = "false";
-    expect(() => assertProductionEnvironment(env)).toThrow(/EXTERNAL_YANDEX_ENABLED/);
+  it("keeps GoTrue external OAuth providers disabled for custom PKCE callback routes", () => {
+    for (const name of ["EXTERNAL_YANDEX_ENABLED", "EXTERNAL_GOOGLE_ENABLED", "EXTERNAL_VK_ENABLED"]) {
+      const env = validEnv();
+      env[name] = "true";
+      expect(() => assertProductionEnvironment(env)).toThrow(new RegExp(name));
+    }
   });
 
   it("requires CRON_SECRET to be independent from JWT and TFA keys", () => {
@@ -106,10 +110,10 @@ describe("assertProductionEnvironment", () => {
     expect(() => assertProductionEnvironment(env)).toThrow(/TFA_ENCRYPTION_KEY/);
   });
 
-  it("requires independent JWT and TOTP secrets", () => {
+  it("requires the TOTP encryption key to be independent from the GoTrue JWT secret", () => {
     const env = validEnv();
-    env.JWT_REFRESH_SECRET = env.JWT_SECRET;
-    expect(() => assertProductionEnvironment(env)).toThrow(/должны различаться/);
+    env.TFA_ENCRYPTION_KEY = env.JWT_SECRET;
+    expect(() => assertProductionEnvironment(env)).toThrow(/TFA_ENCRYPTION_KEY/);
   });
 
   it("rejects a placeholder password embedded in DATABASE_URL", () => {
