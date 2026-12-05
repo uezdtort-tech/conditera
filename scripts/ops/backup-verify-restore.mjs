@@ -97,8 +97,9 @@ async function verifySupabaseRuntimeManifest(sqlBackupPath) {
   if (values.get("database") !== "conditera" || !supportedFormats.has(format)) {
     throw new Error("Unsupported Supabase runtime backup manifest");
   }
-  if (!String(values.get("postgres_server_version") || "").startsWith("17.")) {
-    throw new Error("Supabase runtime backup source is not PostgreSQL 17");
+  const sourceVersion = String(values.get("postgres_server_version") || "");
+  if (!/^(15|16|17)\\./.test(sourceVersion)) {
+    throw new Error("Supabase runtime backup source must be PostgreSQL 15, 16 or 17; newer sources require a separate compatibility plan");
   }
   const databaseName = values.get("database_dump");
   const storageName = values.get("storage_archive");
@@ -195,6 +196,21 @@ async function verifyFullArtifactManifest(sqlBackupPath) {
 
 function quoteIdent(value) {
   return '"' + String(value).replace(/"/g, '""') + '"';
+}
+
+async function assertSupportedSourcePostgres(connectionString, label) {
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    const result = await client.query("SHOW server_version_num");
+    const versionNum = Number(result.rows[0]?.server_version_num);
+    check(label + " runs supported PostgreSQL 15–17", Number.isFinite(versionNum) && versionNum >= 150000 && versionNum < 180000, "server_version_num=" + versionNum);
+    if (!(versionNum >= 150000 && versionNum < 180000)) {
+      throw new Error(label + " must be PostgreSQL 15, 16 or 17; found server_version_num=" + versionNum);
+    }
+  } finally {
+    await client.end();
+  }
 }
 
 async function assertPostgres17(connectionString, label) {
@@ -416,7 +432,7 @@ async function main() {
   console.log("Restore cluster: " + restoreEndpoint);
   console.log("Disposable restore DB: " + RESTORE_DB + "\n");
   if (requireFull) {
-    await assertPostgres17(DATABASE_URL, "Source database cluster");
+    await assertSupportedSourcePostgres(DATABASE_URL, "Source database cluster");
     await assertPostgres17(RESTORE_ADMIN_URL, "Isolated restore cluster");
   }
 
