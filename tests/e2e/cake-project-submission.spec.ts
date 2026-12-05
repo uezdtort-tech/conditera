@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, request as playwrightRequest, type APIRequestContext } from "@playwright/test";
 
 const APP = process.env.E2E_APP_URL || "http://localhost:3000";
 const DEMO_PASSWORD = "Demo123!";
@@ -10,6 +10,8 @@ const TEST_DEVICE_HEADERS = { "x-real-ip": "10.250.250.252", "user-agent": "Play
 test.describe("Создание проекта торта и переговоров", () => {
   const sessionTokens: string[] = [];
   let csrfToken = "";
+  let confectionerContext: APIRequestContext | null = null;
+  let confectionerToken = "";
 
   test.afterEach(async ({ request }) => {
     // Тест использует общие demo-аккаунты; обязательно освобождаем их сессии,
@@ -22,6 +24,14 @@ test.describe("Создание проекта торта и переговор�
         },
       }).catch(() => {});
     }
+    if (confectionerContext && confectionerToken) {
+      await confectionerContext.post(APP + "/api/auth/logout", {
+        headers: { Authorization: "Bearer " + confectionerToken },
+      }).catch(() => {});
+    }
+    await confectionerContext?.dispose();
+    confectionerContext = null;
+    confectionerToken = "";
     csrfToken = "";
   });
 
@@ -42,26 +52,22 @@ test.describe("Создание проекта торта и переговор�
     expect(customerId).toBeTruthy();
     if (customerBody.accessToken) sessionTokens.push(customerBody.accessToken);
 
-    const confectionerLogin = await request.post(APP + "/api/auth/login", {
+    // Для кондитера создаём отдельный cookie jar: один APIRequestContext не должен
+    // перезаписывать cookie покупателя и провоцировать повторный вход с нового устройства.
+    confectionerContext = await playwrightRequest.newContext();
+    const confectionerCsrfResponse = await confectionerContext.get(APP + "/api/csrf-token");
+    expect(confectionerCsrfResponse.ok()).toBeTruthy();
+    const confectionerCsrf = await confectionerCsrfResponse.json() as { token: string };
+    const confectionerLogin = await confectionerContext.post(APP + "/api/auth/login", {
       data: { email: INQUIRY_CONFECTIONER_EMAIL, password: DEMO_PASSWORD },
-      headers: csrfHeaders,
+      headers: { ...TEST_DEVICE_HEADERS, "x-csrf-token": confectionerCsrf.token },
     });
     expect(confectionerLogin.ok(), await confectionerLogin.text()).toBeTruthy();
     const confectionerBody = await confectionerLogin.json();
     expect(confectionerBody.user?.id || confectionerBody.id).toBeTruthy();
-    if (confectionerBody.accessToken) sessionTokens.push(confectionerBody.accessToken);
+    confectionerToken = confectionerBody.accessToken as string;
 
-    // Один APIRequestContext хранит cookie последнего login; возвращаем cookie заказчика,
-    // чтобы cookie и явный Bearer token не представляли разные учётные записи.
-    const customerLoginForSubmit = await request.post(APP + "/api/auth/login", {
-      data: { email: INQUIRY_CUSTOMER_EMAIL, password: DEMO_PASSWORD },
-      headers: csrfHeaders,
-    });
-    expect(customerLoginForSubmit.ok(), await customerLoginForSubmit.text()).toBeTruthy();
-    const customerSubmitBody = await customerLoginForSubmit.json();
-    const customerSubmitToken = customerSubmitBody.accessToken as string;
-    if (customerSubmitToken) sessionTokens.push(customerSubmitToken);
-
+    const customerSubmitToken = customerBody.accessToken as string;
     const deliveryDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const response = await request.post(APP + "/api/inquiries", {
       headers: {
@@ -116,8 +122,8 @@ test.describe("Создание проекта торта и переговор�
 
     // Повторно не логиним общий demo-аккаунт: политика реестра сессий
     // намеренно блокирует параллельные входы с другого устройства.
-    const available = await request.get(APP + "/api/inquiries?filter=available", {
-      headers: { Authorization: "Bearer " + (confectionerBody.accessToken as string) },
+    const available = await confectionerContext.get(APP + "/api/inquiries?filter=available", {
+      headers: { Authorization: "Bearer " + confectionerToken },
     });
     expect(available.ok(), await available.text()).toBeTruthy();
     const availableBody = await available.json();
