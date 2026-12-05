@@ -362,7 +362,10 @@ export async function PATCH(
       : product.production_time_hours;
     const hasRecipe = Boolean(mergedRecipeId);
     const hasProductionTime = Number(mergedProductionHours) > 0;
-    if (hasRecipe !== hasProductionTime) {
+    if (
+      (patchInput.recipeId !== undefined || patchInput.productionTimeHours !== undefined) &&
+      hasRecipe !== hasProductionTime
+    ) {
       return NextResponse.json(
         {
           error: "PRODUCT_PRODUCTION_REQUIREMENTS_INCOMPLETE",
