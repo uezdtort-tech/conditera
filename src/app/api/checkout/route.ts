@@ -210,6 +210,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       );
     }
+    // Production checkout must never create an unpaid order with a fake success URL.
+    // The local loopback E2E stub is an explicit test-only exception.
+    if (
+      process.env.NODE_ENV === "production" &&
+      !isYookassaConfigured() &&
+      !isLocalE2EPaymentStubEnabled()
+    ) {
+      return NextResponse.json(
+        { error: "Онлайн-оплата временно недоступна. Заказ не создан.", code: "PAYMENT_PROVIDER_NOT_CONFIGURED" },
+        { status: 503 }
+      );
+    }
+
     const requestFingerprint = checkoutRequestFingerprint(parsed.data);
 
     // 2. Идемпотентность: один ключ закреплён за одним нормализованным телом.
