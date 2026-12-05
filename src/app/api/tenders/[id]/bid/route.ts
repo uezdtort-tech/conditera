@@ -81,6 +81,67 @@ export async function GET(req: NextRequest, { params }: RouteParams): Promise<Ne
   }
 }
 
+export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
+  try {
+    const { id: tenderId } = await params;
+    if (!tenderId || tenderId.length > 128) throw new HttpError(400, "Некорректный ID тендера");
+
+    const user = await getUserFromRequest(req);
+    if (!user) throw new HttpError(401, "Не авторизован");
+
+    const { data: body, error: parseErr } = await safeJsonBody<{ action?: string; bidId?: string }>(req);
+    if (parseErr) throw new HttpError(400, parseErr);
+    if (body?.action !== "accept" || typeof body.bidId !== "string" || !body.bidId.trim()) {
+      throw new HttpError(422, "Для завершения тендера укажите action=accept и bidId");
+    }
+
+    const { data, error } = await supabaseAdmin.rpc("accept_tender_bid", {
+      p_tender_id: tenderId,
+      p_bid_id: body.bidId.trim(),
+      p_actor_user_id: user.userId,
+    });
+
+    if (error) {
+      const message = error.message || "";
+      if (message.includes("TENDER_OWNER_REQUIRED")) throw new HttpError(403, "Только автор тендера может выбрать исполнителя");
+      if (message.includes("TENDER_NOT_FOUND") || message.includes("TENDER_BID_NOT_FOUND")) throw new HttpError(404, "Тендер или отклик не найдены");
+      if (message.includes("TENDER_CLOSED_OR_EXPIRED")) throw new HttpError(409, "Тендер закрыт или срок подачи откликов истёк");
+      if (message.includes("TENDER_BID_ALREADY_FINALIZED")) throw new HttpError(409, "Этот отклик уже обработан");
+      console.error("[tenders/bid] accept RPC failed:", message);
+      throw new HttpError(500, "Не удалось принять отклик");
+    }
+
+    const accepted = data as { confectionerId?: string; price?: number } | null;
+    if (accepted?.confectionerId) {
+      try {
+        const { data: profile } = await supabaseAdmin
+          .from("confectioners")
+          .select("userId, businessName")
+          .eq("id", accepted.confectionerId)
+          .maybeSingle();
+        if (profile?.userId) {
+          const { sendNotification } = await import("@/lib/notifications");
+          await sendNotification({
+            userId: profile.userId,
+            template: "NEW_MESSAGE",
+            vars: {
+              senderName: "Заказчик",
+              messagePreview: "Ваше предложение по тендеру принято. Заказчик свяжется с вами для оформления заказа.",
+            },
+            data: { tenderId, bidId: body.bidId, type: "tender_bid_accepted", price: accepted.price },
+          });
+        }
+      } catch (notificationError) {
+        console.warn("[tenders/bid] acceptance notification failed:", notificationError instanceof Error ? notificationError.message : String(notificationError));
+      }
+    }
+
+    return NextResponse.json({ success: true, accepted: data });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
+
 export async function POST(req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const { id: tenderId } = await params;
