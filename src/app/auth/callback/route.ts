@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 function safeReturnTo(value: string | null, flow: string, origin: string): string {
   const fallback = flow === "recovery" ? "/auth/reset-password" : "/dashboard";
   if (!value || !value.startsWith("/") || value.startsWith("//") ||
-      value.includes("\\") || /[\\u0000-\\u001f\\u007f]/.test(value)) return fallback;
+      value.includes("\\") || /[\u0000-\u001f\u007f]/.test(value)) return fallback;
   try {
     const target = new URL(value, origin);
     if (target.origin !== origin) return fallback;
