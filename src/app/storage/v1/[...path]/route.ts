@@ -126,7 +126,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       let buf: Buffer;
       let mime: string;
 
-      if (/^multipart\\/form-data(?:;|$)/i.test(requestContentType)) {
+      if (/^multipart\/form-data(?:;|$)/i.test(requestContentType)) {
         // supabase-js sends Node File uploads as multipart with cacheControl
         // metadata and the binary part under an empty field name. Persist only
         // the file bytes; writing the whole envelope corrupts the stored image.
