@@ -419,7 +419,7 @@ jobs:
       - name: Setup Node for full tracked-files secret scan
         uses: actions/setup-node@v6
         with:
-          node-version: "22.18.0"
+          node-version: "26.14.0"
 
       - name: Check for secrets in code (full tracked scan with explicit fixture rules)
         run: |
@@ -502,7 +502,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: "26.14.0"
 
       - name: Scan tracked evidence for real secrets/PII
         run: node scripts/scan-evidence.mjs
@@ -534,7 +534,7 @@ jobs:
     services:
       postgres:
         # Supabase image includes the extensions/auth schemas required by project migrations.
-        image: supabase/postgres:17.12.0.005
+        image: supabase/postgres:17.12.0.006
         env:
           POSTGRES_PASSWORD: ${{ 'postgres' }}
           POSTGRES_DB: conditera
