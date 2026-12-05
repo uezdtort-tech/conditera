@@ -141,11 +141,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 // ===== POST — отзыв по завершённому заказу (ТЗ §15) =====
 
-interface OrderItemRow {
-  product_id: string | null;
-  product_title: string | null;
-}
-
 interface OrderRow {
   id: string;
   number: string | null;
