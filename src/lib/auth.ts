@@ -168,6 +168,21 @@ export async function getUserFromRequest(request: Request): Promise<Authenticate
 
   try {
     if (!(await isUserSessionActive(sessionId, userId))) return null;
+    const { data: sessionPolicy, error: sessionPolicyError } = await supabaseAdmin
+      .from("user_sessions")
+      .select("auth_method")
+      .eq("id", sessionId)
+      .eq("user_id", userId)
+      .is("revoked_at", null)
+      .maybeSingle();
+    if (sessionPolicyError || !sessionPolicy) return null;
+    const requestPath = new URL(request.url).pathname;
+    if (
+      sessionPolicy.auth_method === "password_recovery" &&
+      !["/api/auth/password/update", "/api/auth/logout"].includes(requestPath)
+    ) {
+      return null;
+    }
   } catch (sessionError) {
     console.error("[auth] GoTrue session registry validation threw; rejecting request:", sessionError);
     return null;
