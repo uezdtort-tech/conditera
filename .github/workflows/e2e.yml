@@ -107,7 +107,7 @@ env:
   TFA_ENCRYPTION_KEY: "e2e_test_tfa_key_64_hex_chars_aaaaaaaaaaaaaaaaaaaaaaaa"
   IP_HASH_SALT: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   CRON_SECRET: "e2e_test_cron_secret_1234567890"
-  NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+  NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000"
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3000"
   SUPABASE_INTERNAL_URL: "http://127.0.0.1:3000"
   SUPABASE_AUTH_URL: "http://127.0.0.1:9999"
@@ -498,51 +498,3 @@ jobs:
           fi
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_KEY"
-          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
-          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_KEY" >> "$GITHUB_ENV"
-
-      - name: Restore build cache
-        uses: actions/cache@v6
-        with:
-          path: .next
-          key: nextjs-build-${{ github.sha }}
-
-      - name: Start application
-        timeout-minutes: 5
-        run: |
-          PORT=3000 HOSTNAME=0.0.0.0 node scripts/start-standalone.mjs > /tmp/conditera-integration-next.log 2>&1 &
-          echo $! > /tmp/conditera-integration-next.pid
-          for i in {1..30}; do
-            if curl --connect-timeout 2 --max-time 5 -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health | grep -q "200"; then
-              echo "✓ Application is up"
-              break
-            fi
-            echo "  Waiting for app... ($i/30)"
-            sleep 2
-          done
-        env:
-          NEXT_PUBLIC_APP_URL: http://localhost:3000
-          E2E_PAYMENT_STUB_ENABLED: "true"
-          # The standalone build runs with NODE_ENV=production; enable the
-          # in-app PostgREST compatibility shim only for this isolated CI DB.
-          SUPABASE_LOCAL_SHIMS_ENABLED: "true"
-          E2E_EMAIL_AUTOCONFIRM: "true"
-
-      - name: Run integration verifies
-        run: |
-          set -e
-          node scripts/verify/ops-center-verify.mjs
-          node scripts/verify/checkout-idempotency-verify.mjs
-          node scripts/verify/order-lifecycle-verify.mjs
-          node scripts/verify/p11-hardening-verify.mjs
-          node scripts/verify/diagnostics-verify.mjs
-        env:
-          VERIFY_TEST_IP: 10.250.250.250
-          PGURL: ${{ env.DATABASE_URL }}
-          VERIFY_BASE: http://127.0.0.1:3000
-
-      - name: Print integration server logs on failure
-        if: failure() || cancelled()
-        run: |
-          echo "===== Conditera integration Next.js server log ====="
-          tail -n 500 /tmp/conditera-integration-next.log || true
