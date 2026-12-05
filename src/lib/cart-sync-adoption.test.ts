@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Тесты cart-sync.ts — клиентский слой серверной корзины (актуальная
  * бизнес-функциональность; Z-v19 §7).
@@ -19,8 +20,7 @@
  *   • cap 50 позиций (CartMergeInputSchema — серверная граница, сценарий
  *     "cap 50" из удалённого теста).
  */
-// @vitest-environment jsdom — cart-sync активируется только в браузерном
-// рантайме (window/localStorage), тестируем именно его.
+// cart-sync активируется только в браузерном рантайме (window/localStorage).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const fetchMock = vi.fn();
