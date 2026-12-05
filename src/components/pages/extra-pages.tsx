@@ -198,6 +198,10 @@ export function ReadyMadePage() {
 export function TendersPage() {
   const [showForm, setShowForm] = useState(false);
   const [activeCategory, setActiveCategory] = useState("all");
+  const [mineOnly, setMineOnly] = useState(false);
+  const [viewingBidsFor, setViewingBidsFor] = useState<string | null>(null);
+  const [tenderBids, setTenderBids] = useState<Array<{ id: string; confectionerName: string; price: number; message: string | null; status: string; createdAt: string }>>([]);
+  const [bidsLoading, setBidsLoading] = useState(false);
   const [tenders, setTenders] = useState<Array<{
     id: string;
     userId: string;
@@ -235,11 +239,11 @@ export function TendersPage() {
     { id: "holiday", label: "Праздники" },
   ];
 
-  const loadTenders = async () => {
+  const loadTenders = async (onlyMine = mineOnly) => {
     setLoading(true);
     try {
       const headers = await getSessionAuthHeaders();
-      const response = await fetch("/api/tenders?limit=100", {
+      const response = await fetch(`/api/tenders?limit=100${onlyMine ? "&mine=1" : ""}`, {
         headers,
         credentials: "include",
         cache: "no-store",
@@ -258,6 +262,23 @@ export function TendersPage() {
   useEffect(() => {
     void loadTenders();
   }, []);
+
+  const loadBids = async (tenderId: string) => {
+    setViewingBidsFor(tenderId);
+    setBidsLoading(true);
+    try {
+      const headers = await getSessionAuthHeaders();
+      const response = await fetch(`/api/tenders/${encodeURIComponent(tenderId)}/bid`, { headers, credentials: "include", cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Не удалось загрузить отклики");
+      setTenderBids(Array.isArray(payload.bids) ? payload.bids : []);
+    } catch (error) {
+      setTenderBids([]);
+      toast.error(error instanceof Error ? error.message : "Ошибка загрузки откликов");
+    } finally {
+      setBidsLoading(false);
+    }
+  };
 
   const publishTender = async () => {
     if (!form.title.trim() || !form.city.trim() || !form.description.trim() || !form.deadline) {
@@ -285,7 +306,7 @@ export function TendersPage() {
           message: `${form.title.trim()}\n\n${form.description.trim()}`,
           city: form.city.trim(),
           budget,
-          deadline: new Date(`${form.deadline}T23:59:59`).toISOString(),
+          deadline: (() => { const date = new Date(`${form.deadline}T23:59:59`); if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error("Срок исполнения должен быть в будущем"); return date.toISOString(); })(),
           category: form.category,
           guestCount,
         }),
@@ -295,7 +316,7 @@ export function TendersPage() {
       toast.success("Тендер опубликован");
       setForm({ title: "", city: "", budget: "", deadline: "", category: "wedding", guestCount: "", description: "" });
       setShowForm(false);
-      await loadTenders();
+      await loadTenders(mineOnly);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Ошибка публикации тендера");
     } finally {
@@ -346,9 +367,12 @@ export function TendersPage() {
             Реальные заказы покупателей и организаций. Предлагайте цену и договаривайтесь об исполнении.
           </p>
         </div>
-        <Button onClick={() => setShowForm((value) => !value)} size="lg">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => { const next = !mineOnly; setMineOnly(next); setViewingBidsFor(null); setTenderBids([]); void loadTenders(next); }} size="lg">{mineOnly ? "Все тендеры" : "Мои тендеры"}</Button>
+          <Button onClick={() => setShowForm((value) => !value)} size="lg">
           {showForm ? "Скрыть форму" : "+ Создать тендер"}
-        </Button>
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-2 gap-3 mb-6">
@@ -452,13 +476,36 @@ export function TendersPage() {
                   <div className="text-right shrink-0 sm:min-w-[140px]">
                     <div className="text-xs text-muted-foreground">Бюджет</div>
                     <div className="font-display font-bold text-lg mb-2">{tender.budget !== null ? formatCurrency(tender.budget) : "По договорённости"}</div>
-                    <Button size="sm" className="w-full" onClick={() => setBidTarget(tender.id)}>Откликнуться</Button>
+                    {mineOnly ? (
+                      <Button size="sm" variant="outline" className="w-full" onClick={() => void loadBids(tender.id)}>Посмотреть отклики</Button>
+                    ) : (
+                      <Button size="sm" className="w-full" onClick={() => setBidTarget(tender.id)}>Откликнуться</Button>
+                    )}
                   </div>
                 </div>
               </Card>
             );
           })}
         </div>
+      )}
+
+      {viewingBidsFor && mineOnly && (
+        <Card className="p-5 mt-5 border-primary/30">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h3 className="font-semibold">Отклики на мой тендер</h3>
+            <Button size="sm" variant="outline" onClick={() => { setViewingBidsFor(null); setTenderBids([]); }}>Закрыть</Button>
+          </div>
+          {bidsLoading ? <p className="text-sm text-muted-foreground">Загружаем отклики…</p> : tenderBids.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Пока нет предложений от кондитеров.</p>
+          ) : (
+            <div className="space-y-3">{tenderBids.map((bid) => (
+              <div key={bid.id} className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 rounded-lg border p-3">
+                <div><div className="font-semibold">{bid.confectionerName}</div><div className="text-sm text-muted-foreground whitespace-pre-line">{bid.message || "Без комментария"}</div><div className="text-xs text-muted-foreground mt-1">{new Date(bid.createdAt).toLocaleString("ru-RU")}</div></div>
+                <div className="font-semibold whitespace-nowrap">{formatCurrency(bid.price)}</div>
+              </div>
+            ))}</div>
+          )}
+        </Card>
       )}
 
       {bidTarget && (
