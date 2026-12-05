@@ -6660,6 +6660,7 @@ export type Database = {
           budget: number | null
           deadline: string | null
           city: string | null
+          category: string | null
           createdAt: string
           updatedAt: string
         }
@@ -6675,6 +6676,7 @@ export type Database = {
           budget?: number | null
           deadline?: string | null
           city?: string | null
+          category?: string | null
           createdAt?: string
           updatedAt: string
         }
