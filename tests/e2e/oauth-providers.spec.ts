@@ -6,19 +6,19 @@ const providers = [
   {
     id: "yandex",
     authorizeOrigin: "https://oauth.yandex.ru",
-    callback: "https://conditera.ru/api/auth/oauth/yandex/callback",
+    callback: process.env.YANDEX_OAUTH_REDIRECT || new URL("/api/auth/oauth/yandex/callback", baseUrl).toString(),
     challengeMethod: "S256",
   },
   {
     id: "vk",
     authorizeOrigin: "https://id.vk.ru",
-    callback: "https://conditera.ru/api/auth/oauth/vk/callback",
+    callback: process.env.VK_OAUTH_REDIRECT || new URL("/api/auth/oauth/vk/callback", baseUrl).toString(),
     challengeMethod: "s256",
   },
   {
     id: "google",
     authorizeOrigin: "https://accounts.google.com",
-    callback: "https://conditera.ru/api/auth/oauth/google/callback",
+    callback: process.env.GOOGLE_OAUTH_REDIRECT || new URL("/api/auth/oauth/google/callback", baseUrl).toString(),
     challengeMethod: "S256",
   },
 ] as const;
