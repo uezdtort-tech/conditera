@@ -34,6 +34,7 @@ test.describe("Interface visual and responsive acceptance", () => {
         // гидратировался. Измеряем страницу только после появления содержимого main.
         await expect(page.locator("main")).not.toBeEmpty({ timeout: 15_000 });
         if (route.path === "/faq") {
+          await page.waitForLoadState("networkidle");
           await expect(page.getByRole("heading", { name: "Часто задаваемые вопросы", exact: true })).toBeVisible({ timeout: 15_000 });
           const accordionQuestion = page.getByRole("button", { name: "Как сделать заказ на платформе?", exact: true });
           if (await accordionQuestion.count()) {
