@@ -130,6 +130,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return redirectWithError(request, "Аккаунт недоступен. Обратитесь в поддержку.");
     }
 
+    if (flow === "recovery") {
+      // The email recovery link is verified before removing the legacy bcrypt
+      // fallback. Otherwise /api/auth/login could keep rejecting the new
+      // GoTrue password because an older profiles.password_hash still exists.
+      const { error: legacyHashCleanupError } = await supabaseAdmin
+        .from("profiles")
+        .update({ password_hash: null })
+        .eq("id", userId)
+        .not("password_hash", "is", null);
+      if (legacyHashCleanupError) {
+        console.error("[auth/callback] legacy password cleanup failed:", legacyHashCleanupError.message);
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+        unregisteredSessionTokens = null;
+        return redirectWithError(request, "Не удалось безопасно подготовить восстановление пароля. Запросите новую ссылку.");
+      }
+    }
+
     // GoTrue меняет email только после прохождения собственного подтверждения.
     // Синхронизируем профиль по уже подтверждённому пользователю, не раньше.
     const confirmedEmail = data.user.email?.trim().toLowerCase();
