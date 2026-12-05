@@ -104,7 +104,6 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
           message,
           status: "pending",
           updatedAt: now,
-          createdAt: now,
         },
         { onConflict: "tenderId,confectionerId" }
       )
@@ -150,7 +149,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       console.warn("[tenders/bid] notification failed:", error instanceof Error ? error.message : String(error));
     }
 
-    return NextResponse.json({ success: true, bid, updated: bid.createdAt !== bid.updatedAt });
+    return NextResponse.json({ success: true, bid });
   } catch (error) {
     return handleRouteError(error);
   }
