@@ -96,7 +96,7 @@ on:
       - ".github/workflows/e2e.yml"
 
 env:
-  NODE_VERSION: "26"
+  NODE_VERSION: "26.14.0"
   # Локальный PostgreSQL (embedded, без Docker) — источник данных для шима
   # /rest/v1 и всех API. Раньше здесь был legacy file:./db/e2e-test.db, а саму
   # БД никто не поднимал — все API-тесты E2E падали (53+ ошибок CI).
@@ -141,6 +141,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -217,6 +222,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
