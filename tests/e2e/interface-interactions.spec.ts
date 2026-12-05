@@ -52,6 +52,8 @@ test.describe("Interface interaction acceptance", () => {
 
   test("FAQ renders published CMS content or supports accordion interaction", async ({ page }) => {
     await page.goto("/faq");
+    // CMS content replaces the local accordion after its public read completes.
+    await page.waitForLoadState("networkidle");
     await expect(
       page.getByRole("heading", { name: "Часто задаваемые вопросы", exact: true }),
     ).toBeVisible();
