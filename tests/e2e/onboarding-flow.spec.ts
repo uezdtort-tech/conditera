@@ -223,6 +223,7 @@ test.describe("Полный онбординг кондитера — PostgreSQL
       expect(confectioner.rows[0].slug).toBe(body.slug);
       expect(Array.isArray(confectioner.rows[0].portfolioImages)).toBe(true);
       expect(confectioner.rows[0].portfolioImages.length).toBe(1);
+      portfolioUrl = confectioner.rows[0].portfolioImages[0] as string;
 
       const storage = await verifyDb.query(
         "SELECT count(*)::int AS count FROM storage.objects WHERE bucket_id='portfolio' AND name LIKE $1",
