@@ -27,7 +27,7 @@ import {
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
-import { createUserSession, isUserSessionActive, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
+import { createUserSession, isUserSessionActive, revokeAllUserSessions, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import {
   verifyTotp,
   decryptSecret,
@@ -340,8 +340,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     // Cookie-сессия — единый контракт с /api/auth/login
     const finalResponse = await setSessionCookies(verifyResponse, request, { access_token: nativeAccessToken, refresh_token: nativeRefreshToken });
+    const authMethod = tempPayload.authMethod === "password_recovery" ? "password_recovery" : "two_factor";
+    if (authMethod === "password_recovery") {
+      // The recovery flow reaches this point only after both email-link
+      // verification and the second factor. Revoke prior app sessions now,
+      // immediately before registering the new restricted recovery session.
+      await revokeAllUserSessions(user.id, undefined, "password_recovery");
+    }
     try {
-      await createUserSession(user.id, request, "two_factor", claims.session_id);
+      await createUserSession(user.id, request, authMethod, claims.session_id);
     } catch (sessionError) {
       // Two concurrent submissions can both pass the preflight lookup. If the
       // unique session row now exists, the other request owns the valid session;
