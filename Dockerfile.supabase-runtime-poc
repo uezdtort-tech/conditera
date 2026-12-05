@@ -1,6 +1,6 @@
 # Experimental all-in-one Supabase runtime proof of concept.
 # Every Supabase process runs inside this one container; no sibling Supabase containers.
-FROM supabase/postgres:17.12.0.005 AS postgres
+FROM supabase/postgres:17.12.0.006 AS postgres
 FROM supabase/gotrue:v2.199.0 AS gotrue
 FROM postgrest/postgrest:v16.6 AS postgrest
 FROM supabase/realtime:v2.179.0 AS realtime
