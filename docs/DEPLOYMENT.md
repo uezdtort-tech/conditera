@@ -23,9 +23,11 @@
 4. Сеть compose называется `conditera-net` (проверьте в docker-compose.yml —
    migrator подключается именно к ней).
 5. В `.env.production` должны быть заполнены все обязательные production values:
-   SMTP host/user/password/from, YooKassa live Shop ID/Secret Key, Yandex OAuth
-   enabled + Client ID + точный callback, Supabase keys, отдельные JWT/TFA/CRON
-   secrets и оба PostgreSQL URL. Примеры-заглушки из template не являются
+   SMTP host/user/password/from, YooKassa live Shop ID/Secret Key, Yandex/VK/Google
+   OAuth client credentials + точные callback URLs. GoTrue external-provider flags
+   `EXTERNAL_YANDEX_ENABLED`, `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_VK_ENABLED`
+   остаются `false`: вход выполняется собственными PKCE callback routes Conditera.
+   Также нужны Supabase keys, JWT/TFA/CRON secrets и оба PostgreSQL URL. Примеры-заглушки из template не являются
    рабочими значениями; runtime guard остановит production server.
 6. Перед выпуском на Linux host выполнить `bash scripts/env-check.sh production`.
    Ошибка preflight означает BLOCKED, не обходить её заглушками.
