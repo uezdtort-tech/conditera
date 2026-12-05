@@ -20,9 +20,11 @@ test.describe("Полный заказ: оплата → производств�
     if (!["127.0.0.1", "localhost", "::1"].includes(baseHost)) {
       throw new Error("Этот E2E-сценарий разрешён только против локального тестового сервера.");
     }
-    // Anti-fraud хранит попытки в PostgreSQL между тестами. Изолируем клиента
-    // доверенным x-real-ip только в локальном E2E, не меняя production-лимиты.
+    // Anti-fraud хранит попытки в PostgreSQL между тестами. Покупатель и кондитер
+    // получают разные уникальные test IP, чтобы не делить production rate-limit
+    // bucket с соседними E2E/PG17 сценариями. Production-лимиты не ослабляются.
     const testIp = `10.251.${(Number(suffix.slice(-6, -3)) % 254) + 1}.${(Number(suffix.slice(-3)) % 254) + 1}`;
+    const confectionerIp = `10.250.${(Number(suffix.slice(-6, -3)) % 254) + 1}.${(Number(suffix.slice(-3)) % 254) + 1}`;
     await page.setExtraHTTPHeaders({ "x-real-ip": testIp });
     const customerName = `Покупатель E2E ${suffix.slice(-6)}`;
     const email = `e2e-order-${suffix}@example.test`;
@@ -170,7 +172,7 @@ test.describe("Полный заказ: оплата → производств�
     const isMobile = testInfo.project.name === "mobile-chrome";
     const confectionerContext = await browser.newContext({
       userAgent: "Playwright-E2E/1.0 (+https://conditera.ru)",
-      extraHTTPHeaders: { "x-real-ip": "10.250.250.250" },
+      extraHTTPHeaders: { "x-real-ip": confectionerIp },
       viewport: isMobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
       isMobile,
       hasTouch: isMobile,
@@ -417,11 +419,3 @@ test.describe("Полный заказ: оплата → производств�
       await page.goto(`${BASE_URL}/dashboard`);
       await page.getByRole("button", { name: "Мои заказы" }).click();
       await expect(page.getByText(/Доставлен|Получен/).first()).toBeVisible({ timeout: 20_000 });
-
-      const logout = confectionerPage.getByRole("button", { name: /Выйти/ }).first();
-      if (await logout.count()) await logout.click().catch(() => undefined);
-    } finally {
-      await confectionerContext.close().catch(() => undefined);
-    }
-  });
-});
