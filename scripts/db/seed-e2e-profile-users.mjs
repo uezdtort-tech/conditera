@@ -144,7 +144,9 @@ try {
   console.log(`E2E_CHECKOUT_CUSTOMER_EMAIL=${users[4].email}`);
   console.log(`E2E_INQUIRY_CUSTOMER_EMAIL=${users[5].email}`);
   console.log(`E2E_INQUIRY_CONFECTIONER_EMAIL=${users[6].email}`);
-  console.log(`E2E_INQUIRY_CONFECTIONER_ID=conf_e2e_${runId}_inquiry`);
+  // /api/inquiries принимает user_roles.user_id (UUID), а не внутренний
+  // строковый PK public.confectioners.id. Выдаём именно GoTrue user UUID.
+  console.log(`E2E_INQUIRY_CONFECTIONER_ID=${createdUserIds[6]}`);
 } catch (error) {
   // При частичном seed не оставляем сиротские auth-пользователи в одноразовой БД.
   for (const userId of createdUserIds.reverse()) {
