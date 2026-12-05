@@ -25,6 +25,19 @@ vi.mock("@/lib/session-registry", () => ({
   isUserSessionActive: vi.fn(async () => true),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: {
+    from: () => {
+      const query: Record<string, unknown> = {};
+      query.select = () => query;
+      query.eq = () => query;
+      query.is = () => query;
+      query.maybeSingle = async () => ({ data: { auth_method: "password" }, error: null });
+      return query;
+    },
+  },
+}));
+
 vi.mock("@supabase/ssr", () => ({
   createServerClient: (_url: string, _key: string, options: { cookies: { getAll: () => Array<{ name: string; value: string }> } }) => {
     const hasCookie = options.cookies.getAll().some(({ name }) => name === "sb-conditera-auth-token");
@@ -59,6 +72,7 @@ function sessionReq(withCookie: boolean): Promise<Response> {
 }
 
 beforeEach(() => {
+  process.env.SUPABASE_INTERNAL_URL = "http://supabase.test";
   process.env.SUPABASE_INTERNAL_URL = "http://supabase.test";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
