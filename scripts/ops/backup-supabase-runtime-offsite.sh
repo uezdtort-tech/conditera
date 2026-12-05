@@ -4,8 +4,8 @@ set -Eeuo pipefail
 # S3 and shadow-PG credentials must be injected into the host process environment.
 
 # Atomic database + Supabase Storage file-volume backup.
-# Database roles/cluster globals are intentionally NOT included; restore requires
-# a bootstrapped Supabase PG cluster with the project's roles and extensions.
+# PostgreSQL cluster globals are included for role bootstrap on the separate
+# restore host. Per-object ACLs remain excluded by pg_dump --no-privileges.
 CONTAINER="${SUPABASE_DB_CONTAINER:-conditera-supabase-runtime}"
 DB_NAME="${SUPABASE_DB_NAME:-conditera}"
 DB_USER="${SUPABASE_DB_USER:-supabase_admin}"
@@ -69,6 +69,7 @@ TABLE_COUNT="$(
 )" || fail "cannot count user tables"
 
 DB_FILE="$TMP_DIR/database.sql.gz"
+GLOBALS_FILE="$TMP_DIR/cluster-globals.sql.gz"
 STORAGE_FILE="$TMP_DIR/storage-objects.tar.gz"
 
 echo "Creating PostgreSQL logical dump over TCP: $DB_NAME@$CONTAINER"
@@ -77,6 +78,13 @@ if ! "${PG_CHROOT[@]}" /usr/bin/pg_dump -h 127.0.0.1 --username="$DB_USER" --dbn
 fi
 gzip -t "$DB_FILE" || fail "database dump gzip integrity check failed"
 [[ -s "$DB_FILE" ]] || fail "database dump is empty"
+
+echo "Creating PostgreSQL cluster globals dump"
+if ! "${PG_CHROOT[@]}" /usr/bin/pg_dumpall --host=127.0.0.1 --port=5432 --username="$DB_USER" --no-password --globals-only | gzip -c > "$GLOBALS_FILE"; then
+  fail "PostgreSQL cluster globals dump failed"
+fi
+gzip -t "$GLOBALS_FILE" || fail "cluster globals gzip integrity check failed"
+[[ -s "$GLOBALS_FILE" ]] || fail "cluster globals dump is empty"
 
 echo "Creating Supabase Storage object archive from volume: $STORAGE_VOLUME"
 docker run --rm \
@@ -93,13 +101,15 @@ docker run --rm -v "$TMP_DIR:/backup:ro" alpine:3.21 sh -ec 'tar -tzf /backup/st
 # to the production Storage volume or its private Docker daemon.
 STORAGE_FILES_MANIFEST="$TMP_DIR/storage-files.sha256"
 docker run --rm -v "$STORAGE_VOLUME:/source:ro" alpine:3.21 \
-  sh -ec 'cd /source && find . -type f -exec sha256sum {} \\; | sort' > "$STORAGE_FILES_MANIFEST" \
+  sh -ec 'cd /source && find . -type f -exec sha256sum {} + | sort' > "$STORAGE_FILES_MANIFEST" \
   || fail "cannot create Storage per-file checksum manifest"
 
 DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
+GLOBALS_SHA="$(sha256sum "$GLOBALS_FILE" | awk '{print $1}')"
 STORAGE_SHA="$(sha256sum "$STORAGE_FILE" | awk '{print $1}')"
 STORAGE_FILES_SHA="$(sha256sum "$STORAGE_FILES_MANIFEST" | awk '{print $1}')"
 DB_SIZE="$(wc -c < "$DB_FILE" | tr -d ' ')"
+GLOBALS_SIZE="$(wc -c < "$GLOBALS_FILE" | tr -d ' ')"
 STORAGE_SIZE="$(wc -c < "$STORAGE_FILE" | tr -d ' ')"
 STORAGE_FILES_SIZE="$(wc -c < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
 STORAGE_FILES_COUNT="$(wc -l < "$STORAGE_FILES_MANIFEST" | tr -d ' ')"
@@ -115,6 +125,10 @@ user_tables=$TABLE_COUNT
 database_dump=database.sql.gz
 database_dump_bytes=$DB_SIZE
 database_dump_sha256=$DB_SHA
+cluster_globals=cluster-globals.sql.gz
+cluster_globals_encrypted=cluster-globals.sql.gz.age
+cluster_globals_bytes=$GLOBALS_SIZE
+cluster_globals_sha256=$GLOBALS_SHA
 storage_volume=$STORAGE_VOLUME
 storage_archive=storage-objects.tar.gz
 storage_archive_bytes=$STORAGE_SIZE
@@ -124,21 +138,23 @@ storage_file_manifest_bytes=$STORAGE_FILES_SIZE
 storage_file_manifest_sha256=$STORAGE_FILES_SHA
 storage_files_count=$STORAGE_FILES_COUNT
 format=postgresql-plain-sql-gzip+supabase-storage-tar-gzip
-cluster_globals=NOT_INCLUDED
-database_roles=NOT_INCLUDED
+database_roles=INCLUDED
 database_acl=NOT_INCLUDED
 EOF
-chmod 600 "$DB_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
+chmod 600 "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
 
 # Encrypt every artifact before persistent storage or off-host upload. The
 # private age identity is never required on the production backup host.
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 command -v age >/dev/null 2>&1 || fail "age is required for client-side backup encryption"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/database.sql.gz.age" "$DB_FILE" || fail "database dump encryption failed"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/cluster-globals.sql.gz.age" "$GLOBALS_FILE" || fail "cluster globals encryption failed"
+GLOBALS_AGE_SHA="$(sha256sum "$TMP_DIR/cluster-globals.sql.gz.age" | awk '{print $1}')"
+printf "cluster_globals_encrypted_sha256=%s\\n" "$GLOBALS_AGE_SHA" >> "$TMP_DIR/manifest.txt"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-objects.tar.gz.age" "$STORAGE_FILE" || fail "Storage archive encryption failed"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/storage-files.sha256.age" "$STORAGE_FILES_MANIFEST" || fail "Storage file manifest encryption failed"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$TMP_DIR/manifest.txt.age" "$TMP_DIR/manifest.txt" || fail "manifest encryption failed"
-rm -f "$DB_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
+rm -f "$DB_FILE" "$GLOBALS_FILE" "$STORAGE_FILE" "$STORAGE_FILES_MANIFEST" "$TMP_DIR/manifest.txt"
 chmod 600 "$TMP_DIR/"*.age
 mv "$TMP_DIR" "$FINAL_DIR"
 
@@ -165,7 +181,7 @@ else
     || fail "remote manifest verification failed"
   REMOTE_OBJECTS="$(AWS_DEFAULT_REGION="$S3_REGION" aws s3 ls "$REMOTE_URI" --recursive "${S3_ARGS[@]}")" \
     || fail "cannot list uploaded S3 backup objects"
-  for artifact in database.sql.gz.age storage-objects.tar.gz.age storage-files.sha256.age manifest.txt.age; do
+  for artifact in database.sql.gz.age cluster-globals.sql.gz.age storage-objects.tar.gz.age storage-files.sha256.age manifest.txt.age; do
     grep -Fq "$artifact" <<< "$REMOTE_OBJECTS" || fail "uploaded S3 backup is missing $artifact"
   done
   echo "off_host_backup=$REMOTE_URI"
@@ -175,5 +191,6 @@ trap - EXIT
 echo "SUPABASE-RUNTIME-BACKUP: CREATED"
 echo "directory=$FINAL_DIR"
 echo "database_sha256=$DB_SHA"
+echo "cluster_globals_sha256=$GLOBALS_SHA"
 echo "storage_sha256=$STORAGE_SHA"
 echo "WARNING: roles, cluster globals and ACLs are not included; restore requires role/privilege bootstrap."
