@@ -53,7 +53,7 @@ jobs:
           --health-retries 15
           --health-start-period 45s
     env:
-      NODE_VERSION: "26"
+      NODE_VERSION: "26.14.0"
       IP_HASH_SALT: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       JWT_SECRET: ${{ 'e2e_test_jwt_secret_32_chars_min_aaaaaaaaaa' }}
       JWT_REFRESH_SECRET: ${{ 'e2e_test_refresh_secret_32_chars_min_aaaaaaaaaa' }}
@@ -83,6 +83,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+      - name: Setup Node.js 26.14.0 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: Выделить уникальный порт для PostgreSQL 17
         shell: bash
         env:
