@@ -379,10 +379,27 @@ export function AuthModal() {
         ? "/dashboard"
         : currentPath;
       const returnTo = queryReturnTo || fallbackReturnTo;
-      const params = new URLSearchParams({ returnTo });
-      if (oauthConsentPd) params.set("consentPd", "1");
-      if (oauthConsentTerms) params.set("consentTerms", "1");
-      window.location.href = window.location.origin + "/api/auth/oauth/" + provider + "?" + params.toString();
+      const csrf = await getCsrfToken();
+      if (!csrf) throw new Error("Не удалось получить CSRF-токен. Обновите страницу и повторите попытку.");
+      const startResponse = await fetch("/api/auth/oauth/" + provider, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrf,
+        },
+        body: JSON.stringify({
+          returnTo,
+          consentPd: oauthConsentPd,
+          consentTerms: oauthConsentTerms,
+          consentOffer: oauthConsentOffer,
+        }),
+      });
+      const startData = await startResponse.json() as { authorizationUrl?: string; error?: string };
+      if (!startResponse.ok || !startData.authorizationUrl) {
+        throw new Error(startData.error || "Не удалось запустить OAuth-вход");
+      }
+      window.location.assign(startData.authorizationUrl);
     } catch {
       oauthLaunchRef.current = false;
       setOauthStarting(false);
