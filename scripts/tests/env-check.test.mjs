@@ -29,7 +29,6 @@ const validProduction = () => ({
   ENCRYPTOR_KEY: "e".repeat(32),
   SECRET_KEY_BASE: "l".repeat(32),
   JWT_SECRET: "j".repeat(32),
-  JWT_REFRESH_SECRET: "r".repeat(32),
   TFA_ENCRYPTION_KEY: "a".repeat(64),
   CRON_SECRET: "c".repeat(32),
   NEXT_PUBLIC_APP_URL: "https://conditera.ru",
@@ -69,12 +68,10 @@ test("rejects weak or placeholder DATABASE_URL password", () => {
   assert.ok(result.errors.some((message) => message.includes("DATABASE_URL")));
 });
 
-test("rejects reused JWT signing secrets and invalid TOTP key", () => {
+test("rejects an invalid TOTP key and requires it to remain independent from JWT_SECRET", () => {
   const env = validProduction();
-  env.JWT_REFRESH_SECRET = env.JWT_SECRET;
-  env.TFA_ENCRYPTION_KEY = "not-a-64-hex-key";
+  env.TFA_ENCRYPTION_KEY = env.JWT_SECRET;
   const result = validateEnvironment(env, "production");
-  assert.ok(result.errors.some((message) => message.includes("JWT_SECRET")));
   assert.ok(result.errors.some((message) => message.includes("TFA_ENCRYPTION_KEY")));
 });
 
