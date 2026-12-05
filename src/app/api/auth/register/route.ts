@@ -30,6 +30,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { safeJsonBody } from "@/lib/http-helpers";
 
 export const runtime = "nodejs";
@@ -544,7 +545,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // created here: the E2E buyer must still sign in through the normal route.
     const authHost = (() => {
       try {
-        return new URL(process.env.SUPABASE_AUTH_URL || "").hostname;
+        return new URL(resolveSupabaseServerUrl()).hostname;
       } catch {
         return "";
       }
