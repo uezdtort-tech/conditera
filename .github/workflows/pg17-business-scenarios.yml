@@ -531,8 +531,8 @@ jobs:
             if (!suites.length) throw new Error(`JUnit <testsuite> entries not found in ${file}`);
             for (const suite of suites) {
               const attrs = Object.fromEntries([...suite[1].matchAll(/([a-zA-Z]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+              for (const key of Object.keys(totals)) totals[key] += Number(attrs[key] || 0);
             }
-            for (const key of Object.keys(totals)) totals[key] += Number(attrs[key] || 0);
           }
           console.log(JSON.stringify(totals, null, 2));
           if (totals.tests < 1 || totals.failures !== 0 || totals.errors !== 0 || totals.skipped !== 0) {
