@@ -20,7 +20,7 @@ describe("GET /api/csrf-token", () => {
     expect(token).toBeTruthy();
     expect(cookie).toContain("csrf_token=" + token);
     expect(cookie).toContain("HttpOnly");
-    expect(cookie).toContain("SameSite=Lax");
+    expect(cookie.toLowerCase()).toContain("samesite=lax");
     expect(cookie).not.toContain("Secure");
   });
 
