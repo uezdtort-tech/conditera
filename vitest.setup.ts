@@ -55,6 +55,14 @@ import React from 'react'
 // DOM mocks включаются только в jsdom. Часть серверных тестов запускается
 // в Node environment (например, JWT/Jose), где window и Element отсутствуют.
 if (typeof window !== 'undefined') {
+  // Node 26 exposes an experimental global localStorage that may be undefined
+  // in Vitest's jsdom realm. Keep browser tests bound to the configured jsdom origin.
+  if (typeof globalThis.localStorage === 'undefined') {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: window.localStorage,
+    })
+  }
   // Mock matchMedia (не реализован в jsdom)
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
