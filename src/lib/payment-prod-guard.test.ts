@@ -90,7 +90,7 @@ describe("P1.1 payment guard: production + stub configuration", () => {
     // Ключи читаются на import — перезагружаем модуль с настроенными env
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("YOOKASSA_SHOP_ID", "real-shop-1");
-    vi.stubEnv("YOOKASSA_SECRET_KEY", "real-secret-1");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
     vi.resetModules();
     const mod = await import("@/lib/yookassa");
     expect(mod.isYookassaConfigured()).toBe(true);
@@ -116,7 +116,7 @@ describe("P1.1 payment guard: production + stub configuration", () => {
   it("повторная оплата после отмены — новое поколение Idempotence-Key (P1.1)", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("YOOKASSA_SHOP_ID", "real-shop-1");
-    vi.stubEnv("YOOKASSA_SECRET_KEY", "real-secret-1");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
     vi.resetModules();
     const mod = await import("@/lib/yookassa");
     const fetchMock = vi.fn().mockResolvedValue(
