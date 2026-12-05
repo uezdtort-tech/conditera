@@ -128,6 +128,9 @@ env:
   GOOGLE_CLIENT_SECRET: ${{ github.run_id }}
   GOOGLE_OAUTH_REDIRECT: http://localhost:3000/api/auth/oauth/google/callback
   CI: "true"
+  # Изолированный loopback E2E подтверждает signup через GoTrue Admin API,
+  # не используя внешний SMTP и не меняя production-поведение.
+  E2E_EMAIL_AUTOCONFIRM: "true"
 
 jobs:
   # ===== 1. Установка и сборка =====
@@ -325,6 +328,9 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ env.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_AUTH_URL: ${{ env.SUPABASE_AUTH_URL }}
+          E2E_EMAIL_AUTOCONFIRM: ${{ env.E2E_EMAIL_AUTOCONFIRM }}
+          CI: "true"
           NODE_ENV: ${{ env.NODE_ENV }}
           E2E_PAYMENT_STUB_ENABLED: "true"
 
