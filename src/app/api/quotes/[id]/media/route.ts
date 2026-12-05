@@ -13,7 +13,12 @@ async function readBoundedMultipartRequest(request: Request): Promise<Request | 
   const maxBytes = MAX_PHOTO_BYTES + MAX_MULTIPART_OVERHEAD_BYTES;
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (Number.isFinite(contentLength) && contentLength > maxBytes) return null;
-  if (!request.body) return new Request(request.url, { method: "POST", headers: request.headers });
+  if (!request.body) {
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
+    headers.delete("transfer-encoding");
+    return new Request(request.url, { method: "POST", headers });
+  }
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
