@@ -187,12 +187,13 @@ test.describe('API v2.0 — AI assistant', () => {
   async function loginDemo(): Promise<string> {
     const response = await apiFetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'customer@demo.ru', password: 'Demo123!' }),
       headers: {
-        'x-real-ip': '10.250.250.250',
+        'Content-Type': 'application/json',
+        // Изолированный адрес этой группы: не расходует общий IP-бюджет других E2E-сценариев.
+        'x-real-ip': '10.250.250.251',
         'user-agent': 'Playwright-E2E/1.0 (+https://conditera.ru)',
       },
+      body: JSON.stringify({ email: 'customer@demo.ru', password: 'Demo123!' }),
     })
     if (!response.ok) throw new Error(`Demo login failed: ${response.status}`)
     const data = (await response.json()) as { accessToken?: string }
