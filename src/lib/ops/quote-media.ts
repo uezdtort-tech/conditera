@@ -28,6 +28,9 @@ export async function saveQuoteMedia(input: {
   uploadedBy: string;
   kind: "customer_reference" | "builder_preview";
 }): Promise<QuoteMedia> {
+  if (input.file.size > MAX_PHOTO_BYTES) {
+    throw new MediaValidationError(422, "VALIDATION_FAILED", "Файл больше 8 МБ");
+  }
   const buffer = Buffer.from(await input.file.arrayBuffer());
   if (!buffer.length || buffer.length > MAX_PHOTO_BYTES) {
     throw new MediaValidationError(422, "VALIDATION_FAILED",
