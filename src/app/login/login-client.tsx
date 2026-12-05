@@ -42,7 +42,7 @@ export default function LoginClient({ returnTo = "/dashboard", oauthError }: { r
     // Recreate the browser Supabase client so it reads the newly written GoTrue
     // SSR cookie before any client-side RLS query runs.
     window.location.assign(isAuthenticated ? returnTo : "/");
-  }, [authModalOpen, isAuthenticated, returnTo, router]);
+  }, [authModalOpen, isAuthenticated, returnTo]);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
