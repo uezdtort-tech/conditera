@@ -43,6 +43,24 @@ describe("YooKassa webhook source verification", () => {
     }))).toBe(false);
   });
 
+  it("отклоняет произвольный непроизводственный ключ в production даже при заполненных переменных", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("YOOKASSA_SHOP_ID", "123456");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "test_mode_key");
+    vi.resetModules();
+    const { isYookassaConfigured } = await import("@/lib/yookassa");
+    expect(isYookassaConfigured()).toBe(false);
+  });
+
+  it("принимает только live_-ключ как настроенный YooKassa в production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("YOOKASSA_SHOP_ID", "123456");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
+    vi.resetModules();
+    const { isYookassaConfigured } = await import("@/lib/yookassa");
+    expect(isYookassaConfigured()).toBe(true);
+  });
+
   it("не применяет production IP allowlist в development", () => {
     vi.stubEnv("NODE_ENV", "development");
     expect(verifyWebhook(request({ "x-real-ip": "8.8.8.8" }))).toBe(true);
