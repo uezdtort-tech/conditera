@@ -1,21 +1,6 @@
 /**
- * POST /api/tenders/[id]/bid — подать заявку (ставку) на тендер.
- *
- * Кондитер предлагает свою цену. Body: { price: number, message?: string }.
- *
- * Хранение: отдельной таблицы для ставок нет — используем
- * OrderNegotiation не подходит (требует orderId). Поэтому записываем
- * отклик в массив confectionerIds тендера (PriceInquiry) и инкрементим
- * responsesCount. Дополнительно создаём AuditLog с деталями ставки.
- *
- * Auth: CONFECTIONER role.
- *
- * Безопасность:
- *   • POST: требует роль CONFECTIONER + checkConfectionerGate (approved статус).
- *   • POST: price — положительное число, message — строка ≤2000 символов.
- *   • Idempotency: если кондитер уже откликнулся, не дублируем запись,
- *     но позволяем обновить цену (через audit_log).
- *   • Counter increment responses_count через атомарный SQL expression.
+ * POST /api/tenders/[id]/bid — create or update a confectioner's tender bid.
+ * The database unique constraint makes repeat submissions idempotent.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -28,24 +13,15 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-const MAX_MESSAGE_LENGTH = 2000;
-const MAX_PRICE = 10_000_000;
-
 interface BidBody {
   price?: number;
   message?: string;
-}
-
-interface SupabaseError {
-  message: string;
 }
 
 interface TenderRow {
   id: string;
   userId: string;
   status: string | null;
-  confectionerIds: string[] | null;
-  responsesCount: number | null;
 }
 
 interface ConfectionerRow {
@@ -53,78 +29,63 @@ interface ConfectionerRow {
   businessName: string | null;
 }
 
+const MAX_MESSAGE_LENGTH = 2000;
+const MAX_PRICE = 10_000_000;
+
 export async function POST(req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const { id: tenderId } = await params;
-    if (!tenderId) throw new HttpError(400, "Tender ID required");
+    if (!tenderId || tenderId.length > 128) throw new HttpError(400, "Некорректный ID тендера");
 
     const user = await getUserFromRequest(req);
     if (!user) throw new HttpError(401, "Не авторизован");
-
-    const roles = user.roles || [];
-    if (!roles.includes("CONFECTIONER")) {
+    if (!(user.roles || []).includes("CONFECTIONER")) {
       throw new HttpError(403, "Только кондитеры могут подавать ставки на тендер");
     }
 
-    // Gate: кондитер должен быть подтверждён админом.
     const { checkConfectionerGate } = await import("@/lib/confectioner-gate");
     const gate = await checkConfectionerGate(user.userId);
     if (!gate.allowed) {
       return NextResponse.json(
-        {
-          error: gate.reason,
-          verificationStatus: gate.status,
-          requiresApproval: true,
-        },
+        { error: gate.reason, verificationStatus: gate.status, requiresApproval: true },
         { status: 403 }
       );
     }
 
     const { data: body, error: parseErr } = await safeJsonBody<BidBody>(req);
-    if (parseErr) {
-      throw new HttpError(400, parseErr);
-    }
-    if (!body) {
-      throw new HttpError(400, "Тело запроса обязательно");
-    }
+    if (parseErr) throw new HttpError(400, parseErr);
+    if (!body) throw new HttpError(400, "Тело запроса обязательно");
 
     if (typeof body.price !== "number" || !Number.isFinite(body.price) || body.price <= 0) {
-      throw new HttpError(400, "Укажите price (положительное число)");
+      throw new HttpError(422, "Укажите корректную положительную цену");
     }
-    if (body.price > MAX_PRICE) {
-      throw new HttpError(422, `price слишком большой (макс ${MAX_PRICE})`);
+    if (body.price > MAX_PRICE) throw new HttpError(422, "Цена превышает допустимый предел");
+    if (body.message !== undefined && typeof body.message !== "string") {
+      throw new HttpError(422, "Комментарий должен быть строкой");
     }
-
-    let message: string | null = null;
-    if (typeof body.message === "string") {
-      if (body.message.length > MAX_MESSAGE_LENGTH) {
-        throw new HttpError(422, `message слишком длинный (макс ${MAX_MESSAGE_LENGTH})`);
-      }
-      message = body.message;
+    const message = body.message?.trim() || null;
+    if (message && message.length > MAX_MESSAGE_LENGTH) {
+      throw new HttpError(422, `Комментарий слишком длинный (макс. ${MAX_MESSAGE_LENGTH} символов)`);
     }
 
     const { data: tender, error: tenderErr } = await supabaseAdmin
       .from("price_inquiries")
-      .select("id, userId, status, confectionerIds, responsesCount")
+      .select("id, userId, status")
       .eq("id", tenderId)
-      .maybeSingle() as { data: TenderRow | null; error: SupabaseError | null };
+      .maybeSingle() as { data: TenderRow | null; error: { message: string } | null };
 
     if (tenderErr) {
       console.error("[tenders/bid] tender lookup failed:", tenderErr.message);
       throw new HttpError(500, "Не удалось загрузить тендер");
     }
     if (!tender) throw new HttpError(404, "Тендер не найден");
+    if (tender.status === "closed") throw new HttpError(409, "Тендер закрыт");
 
-    if (tender.status === "closed") {
-      throw new HttpError(400, "Тендер закрыт");
-    }
-
-    // Find confectioner profile (нельзя использовать user.id как confectioner_id)
     const { data: confectioner, error: confErr } = await supabaseAdmin
       .from("confectioners")
       .select("id, businessName")
       .eq("userId", user.userId)
-      .maybeSingle() as { data: ConfectionerRow | null; error: SupabaseError | null };
+      .maybeSingle() as { data: ConfectionerRow | null; error: { message: string } | null };
 
     if (confErr) {
       console.error("[tenders/bid] confectioner lookup failed:", confErr.message);
@@ -132,50 +93,48 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
     }
     if (!confectioner) throw new HttpError(404, "Профиль кондитера не найден");
 
-    // Добавляем кондитера в список откликнувшихся, если ещё нет.
-    const existingIds = tender.confectionerIds || [];
-    const isNewBid = !existingIds.includes(confectioner.id);
-    const updatedConfectionerIds = isNewBid
-      ? [...existingIds, confectioner.id]
-      : existingIds;
-
-    // Атомарный increment responsesCount через SQL UPDATE expression — нет race condition.
-    // Используем только isNewBid для условного increment.
-    const { error: updateErr } = await supabaseAdmin
-      .from("price_inquiries")
-      .update({
-        confectionerIds: updatedConfectionerIds,
-        responsesCount: isNewBid ? (tender.responsesCount || 0) + 1 : (tender.responsesCount || 0),
-        status: "responded",
-      })
-      .eq("id", tenderId);
-
-    if (updateErr) {
-      console.error("[tenders/bid] tender update failed:", updateErr.message);
-      throw new HttpError(500, "Не удалось подать ставку");
-    }
-
-    // Логируем ставку в audit_logs
-    const { error: auditErr } = await supabaseAdmin
-      .from("audit_logs")
-      .insert({
-        userId: user.userId,
-        action: "tender_bid",
-        metadata: {
+    const now = new Date().toISOString();
+    const { data: bid, error: bidErr } = await supabaseAdmin
+      .from("tender_bids")
+      .upsert(
+        {
           tenderId,
           confectionerId: confectioner.id,
-          businessName: confectioner.businessName || "",
           price: body.price,
-          message: message || null,
+          message,
+          status: "pending",
+          updatedAt: now,
+          createdAt: now,
         },
-        createdAt: new Date().toISOString(),
-      });
+        { onConflict: "tenderId,confectionerId" }
+      )
+      .select("id, tenderId, confectionerId, price, message, status, createdAt, updatedAt")
+      .single();
 
-    if (auditErr) {
-      console.warn("[tenders/bid] auditLog insert failed:", auditErr.message);
+    if (bidErr) {
+      if (bidErr.message.includes("TENDER_CLOSED_OR_NOT_FOUND")) {
+        throw new HttpError(409, "Тендер уже закрыт или не существует");
+      }
+      console.error("[tenders/bid] bid upsert failed:", bidErr.message);
+      throw new HttpError(500, "Не удалось сохранить отклик");
     }
 
-    // Уведомление автору тендера (non-blocking)
+    // Audit history is supplementary; the tender_bids row is the source of truth.
+    const { error: auditErr } = await supabaseAdmin.from("audit_logs").insert({
+      userId: user.userId,
+      action: "tender_bid",
+      metadata: {
+        tenderId,
+        bidId: bid.id,
+        confectionerId: confectioner.id,
+        businessName: confectioner.businessName || "",
+        price: body.price,
+        message,
+      },
+      createdAt: now,
+    });
+    if (auditErr) console.warn("[tenders/bid] audit log insert failed:", auditErr.message);
+
     try {
       const { sendNotification } = await import("@/lib/notifications");
       await sendNotification({
@@ -185,19 +144,13 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
           senderName: confectioner.businessName || "Кондитер",
           messagePreview: `Новая ставка на тендер: ${body.price} ₽`,
         },
-        data: { tenderId, type: "tender_bid", price: body.price },
+        data: { tenderId, type: "tender_bid", price: body.price, bidId: bid.id },
       });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.warn("[tenders/bid] notification failed:", msg);
+    } catch (error) {
+      console.warn("[tenders/bid] notification failed:", error instanceof Error ? error.message : String(error));
     }
 
-    return NextResponse.json({
-      success: true,
-      tenderId,
-      confectionerId: confectioner.id,
-      price: body.price,
-    });
+    return NextResponse.json({ success: true, bid, updated: bid.createdAt !== bid.updatedAt });
   } catch (error) {
     return handleRouteError(error);
   }
