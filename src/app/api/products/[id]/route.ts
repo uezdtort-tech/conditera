@@ -301,7 +301,7 @@ export async function PATCH(
     // 2. Товар существует и не удалён (soft-delete)
     const { data: product, error } = await supabaseAdmin
       .from("products")
-      .select("id, confectioner_id, status, published_at, title, description, price, deleted_at")
+      .select("id, confectioner_id, status, published_at, title, description, price, recipe_id, production_time_hours, deleted_at")
       .eq(UUID_RE.test(id) ? "id" : "slug", id)
       .maybeSingle();
 
@@ -353,6 +353,38 @@ export async function PATCH(
       );
     }
     const patchInput = parsed.data as UpdateProductInput;
+
+    // recipe_id и production_time_hours изменяются только парой.
+    // Это не даёт API оставить товар в частично настроенном состоянии.
+    const mergedRecipeId = patchInput.recipeId !== undefined ? patchInput.recipeId : product.recipe_id;
+    const mergedProductionHours = patchInput.productionTimeHours !== undefined
+      ? patchInput.productionTimeHours
+      : product.production_time_hours;
+    const hasRecipe = Boolean(mergedRecipeId);
+    const hasProductionTime = Number(mergedProductionHours) > 0;
+    if (hasRecipe !== hasProductionTime) {
+      return NextResponse.json(
+        {
+          error: "PRODUCT_PRODUCTION_REQUIREMENTS_INCOMPLETE",
+          message: "Рецепт и положительное время производства должны быть заданы вместе либо оба отсутствовать.",
+        },
+        { status: 422 }
+      );
+    }
+    if (patchInput.recipeId) {
+      const { data: recipe, error: recipeError } = await supabaseAdmin
+        .from("recipes")
+        .select("id")
+        .eq("id", patchInput.recipeId)
+        .maybeSingle();
+      if (recipeError) {
+        console.error("[products/[id]] recipe validation failed:", recipeError.message);
+        return NextResponse.json({ error: "Не удалось проверить рецепт" }, { status: 503 });
+      }
+      if (!recipe) {
+        return NextResponse.json({ error: "RECIPE_NOT_FOUND", message: "Указанный рецепт не найден." }, { status: 422 });
+      }
+    }
 
     // 5. Переход в 'published': валидация ОБЪЕДИНЁННОЙ строки (текущая + патч).
     //    media НЕ обязательны (0..10 фото по ТЗ).
