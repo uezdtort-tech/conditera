@@ -1,42 +1,41 @@
-# Conditera — готовность единого PostgreSQL 17
+# Conditera — gate готовности единого PostgreSQL 17
 
-## Актуальное решение
+## Целевой runtime
 
-Целевая база Conditera — чистый PostgreSQL 17 внутри единого Supabase Runtime. Исходные базы пустые; пользовательские данные, которые требовалось бы переносить или объединять, отсутствуют. Сложный перенос PG15/PG18, логический dump/restore, CDC и сверка записей не нужны.
+Цель — единый Supabase Runtime и один логический PostgreSQL database `conditera` на PostgreSQL 17. Целевая архитектура и успешная инициализация пустого кластера сами по себе не доказывают, что исходные production-базы пусты или что данные уже перенесены.
 
-Документ с прежним gate для объединения двух непустых баз устарел и заменён этим порядком чистой инициализации.
+До cutover необходимо установить фактические production source endpoints и major versions, получить полный backup database + cluster globals/roles + Storage objects, сохранить bundle вне исходного host и выполнить restore rehearsal на отдельном PostgreSQL 17. Нельзя объявлять перенос ненужным без проверяемого evidence о составе и пустоте каждого фактического источника.
 
-## Подтверждено CI
+## Что должно быть подтверждено на точном SHA
 
-На чистом Supabase PostgreSQL 17.12:
-- применяются все прикладные миграции;
-- проверяются обязательные таблицы, расширения, роли и RLS;
-- выполняются конкурентные операции;
-- проходит регистрация, полный жизненный цикл заказа, оплата, checkout, идемпотентность, отзывы и чат;
-- проходят рецептуры, складские остатки, списание ингредиентов, медиа и модерация;
-- проходят production build и Playwright Chromium.
+Статусы CI/E2E/runtime в этом документе намеренно не объявляются PASS заранее. Для release gate нужны ссылки на завершённые workflow runs и логи на точном HEAD интеграционной ветки, включая:
 
-Отдельный runtime smoke проверяет единый контейнер Supabase Runtime: PostgreSQL 17.12, Auth signup, REST/OpenAPI, Realtime health, Storage bucket create/upload/download.
+- миграции на чистом PostgreSQL 17 и повторный запуск migration ledger;
+- роли, grants, RLS и прикладные write paths;
+- Auth signup/login/refresh/logout, подтверждение email, OAuth и 2FA;
+- полный UI-сценарий покупателя и кондитера: каталог → checkout → подтверждение → производство → фото готовности → handoff → завершение;
+- YooKassa webhook, идемпотентность, возвраты и финансовый ledger;
+- Storage private bucket, upload/download/signed URL и проверку сохранности объектов;
+- production build, Docker/Compose, Kong и единый Supabase Runtime smoke;
+- Chromium и Mobile Chrome E2E.
 
-## Канонический запуск
+Пока актуальные workflow runs на точном HEAD не получены и не завершены успешно, соответствующие пункты имеют статус UNVERIFIED, а не PASS.
 
-Нужны настоящие секреты в .env.production и .env.supabase-runtime. Запускать только через launcher:
+## Канонический runtime
 
-~~~bash
-node scripts/compose-single-runtime.mjs config
-node scripts/compose-single-runtime.mjs up -d --build
-node scripts/compose-single-runtime.mjs ps
-~~~
+Каноническая конфигурация — единый Supabase Runtime на PostgreSQL 17. Не запускать параллельно устаревший split runtime и не подключать PG15/PG18 data directories к PG17.
 
-Legacy PG15/PG18 сервисы не входят в активный Compose-граф и не используются целевой системой. Не подключать их data directories к PG17.
+Перед любым запуском использовать только актуальный launcher и env contract интеграционной ветки. Production secrets должны поступать из защищённого источника и проходить fail-closed preflight; значения из example-файлов не являются credentials.
 
-## Оставшиеся действия на целевом Windows-компьютере
+## Обязательные owner/runtime gates
 
-1. Создать env-файлы с уникальными production-секретами.
-2. Запустить единый runtime через Docker Desktop/WSL2.
-3. Проверить health всех сервисов, миграционный ledger, Auth, REST, Realtime и Storage.
-4. Проверить Caddy, DNS и HTTPS домена.
-5. Подключить реальные Yandex/VK OAuth, YooKassa и Telegram credentials.
-6. Провести контрольный заказ в production с реальными интеграциями и проверить логи/уведомления.
+1. Подтвердить фактические production host, Compose project, container names, database URLs, PostgreSQL major versions и все используемые data volumes.
+2. Создать полный зашифрованный backup обеих фактических БД, cluster globals/roles и Storage objects; проверить checksums и выгрузить bundle за пределы исходного host.
+3. Выполнить restore на отдельном PostgreSQL 17 и сверить схемы, migration ledger, роли/grants, точные row counts, Auth users, profiles, orders, payments/refunds, inventory, recipes, RLS и Storage object hashes.
+4. Восстановить проверенный bundle в целевой PG17 Runtime и повторить сверку уже на целевом volume.
+5. Только затем проверить домен/TLS, GoTrue, OAuth, SMTP, YooKassa, checkout/refund, media upload/download, CMS и контрольный заказ.
+6. Сохранить evidence и получить отдельное разрешение владельца на production cutover/deployment.
 
-CI подтверждает программную готовность чистой PG17 и тестовых сценариев. Он не является доказательством, что локальный компьютер владельца уже запущен или домен обслуживается новым runtime.
+## Статус
+
+До появления проверяемых результатов фактического backup, отдельного PG17 restore, восстановления в целевой PG17 и runtime/UI-приёмки статус остаётся BLOCKED. CI не заменяет проверку production host; наличие нового volume или успешный запуск пустого runtime не является переносом данных.
