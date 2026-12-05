@@ -27,7 +27,7 @@ import {
 import { safeJsonBody } from "@/lib/http-helpers";
 import { setSessionCookies } from "@/lib/session-cookies";
 import { createSupabaseAuthProbeClient } from "@/lib/supabase/server";
-import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
+import { createUserSession, isUserSessionActive, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
 import {
   verifyTotp,
   decryptSecret,
@@ -278,6 +278,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!goTrueTokens) {
       return NextResponse.json({ error: "Не удалось восстановить защищённую сессию. Начните вход заново." }, { status: 401 });
     }
+
+    const preflightClaimsPart = goTrueTokens.access_token.split(".")[1];
+    const preflightClaims = preflightClaimsPart
+      ? JSON.parse(Buffer.from(preflightClaimsPart, "base64url").toString("utf8")) as { session_id?: string }
+      : {};
+    if (!preflightClaims.session_id) {
+      return NextResponse.json({ error: "GoTrue access token has no session_id claim" }, { status: 503 });
+    }
+    try {
+      if (await isUserSessionActive(preflightClaims.session_id, user.id)) {
+        // A prior successful request already consumed this challenge. Do not
+        // revoke the session created by that request when a replay arrives.
+        goTrueTokens = null;
+        return NextResponse.json({ error: "2FA-проверка уже использована. Войдите заново." }, { status: 409 });
+      }
+    } catch (sessionLookupError) {
+      console.error("[2fa/login-verify] challenge replay lookup failed:", sessionLookupError);
+      goTrueTokens = null;
+      return NextResponse.json({ error: "Не удалось проверить статус 2FA-сессии. Повторите попытку." }, { status: 503 });
+    }
+
     const supabase = createSupabaseAuthProbeClient();
     const { data: restoredSession, error: restoreError } = await supabase.auth.setSession(goTrueTokens);
     if (restoreError || restoredSession.user?.id !== user.id || !restoredSession.session) {
@@ -319,7 +340,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     // Cookie-сессия — единый контракт с /api/auth/login
     const finalResponse = await setSessionCookies(verifyResponse, request, { access_token: nativeAccessToken, refresh_token: nativeRefreshToken });
-    await createUserSession(user.id, request, "two_factor", claims.session_id);
+    try {
+      await createUserSession(user.id, request, "two_factor", claims.session_id);
+    } catch (sessionError) {
+      // Two concurrent submissions can both pass the preflight lookup. If the
+      // unique session row now exists, the other request owns the valid session;
+      // never revoke its GoTrue tokens from this duplicate request.
+      const alreadyRegistered = await isUserSessionActive(claims.session_id, user.id).catch(() => false);
+      if (alreadyRegistered) {
+        goTrueTokens = null;
+        return NextResponse.json({ error: "2FA-проверка уже использована. Войдите заново." }, { status: 409 });
+      }
+      throw sessionError;
+    }
     return finalResponse;
   } catch (error: any) {
     if (goTrueTokens) {
