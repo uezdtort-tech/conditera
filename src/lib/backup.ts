@@ -17,7 +17,8 @@ import { join } from "path";
 import { createGzip } from "zlib";
 import { pipeline } from "stream/promises";
 
-const BACKUP_DIR = process.env.BACKUP_DIR || join(process.cwd(), "backups");
+const PROJECT_ROOT = process.env.CONDITERA_PROJECT_ROOT || process.cwd();
+const BACKUP_DIR = process.env.BACKUP_DIR || join(PROJECT_ROOT, "backups");
 const BACKUP_RETENTION_DAYS = 30;
 
 interface BackupResult {
@@ -84,7 +85,7 @@ export async function verifyFullBackupRestore(backupPath: string): Promise<void>
   if (!process.env.BACKUP_RESTORE_DATABASE_URL) {
     throw new Error("BACKUP_RESTORE_DATABASE_URL is required for production restore verification");
   }
-  const verifierPath = join(process.cwd(), "scripts", "ops", "backup-verify-restore.mjs");
+  const verifierPath = join(PROJECT_ROOT, "scripts", "ops", "backup-verify-restore.mjs");
   if (!existsSync(verifierPath)) {
     throw new Error("Full restore verifier is missing from the production image: " + verifierPath);
   }
