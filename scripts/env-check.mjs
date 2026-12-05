@@ -199,19 +199,16 @@ export function validateEnvironment(values, selectedMode = "development", select
 
   // Auth and encryption secrets
   required("JWT_SECRET", "JWT signing secret");
-  required("JWT_REFRESH_SECRET", "independent refresh-token secret");
   required("TFA_ENCRYPTION_KEY", "2FA backup-code encryption key");
   required("CRON_SECRET", "cron endpoint secret");
   const jwt = value("JWT_SECRET");
-  const refresh = value("JWT_REFRESH_SECRET");
   const tfa = value("TFA_ENCRYPTION_KEY");
-  if (isFilled(jwt) && isFilled(refresh) && jwt === refresh) error("JWT_SECRET и JWT_REFRESH_SECRET должны быть разными значениями");
   if (production) {
-    for (const name of ["JWT_SECRET", "JWT_REFRESH_SECRET", "CRON_SECRET"]) {
+    for (const name of ["JWT_SECRET", "CRON_SECRET"]) {
       if (isFilled(value(name)) && value(name).length < 32) error(`${name} короче 32 символов`);
     }
     if (isFilled(tfa) && !/^[a-f0-9]{64}$/i.test(tfa)) error("TFA_ENCRYPTION_KEY должен содержать ровно 64 hex-символа (32 байта)");
-    if (isFilled(tfa) && (tfa === jwt || tfa === refresh)) error("TFA_ENCRYPTION_KEY должен отличаться от JWT_SECRET и JWT_REFRESH_SECRET");
+    if (isFilled(tfa) && tfa === jwt) error("TFA_ENCRYPTION_KEY должен отличаться от JWT_SECRET");
   }
 
   // Public app URL
