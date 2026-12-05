@@ -22,7 +22,7 @@
 | Prod fail-closed | без кредов: создание платежа 503, webhook 500; `mock_*` ids запрещены в prod | `payment-prod-guard.test.ts` |
 | Частичный возврат | поддержан: `refundPayment(amount)` + детерминированный ключ `uezd_konditer:refund:{refundId}`; резерв `reserve_refund` до вызова провайдера | `/api/payment/refund` L327–453 |
 
-Подтверждение на актуальном integration HEAD `9024816cb49181de0c91d11204a293faf6cc87e8` (2026-12-05): основной CI PASS (Vitest, build Next.js, Docker images); PG17 business scenario PASS (`P0.5 verify: 201 passed, 0 failed`); Playwright Chromium — 176 passed, 0 skipped; Playwright Mobile Chrome — 176 passed, 0 skipped. В обоих браузерах прошёл `order-production-handoff.spec.ts`: покупатель оплачивает тестовым событием, кондитер выполняет производственные этапы, курьер забирает и доставляет заказ через UI. Также проверены checkout UI, webhook idempotency, запись orders/payments и приватное Storage для финального фото. `E2E_PAYMENT_STUB_ENABLED=true` использовался только в изолированном loopback E2E; это не sandbox YooKassa и не реальная оплата.
+Подтверждение бизнес-кода на integration HEAD `9024816cb49181de0c91d11204a293faf6cc87e8` (2026-12-05); результаты прогонов: [PG17 business](https://github.com/uezdtort-tech/conditera/actions/runs/47542213580), [CI](https://github.com/uezdtort-tech/conditera/actions/runs/47542252360), [browser E2E](https://github.com/uezdtort-tech/conditera/actions/runs/47542252541). основной CI PASS (Vitest, build Next.js, Docker images); PG17 business scenario PASS (`P0.5 verify: 201 passed, 0 failed`); Playwright Chromium — 176 passed, 0 skipped; Playwright Mobile Chrome — 176 passed, 0 skipped. В обоих браузерах прошёл `order-production-handoff.spec.ts`: покупатель оплачивает тестовым событием, кондитер выполняет производственные этапы, курьер забирает и доставляет заказ через UI. Также проверены checkout UI, webhook idempotency, запись orders/payments и приватное Storage для финального фото. `E2E_PAYMENT_STUB_ENABLED=true` использовался только в изолированном loopback E2E; это не sandbox YooKassa и не реальная оплата.
 
 ## 3. Полный жизненный цикл (реализован)
 
@@ -37,9 +37,9 @@ refund: запрошен (requested) → админ исполняет → reser
         → revoke entitlement → ledger refund_confirmed
 ```
 
-## 4. Дрейф-риск (вне Next.js-рантайма)
+## 4. Legacy Edge Function — закрыт публичный маршрут
 
-`supabase/functions/yookassa-webhook/index.ts` (Deno Edge Function): IP-проверка — TODO-заглушка, нет сверки сумм, нет идемпотентности, ставит `orders.status='CONFIRMED'` напрямую; `verify_jwt=false` в config.toml. **В рантайм Next.js не входит**, но при деплое functions это слабый дублирующий webhook. Рекомендация владельцу: не деплоить supabase/functions либо удалить/привести к PASS-эталону Next-версии до релиза.
+Повторная проверка текущей ветки `integration/conditera-mainline-20261126` (2026-12-05): `supabase/functions/yookassa-webhook/index.ts` больше не содержит старого обработчика платежей. Он возвращает HTTP 410 с указанием использовать `/api/payment/webhook`; в `supabase/config.toml` для `yookassa-webhook` установлено `verify_jwt = true`. Поэтому старое предупреждение о публичном `verify_jwt=false`, прямой записи `CONFIRMED` и обходе проверки сумм/идемпотентности **устарело и снято**. Единственная поддерживаемая точка приёма YooKassa — Next.js `/api/payment/webhook`.
 
 ## 5. План sandbox-приёмки (после получения credentials владельцем)
 
