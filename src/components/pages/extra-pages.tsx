@@ -1909,8 +1909,7 @@ export function CheckoutPage() {
               <div className="space-y-2">
                 {[
                   { id: "card" as const, label: "Банковской картой онлайн", desc: "Visa, Mastercard, Мир — редирект на защищённую страницу" },
-                  { id: "split" as const, label: "СБП — Система быстрых платежей", desc: "Перевод по QR-коду" },
-                  { id: "cash" as const, label: "Наличными при получении", desc: "Доступно при доставке курьером" },
+                  { id: "sbp" as const, label: "СБП — Система быстрых платежей", desc: "Оплата через защищённую страницу YooKassa" },
                 ].map((m) => (
                   <button
                     key={m.id}
