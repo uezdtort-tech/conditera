@@ -124,7 +124,12 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   };
   checkUrl("NEXT_PUBLIC_APP_URL", "");
   checkUrl("NEXT_PUBLIC_SUPABASE_URL", "/api");
-  checkUrl("SUPABASE_INTERNAL_URL");
+  const internalSupabaseUrl = values.get("SUPABASE_INTERNAL_URL") || "";
+  try {
+    const internal = new URL(internalSupabaseUrl);
+    if (!["http:", "https:"].includes(internal.protocol)) errors.push("SUPABASE_INTERNAL_URL: требуется HTTP(S) URL внутреннего Runtime");
+    if (domain && internal.hostname.toLowerCase() === domain) errors.push("SUPABASE_INTERNAL_URL: серверные запросы должны идти по внутреннему адресу Runtime, не через публичный Caddy domain");
+  } catch { errors.push("SUPABASE_INTERNAL_URL: некорректный внутренний URL"); }
   checkUrl("N8N_WEBHOOK_URL", "/n8n");
   const backupEndpoint = values.get("BACKUP_S3_ENDPOINT") || "";
   try {
