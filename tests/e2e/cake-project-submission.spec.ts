@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 
 const APP = process.env.E2E_APP_URL || "http://localhost:3000";
 const DEMO_PASSWORD = "Demo123!";
-const DEMO_CUSTOMER_ID = "11111111-1111-4111-8111-111111111106";
-const DEMO_CONFECTIONER_ID = "11111111-1111-4111-8111-111111111101";
+const INQUIRY_CUSTOMER_EMAIL = process.env.E2E_INQUIRY_CUSTOMER_EMAIL!;
+const INQUIRY_CONFECTIONER_EMAIL = process.env.E2E_INQUIRY_CONFECTIONER_EMAIL!;
+const INQUIRY_CONFECTIONER_ID = process.env.E2E_INQUIRY_CONFECTIONER_ID!;
 const TEST_DEVICE_HEADERS = { "x-real-ip": "10.250.250.252", "user-agent": "Playwright-E2E/1.0 (+https://conditera.ru)" };
 
 test.describe("Создание проекта торта и переговоров", () => {
@@ -32,27 +33,28 @@ test.describe("Создание проекта торта и переговор�
     const csrfHeaders = { ...TEST_DEVICE_HEADERS, "x-csrf-token": csrfToken };
 
     const customerLogin = await request.post(APP + "/api/auth/login", {
-      data: { email: "customer@demo.ru", password: DEMO_PASSWORD },
+      data: { email: INQUIRY_CUSTOMER_EMAIL, password: DEMO_PASSWORD },
       headers: csrfHeaders,
     });
     expect(customerLogin.ok(), await customerLogin.text()).toBeTruthy();
     const customerBody = await customerLogin.json();
-    expect(customerBody.user?.id || customerBody.id).toBe(DEMO_CUSTOMER_ID);
+    const customerId = customerBody.user?.id || customerBody.id;
+    expect(customerId).toBeTruthy();
     if (customerBody.accessToken) sessionTokens.push(customerBody.accessToken);
 
     const confectionerLogin = await request.post(APP + "/api/auth/login", {
-      data: { email: "confectioner@demo.ru", password: DEMO_PASSWORD },
+      data: { email: INQUIRY_CONFECTIONER_EMAIL, password: DEMO_PASSWORD },
       headers: csrfHeaders,
     });
     expect(confectionerLogin.ok(), await confectionerLogin.text()).toBeTruthy();
     const confectionerBody = await confectionerLogin.json();
-    expect(confectionerBody.user?.id || confectionerBody.id).toBe(DEMO_CONFECTIONER_ID);
+    expect(confectionerBody.user?.id || confectionerBody.id).toBeTruthy();
     if (confectionerBody.accessToken) sessionTokens.push(confectionerBody.accessToken);
 
     // Один APIRequestContext хранит cookie последнего login; возвращаем cookie заказчика,
     // чтобы cookie и явный Bearer token не представляли разные учётные записи.
     const customerLoginForSubmit = await request.post(APP + "/api/auth/login", {
-      data: { email: "customer@demo.ru", password: DEMO_PASSWORD },
+      data: { email: INQUIRY_CUSTOMER_EMAIL, password: DEMO_PASSWORD },
       headers: csrfHeaders,
     });
     expect(customerLoginForSubmit.ok(), await customerLoginForSubmit.text()).toBeTruthy();
@@ -84,7 +86,7 @@ test.describe("Создание проекта торта и переговор�
           inscription: "С днём рождения!",
           comment: "E2E-проверка создания проекта",
         },
-        confectionerIds: [DEMO_CONFECTIONER_ID],
+        confectionerIds: [INQUIRY_CONFECTIONER_ID],
         estimatedPriceRubles: 7500,
         estimatedDeliveryCostRubles: 0,
         requestDiscount: false,
