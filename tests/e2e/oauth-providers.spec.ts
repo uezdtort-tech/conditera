@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext, type APIResponse } from "@playwright/test";
 
 const baseUrl = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
+const origin = new URL(baseUrl).origin;
 
 const providers = [
   {
@@ -23,6 +24,32 @@ const providers = [
   },
 ] as const;
 
+/**
+ * Запускает OAuth тем же безопасным контрактом, что и AuthModal:
+ * отдельная выдача double-submit CSRF-cookie и POST с токеном в заголовке.
+ * API возвращает authorizationUrl JSON-ответом; браузер переходит по нему
+ * только после получения ответа, а не через небезопасный GET redirect.
+ */
+async function startOAuth(
+  request: APIRequestContext,
+  provider: string,
+  body: Record<string, unknown> = {},
+): Promise<APIResponse> {
+  const csrfResponse = await request.get(baseUrl + "/api/csrf-token");
+  expect(csrfResponse.status()).toBe(200);
+  const { token } = await csrfResponse.json() as { token: string };
+  expect(token).toBeTruthy();
+
+  return request.post(baseUrl + "/api/auth/oauth/" + provider, {
+    headers: {
+      origin,
+      "x-csrf-token": token,
+    },
+    data: body,
+    maxRedirects: 0,
+  });
+}
+
 test.describe("OAuth providers", () => {
   for (const provider of providers) {
     test(provider.id + " reports configured and starts Authorization Code + PKCE", async ({ request }) => {
@@ -30,16 +57,16 @@ test.describe("OAuth providers", () => {
       expect(check.status()).toBe(200);
       expect((await check.json()).configured).toBe(true);
 
-      const response = await request.get(
-        baseUrl + "/api/auth/oauth/" + provider.id +
-          "?returnTo=%2Fdashboard%2Forders&consentPd=1&consentTerms=1",
-        { maxRedirects: 0 }
-      );
-      expect(response.status()).toBe(302);
+      const response = await startOAuth(request, provider.id, {
+        returnTo: "/dashboard/orders",
+        consentPd: true,
+        consentTerms: true,
+      });
+      expect(response.status()).toBe(200);
 
-      const location = response.headers()["location"];
-      expect(location).toBeTruthy();
-      const authorizeUrl = new URL(location);
+      const data = await response.json() as { authorizationUrl: string };
+      expect(data.authorizationUrl).toBeTruthy();
+      const authorizeUrl = new URL(data.authorizationUrl);
       expect(authorizeUrl.origin).toBe(provider.authorizeOrigin);
       expect(authorizeUrl.searchParams.get("redirect_uri")).toBe(provider.callback);
       expect(authorizeUrl.searchParams.get("response_type")).toBe("code");
@@ -60,11 +87,12 @@ test.describe("OAuth providers", () => {
   }
 
   test("rejects an external returnTo and falls back to the dashboard", async ({ request }) => {
-    const response = await request.get(
-      baseUrl + "/api/auth/oauth/yandex?returnTo=https%3A%2F%2Fevil.example",
-      { maxRedirects: 0 }
-    );
-    expect(response.status()).toBe(302);
+    const response = await startOAuth(request, "yandex", {
+      returnTo: "https://evil.example",
+      consentPd: true,
+      consentTerms: true,
+    });
+    expect(response.status()).toBe(200);
     const cookies = (await response.headersArray())
       .filter((header) => header.name.toLowerCase() === "set-cookie")
       .map((header) => header.value);
@@ -73,6 +101,13 @@ test.describe("OAuth providers", () => {
   });
 
   test("returns provider cancellation to the login page", async ({ request }) => {
+    const start = await startOAuth(request, "yandex", {
+      returnTo: "/dashboard",
+      consentPd: true,
+      consentTerms: true,
+    });
+    expect(start.status()).toBe(200);
+
     const response = await request.get(
       baseUrl + "/api/auth/oauth/yandex/callback?error=access_denied",
       { maxRedirects: 0 }
@@ -84,11 +119,12 @@ test.describe("OAuth providers", () => {
   });
 
   test("preserves a safe returnTo when the user cancels provider authorization", async ({ request }) => {
-    const start = await request.get(
-      baseUrl + "/api/auth/oauth/yandex?returnTo=%2Fdashboard%2Forders%3Fstatus%3Dactive",
-      { maxRedirects: 0 }
-    );
-    expect(start.status()).toBe(302);
+    const start = await startOAuth(request, "yandex", {
+      returnTo: "/dashboard/orders?status=active",
+      consentPd: true,
+      consentTerms: true,
+    });
+    expect(start.status()).toBe(200);
 
     const callback = await request.get(
       baseUrl + "/api/auth/oauth/yandex/callback?error=access_denied",
