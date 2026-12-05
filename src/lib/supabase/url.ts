@@ -27,6 +27,9 @@ export function resolveSupabaseServerUrl(): string {
   // браузерные — через публичный URL из NEXT_PUBLIC_SUPABASE_URL.
   const internalUrl = process.env.SUPABASE_INTERNAL_URL;
   if (internalUrl) return internalUrl.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("[supabase-url] SUPABASE_INTERNAL_URL is required in production; public Caddy routes intentionally block direct browser Auth mutations.");
+  }
   const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (envUrl && !LOCAL_PATTERN.test(envUrl)) return envUrl;
   return envUrl || "http://127.0.0.1:3000"; // локальный рантайм: /rest/v1 обслуживает сам Next.js
