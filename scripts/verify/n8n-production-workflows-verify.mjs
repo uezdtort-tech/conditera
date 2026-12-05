@@ -57,11 +57,13 @@ assert.equal(schedule.parameters?.rule?.interval?.[0]?.triggerAtHour, 3, "Backup
 assert.equal(schedule.parameters?.rule?.interval?.[0]?.triggerAtMinute, 0);
 const backupRequest = backup.nodes.find((node) => node.name === "Запустить backup");
 assert.equal(backupRequest?.parameters?.method, "GET");
-assert.match(backupRequest?.parameters?.url || "", /\/api\/cron\/backup$/);
+assert.equal(backupRequest?.parameters?.url, "={{ $env.APP_URL }}/api/cron/backup", "Backup URL must use the trusted internal APP_URL expression");
+assert.equal(backupRequest?.parameters?.authentication, undefined, "Backup request must not select an unprovisioned n8n credential");
 assert.ok(backupRequest?.parameters?.headerParameters?.parameters?.some((header) => header.name === "X-Cron-Secret" && header.value === "={{ $env.CRON_SECRET }}"), "Backup request must authenticate with CRON_SECRET");
 const statusRequest = backup.nodes.find((node) => node.name === "Записать статус");
 assert.equal(statusRequest?.parameters?.method, "POST");
-assert.match(statusRequest?.parameters?.url || "", /\/api\/cron\/status$/);
+assert.equal(statusRequest?.parameters?.url, "={{ $env.APP_URL }}/api/cron/status", "Status URL must use the trusted internal APP_URL expression");
+assert.equal(statusRequest?.parameters?.authentication, undefined, "Status request must not select an unprovisioned n8n credential");
 assert.ok(statusRequest?.parameters?.headerParameters?.parameters?.some((header) => header.name === "X-Cron-Secret" && header.value === "={{ $env.CRON_SECRET }}"), "Status request must authenticate with CRON_SECRET");
 
 const entrypoint = readFileSync(join(root, "scripts/n8n-entrypoint.mjs"), "utf8");
