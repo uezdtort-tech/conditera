@@ -71,6 +71,19 @@ describe("POST /api/auth/logout", () => {
     expect(mocks.revokeUserSession).toHaveBeenCalledWith(SESSION_ID, USER_ID, "user_logout");
   });
 
+  it("fails closed when the refresh cookie is missing instead of silently clearing local cookies", async () => {
+    mocks.getSessionTokensFromRequest.mockReturnValueOnce({
+      access_token: "test-access-token",
+      refresh_token: "",
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(503);
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.revokeUserSession).not.toHaveBeenCalled();
+  });
+
   it("does not revoke the registry when GoTrue refuses to sign out", async () => {
     mocks.signOut.mockResolvedValueOnce({ error: { message: "provider unavailable" } });
 
