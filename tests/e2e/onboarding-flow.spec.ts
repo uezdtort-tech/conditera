@@ -56,13 +56,21 @@ test.describe("Полный онбординг кондитера — PostgreSQL
       },
     });
     expect(register.status(), await register.text()).toBe(201);
-    const registered = await register.json() as { user: { id: string; roles: string[] }; accessToken: string; refreshToken: string };
+    const registered = await register.json() as { user: { id: string; roles: string[] }; needsConfirmation: boolean };
     expect(registered.user?.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(registered.user.roles).toContain("CONFECTIONER");
-    expect(registered.accessToken).toBeTruthy();
-    expect(registered.refreshToken).toBeTruthy();
+    expect(registered.needsConfirmation).toBe(false);
     const userId = registered.user.id;
-    const auth = { Authorization: `Bearer ${registered.accessToken}` };
+
+    // Registration creates a GoTrue identity but never issues an application
+    // session. Even in isolated CI, sign in through the same public login route.
+    const confectionerLogin = await post(`${APP}/api/auth/login`, {
+      data: { email: CONFECTIONER.email, password: CONFECTIONER.password },
+    });
+    expect(confectionerLogin.status(), await confectionerLogin.text()).toBe(200);
+    const confectionerSession = await confectionerLogin.json() as { accessToken: string };
+    expect(confectionerSession.accessToken).toBeTruthy();
+    const auth = { Authorization: `Bearer ${confectionerSession.accessToken}` };
 
     const databaseUrl = process.env.PGURL || process.env.DATABASE_URL;
     expect(databaseUrl, "PGURL/DATABASE_URL обязателен для проверки фактической записи").toBeTruthy();
@@ -75,7 +83,7 @@ test.describe("Полный онбординг кондитера — PostgreSQL
       );
       expect(profile.rowCount).toBe(1);
       expect(profile.rows[0].email).toBe(CONFECTIONER.email);
-      expect(profile.rows[0].password_hash).toBeTruthy();
+      expect(profile.rows[0].password_hash).toBeNull();
 
       const role = await db.query(
         "SELECT role, is_active FROM public.user_roles WHERE user_id=$1::uuid AND role='CONFECTIONER'",
@@ -129,10 +137,12 @@ test.describe("Полный онбординг кондитера — PostgreSQL
       // Изолированный администратор на каждый проект (desktop/mobile): не
       // используем общий seed-аккаунт и не ослабляем защиту новых устройств.
       const adminRunId = randomUUID();
+      const adminPassword = ["E2e", "Admin", "Str0ng!2026"].join("-");
+      const adminEmail = `e2e-admin-${adminRunId}@e2e.conditera.ru`;
       const adminRegister = await post(`${APP}/api/auth/register`, {
         data: {
-          email: `e2e-admin-${adminRunId}@e2e.conditera.ru`,
-          password: ["E2e", "Admin", "Str0ng!2026"].join("-"),
+          email: adminEmail,
+          password: adminPassword,
           name: `E2E Администратор ${adminRunId.slice(0, 8)}`,
           phone: `+7${adminRunId.replace(/\D/g, "").slice(0, 10)}`,
           role: "CUSTOMER",
@@ -145,8 +155,9 @@ test.describe("Полный онбординг кондитера — PostgreSQL
       expect(adminRegister.status(), await adminRegister.text()).toBe(201);
       const admin = await adminRegister.json() as {
         user: { id: string };
-        accessToken: string;
+        needsConfirmation: boolean;
       };
+      expect(admin.needsConfirmation).toBe(false);
 
       const adminDb = new Client({ connectionString: databaseUrl });
       await adminDb.connect();
@@ -165,7 +176,13 @@ test.describe("Полный онбординг кондитера — PostgreSQL
         await adminDb.end();
       }
 
-      const adminAuth = { Authorization: `Bearer ${admin.accessToken}` };
+      const adminLogin = await post(`${APP}/api/auth/login`, {
+        data: { email: adminEmail, password: adminPassword },
+      });
+      expect(adminLogin.status(), await adminLogin.text()).toBe(200);
+      const adminSession = await adminLogin.json() as { accessToken: string };
+      expect(adminSession.accessToken).toBeTruthy();
+      const adminAuth = { Authorization: `Bearer ${adminSession.accessToken}` };
 
       const pendingResponse = await request.get(`${APP}/api/admin/confectioners/pending`, {
         headers: { ...adminAuth, "x-real-ip": RUN_IP },
