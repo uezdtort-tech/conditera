@@ -28,7 +28,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    const url = process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const url = process.env.SUPABASE_INTERNAL_URL?.trim() ||
+      (process.env.NODE_ENV === "production" ? "" : process.env.NEXT_PUBLIC_SUPABASE_URL?.trim());
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
     if (url && anonKey && refreshToken) {
       try {
