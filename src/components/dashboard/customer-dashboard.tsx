@@ -1546,6 +1546,7 @@ function ReviewOrderDialog({
         credentials: "include",
         body: JSON.stringify({
           orderId: order!.id,
+          productId: order!.items[0]?.productId,
           rating,
           text: text.trim(),
           photos,
