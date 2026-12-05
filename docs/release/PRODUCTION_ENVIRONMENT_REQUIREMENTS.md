@@ -7,7 +7,7 @@
 | Переменная | Назначение | Обязательна |
 |---|---|---|
 | `DATABASE_URL` | PostgreSQL production | ✅ |
-| `JWT_SECRET`, `JWT_REFRESH_SECRET` | app-сессии (32+ символов) | ✅ |
+| `JWT_SECRET` | проверка нативных GoTrue JWT (32+ символов); refresh tokens обрабатывает GoTrue | ✅ |
 | `TFA_ENCRYPTION_KEY` | шифрование 2FA-секретов (64 hex) | ✅ |
 | `NEXT_PUBLIC_APP_URL` | канонический домен (sitemap/og/redirects) | ✅ |
 | `CRON_SECRET` | cron-эндпоинты (fail-closed без него) | ✅ |
@@ -32,7 +32,7 @@
 
 ## 3. Инфраструктура
 
-- PostgreSQL 18 (совместимость подтверждена prodpath-harness на PG18).
+- PostgreSQL 17 — единственная целевая major-версия production database.
 - Reverse-proxy с TLS; заголовки безопасности дублирует приложение (proxy.ts).
 - Достаточный объём RAM: рекомендации ≥ 2 GB на инстанс Next.js (production build
   легче dev, но image-обработка и AI-запросы аллоцируют).
@@ -57,7 +57,7 @@
 |---|---|---|
 | Домен / HTTPS | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | прод-домен + TLS reverse-proxy (Caddy prod); заголовки безопасности дублирует приложение (proxy.ts); `NEXT_PUBLIC_APP_URL` = канонический домен |
 | Production DB | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL` на PostgreSQL 18; применить 85 миграций ledger-мигратором, сверить `schema_migrations` = `ls supabase/migrations \| wc -l` |
-| JWT/DB secrets | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `TFA_ENCRYPTION_KEY`; при ротации `JWT_SECRET` — перегенерация `SUPABASE_SERVICE_ROLE_KEY`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` той же HS256-схемой (iss=local, role claim), иначе PostgREST-шим деградирует их до anon (урок ZV33-3b) |
+| JWT/DB secrets | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL`, `JWT_SECRET`, `TFA_ENCRYPTION_KEY`; refresh tokens выпускает и ротирует GoTrue. При ротации `JWT_SECRET` обновить согласованные ключи Supabase/PostgREST и перезапустить runtime по release runbook |
 | Yandex ID OAuth + callback URLs | НЕ ПОДКЛЮЧЕНО | creds `YANDEX_CLIENT_ID/SECRET` + зарегистрировать callback URL(ы) в консоли провайдера |
 | VK ID OAuth + callbacks | НЕ ПОДКЛЮЧЕНО | creds `VK_CLIENT_ID/SECRET` + callback URL(ы) |
 | YooKassa prod credentials + webhook URL | НЕ ПОДКЛЮЧЕНО | боевые `YOOKASSA_SHOP_ID`/`YOOKASSA_SECRET_KEY` + webhook URL; идемпотентность вебхука готова в коде (final-status gate, CAS-эскроу, ledger-ключ `pay-succeeded:<providerId>`); проверить повторную доставку после deploy |
