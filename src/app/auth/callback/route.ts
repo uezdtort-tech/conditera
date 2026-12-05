@@ -14,10 +14,17 @@ import {
 
 export const runtime = "nodejs";
 
-function safeReturnTo(value: string | null, flow: string): string {
+function safeReturnTo(value: string | null, flow: string, origin: string): string {
   const fallback = flow === "recovery" ? "/auth/reset-password" : "/dashboard";
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return fallback;
-  return value;
+  if (!value || !value.startsWith("/") || value.startsWith("//") ||
+      value.includes("\\") || /[\\u0000-\\u001f\\u007f]/.test(value)) return fallback;
+  try {
+    const target = new URL(value, origin);
+    if (target.origin !== origin) return fallback;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 function readGoTrueSessionId(accessToken: string): string | null {
@@ -45,7 +52,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const flowValue = request.nextUrl.searchParams.get("flow");
   const flow = flowValue === "recovery" ? "recovery" : flowValue === "signup" ? "signup" : "magic";
   const otpType = request.nextUrl.searchParams.get("type");
-  const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow);
+  const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow, request.nextUrl.origin);
   const supportedOtpType = otpType === "signup" || otpType === "email_change" || otpType === "recovery" || otpType === "magiclink"
     ? otpType
     : null;
