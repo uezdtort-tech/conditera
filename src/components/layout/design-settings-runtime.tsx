@@ -88,7 +88,7 @@ export function DesignSettingsRuntime() {
           document.head.appendChild(paletteStyle);
         }
         paletteStyle.textContent = validColors.length
-          ? `:root:not(.dark) { ${validColors.map(([name]) => `${name}: var(--cms-theme-${name.slice(2)});`).join("\\n")} }`
+          ? `:root:not(.dark) { ${validColors.map(([name]) => `${name}: var(--cms-theme-${name.slice(2)});`).join("\n")} }`
           : "";
 
         body.style.setProperty(
