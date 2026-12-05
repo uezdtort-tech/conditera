@@ -32,6 +32,55 @@ interface ConfectionerRow {
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_PRICE = 10_000_000;
 
+export async function GET(req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
+  try {
+    const { id: tenderId } = await params;
+    if (!tenderId || tenderId.length > 128) throw new HttpError(400, "Некорректный ID тендера");
+
+    const user = await getUserFromRequest(req);
+    if (!user) throw new HttpError(401, "Не авторизован");
+
+    const { data: tender, error: tenderErr } = await supabaseAdmin
+      .from("price_inquiries")
+      .select("id, userId")
+      .eq("id", tenderId)
+      .maybeSingle();
+
+    if (tenderErr) throw new HttpError(500, "Не удалось загрузить тендер");
+    if (!tender) throw new HttpError(404, "Тендер не найден");
+
+    const isAdmin = (user.roles || []).some((role) => ["ADMIN", "SUPER_ADMIN"].includes(role));
+    if (tender.userId !== user.userId && !isAdmin) {
+      throw new HttpError(403, "Отклики доступны только автору тендера");
+    }
+
+    const { data: bids, error: bidsErr } = await supabaseAdmin
+      .from("tender_bids")
+      .select("id, tenderId, confectionerId, price, message, status, createdAt, updatedAt")
+      .eq("tenderId", tenderId)
+      .order("createdAt", { ascending: false });
+
+    if (bidsErr) throw new HttpError(500, "Не удалось загрузить отклики");
+
+    const confectionerIds = [...new Set((bids || []).map((bid) => bid.confectionerId))];
+    const { data: profiles, error: profilesErr } = confectionerIds.length
+      ? await supabaseAdmin.from("confectioners").select("id, businessName").in("id", confectionerIds)
+      : { data: [], error: null };
+
+    if (profilesErr) throw new HttpError(500, "Не удалось загрузить профили кондитеров");
+    const names = new Map((profiles || []).map((profile) => [profile.id, profile.businessName]));
+
+    return NextResponse.json({
+      bids: (bids || []).map((bid) => ({
+        ...bid,
+        confectionerName: names.get(bid.confectionerId) || "Кондитер",
+      })),
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
+
 export async function POST(req: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const { id: tenderId } = await params;
