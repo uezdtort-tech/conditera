@@ -203,6 +203,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         maxAge: 5 * 60,
         path: "/api/auth/2fa/oauth-challenge",
       });
+      challengeResponse.cookies.set("conditera_recovery_flow", "", {
+        httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 0, path: "/auth/callback",
+      });
       challengeResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
       // The encrypted challenge now owns these tokens; the 2FA endpoint will
       // register or revoke this exact GoTrue session.
