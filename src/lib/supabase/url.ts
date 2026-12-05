@@ -11,8 +11,8 @@
  *    (sb-<первый-label-hostname>-auth-token), поэтому браузер и сервер
  *    обязаны использовать ОДНО имя cookie — фиксируем через cookieOptions.name.
  *
- * Прод-поведение не меняется: если NEXT_PUBLIC_SUPABASE_URL указывает на
- * реальный домен (не localhost/127.0.0.1) — используется он как есть.
+ * Production server clients must use SUPABASE_INTERNAL_URL and never fall back
+ * through public Caddy routes; NEXT_PUBLIC_SUPABASE_URL is browser-facing only.
  */
 
 const LOCAL_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/;
@@ -21,7 +21,7 @@ export function isLocalSupabaseUrl(url: string | undefined): boolean {
   return !url || LOCAL_PATTERN.test(url);
 }
 
-/** URL для серверных клиентов (SSR/middleware/admin): env или локальный mini-kong. */
+/** URL для серверных клиентов (SSR/middleware/admin): internal Runtime in production, local fallback only in development. */
 export function resolveSupabaseServerUrl(): string {
   // В Docker серверные запросы идут напрямую в Kong по внутренней сети,
   // браузерные — через публичный URL из NEXT_PUBLIC_SUPABASE_URL.
