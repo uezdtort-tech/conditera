@@ -6656,6 +6656,10 @@ export type Database = {
           message: string | null
           status: string
           responsesCount: number
+          guestCount: number | null
+          budget: number | null
+          deadline: string | null
+          city: string | null
           createdAt: string
           updatedAt: string
         }
@@ -6667,6 +6671,10 @@ export type Database = {
           message?: string | null
           status?: string
           responsesCount?: number
+          guestCount?: number | null
+          budget?: number | null
+          deadline?: string | null
+          city?: string | null
           createdAt?: string
           updatedAt: string
         }
@@ -6678,10 +6686,62 @@ export type Database = {
           message?: string | null
           status?: string
           responsesCount?: number
+          guestCount?: number | null
+          budget?: number | null
+          deadline?: string | null
+          city?: string | null
           createdAt?: string
           updatedAt?: string
         }
         Relationships: [
+        ]
+      }
+      tender_bids: {
+        Row: {
+          id: string
+          tenderId: string
+          confectionerId: string
+          price: number
+          message: string | null
+          status: string
+          createdAt: string
+          updatedAt: string
+        }
+        Insert: {
+          id?: string
+          tenderId: string
+          confectionerId: string
+          price: number
+          message?: string | null
+          status?: string
+          createdAt?: string
+          updatedAt?: string
+        }
+        Update: {
+          id?: string
+          tenderId?: string
+          confectionerId?: string
+          price?: number
+          message?: string | null
+          status?: string
+          createdAt?: string
+          updatedAt?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tender_bids_tenderId_fkey"
+            columns: ["tenderId"]
+            isOneToOne: false
+            referencedRelation: "price_inquiries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tender_bids_confectionerId_fkey"
+            columns: ["confectionerId"]
+            isOneToOne: false
+            referencedRelation: "confectioners"
+            referencedColumns: ["id"]
+          }
         ]
       }
       product_attributes: {
