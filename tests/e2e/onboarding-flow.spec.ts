@@ -4,8 +4,6 @@
  * публичная витрина → главная страница → sitemap.
  */
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
-import path from "node:path";
 import { Client } from "pg";
 import { expect, test } from "@playwright/test";
 
@@ -211,6 +209,7 @@ test.describe("Полный онбординг кондитера — PostgreSQL
     expect(finalStatus.verificationStatus).toBe("approved");
     expect(finalStatus.canPublish).toBe(true);
 
+    let portfolioUrl = "";
     const verifyDb = new Client({ connectionString: databaseUrl });
     await verifyDb.connect();
     try {
@@ -234,9 +233,13 @@ test.describe("Полный онбординг кондитера — PostgreSQL
       await verifyDb.end();
     }
 
-    const portfolioDir = path.join(process.cwd(), "upload", "storage", "portfolio", userId);
-    const storedFiles = await readdir(portfolioDir);
-    expect(storedFiles.length).toBe(1);
+    // The standalone server and Playwright runner have different working
+    // directories. Verify bytes through the public Storage API, not runner-local disk.
+    expect(portfolioUrl).toContain("/storage/v1/object/public/portfolio/");
+    const portfolioReadback = await request.get(portfolioUrl);
+    expect(portfolioReadback.status()).toBe(200);
+    expect(portfolioReadback.headers()["content-type"]).toContain("image/png");
+    expect(Buffer.from(await portfolioReadback.body()).equals(PORTFOLIO_PNG)).toBe(true);
 
     const publicList = await request.get(`${APP}/api/confectioners?verified_only=true`);
     expect(publicList.status()).toBe(200);
