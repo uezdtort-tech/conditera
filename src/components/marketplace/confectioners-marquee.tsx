@@ -212,8 +212,11 @@ export function ConfectionersMarquee() {
     : "mock (пусто в БД)";
 
   return (
-    <section className="container mx-auto w-full min-w-0 max-w-full overflow-hidden px-4">
-      <div className="marquee-group relative overflow-hidden py-2">
+    <section
+      className="container relative isolate mx-auto w-full min-w-0 max-w-full overflow-x-clip overflow-y-hidden px-4"
+      style={{ contain: "paint" }}
+    >
+      <div className="marquee-group relative isolate min-w-0 max-w-full overflow-x-clip overflow-y-hidden py-2">
         {/* Заголовок */}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 mb-3 px-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -245,9 +248,9 @@ export function ConfectionersMarquee() {
         </div>
 
         {/* Бегущая строка с маской по краям */}
-        <div className="marquee-mask w-full min-w-0 max-w-full overflow-hidden">
+        <div className="marquee-mask relative w-full min-w-0 max-w-full overflow-x-clip overflow-y-hidden">
           <div
-            className="flex gap-3 animate-marquee"
+            className="flex w-max max-w-none gap-3 animate-marquee"
             style={{ "--marquee-duration": duration } as React.CSSProperties}
           >
             {marqueeItems.map((conf, idx) => (
