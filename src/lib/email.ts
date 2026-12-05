@@ -213,13 +213,34 @@ export async function sendEmail(options: SendEmailOptions): Promise<{
  * Шаблоны писем с HTML-вёрсткой.
  * Все шаблоны используют общий layout (шапка + контент + подвал).
  */
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character] || character);
+}
+
+function safeEmailHref(value: string): string {
+  try {
+    const url = new URL(value);
+    const isLocalHttp = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    if (url.protocol !== "https:" && !isLocalHttp) return "#";
+    return escapeHtml(url.toString());
+  } catch {
+    return "#";
+  }
+}
+
 function renderLayout(content: string, title: string): string {
   return `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     body { margin: 0; padding: 0; background: #fef9f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; }
     .container { max-width: 600px; margin: 0 auto; padding: 20px; }
@@ -257,12 +278,12 @@ export const EMAIL_TEMPLATES = {
   // === Регистрация ===
   welcome: (params: { name: string; email: string }): EmailTemplate => ({
     subject: "Добро пожаловать в «Уездный кондитер»! 🍰",
-    text: `Здравствуйте, ${params.name}!\n\nДобро пожаловать в «Уездный кондитер» — от торта до сладкого стола.\n\nВаш аккаунт создан. Email: ${params.email}\n\nНачните заказывать торты и десерты напрямую у домашних кондитеров: https://conditera.ru/catalog\n\nС уважением,\nКоманда «Уездного кондитера»`,
+    text: `Здравствуйте, ${escapeHtml(params.name)}!\n\nДобро пожаловать в «Уездный кондитер» — от торта до сладкого стола.\n\nВаш аккаунт создан. Email: ${escapeHtml(params.email)}\n\nНачните заказывать торты и десерты напрямую у домашних кондитеров: https://conditera.ru/catalog\n\nС уважением,\nКоманда «Уездного кондитера»`,
     html: renderLayout(`
-      <h2>Здравствуйте, ${params.name}! 👋</h2>
+      <h2>Здравствуйте, ${escapeHtml(params.name)}! 👋</h2>
       <p>Добро пожаловать в <strong>«Уездный кондитер»</strong> — от торта до сладкого стола.</p>
       <div class="info-box">
-        <strong>Ваш email:</strong> ${params.email}<br>
+        <strong>Ваш email:</strong> ${escapeHtml(params.email)}<br>
         <strong>Ваш аккаунт:</strong> активирован
       </div>
       <p>Что вы можете делать:</p>
@@ -283,12 +304,12 @@ export const EMAIL_TEMPLATES = {
     confirmationUrl: string;
   }): EmailTemplate => ({
     subject: "Подтвердите email — «Уездный кондитер»",
-    text: `Здравствуйте, ${params.name}!\n\nЧтобы завершить регистрацию в «Уездном кондитере», подтвердите адрес ${params.email} по ссылке:\n${params.confirmationUrl}\n\nСсылка одноразовая и действует ограниченное время. Если вы не регистрировались, проигнорируйте это письмо.\n\nКоманда «Уездного кондитера»`,
+    text: `Здравствуйте, ${escapeHtml(params.name)}!\n\nЧтобы завершить регистрацию в «Уездном кондитере», подтвердите адрес ${escapeHtml(params.email)} по ссылке:\n${safeEmailHref(params.confirmationUrl)}\n\nСсылка одноразовая и действует ограниченное время. Если вы не регистрировались, проигнорируйте это письмо.\n\nКоманда «Уездного кондитера»`,
     html: renderLayout(`
       <h2>Подтвердите ваш email</h2>
-      <p>Здравствуйте, ${params.name}!</p>
-      <p>Чтобы завершить регистрацию в «Уездном кондитере», подтвердите адрес <strong>${params.email}</strong>.</p>
-      <a href="${params.confirmationUrl}" class="button">Подтвердить email</a>
+      <p>Здравствуйте, ${escapeHtml(params.name)}!</p>
+      <p>Чтобы завершить регистрацию в «Уездном кондитере», подтвердите адрес <strong>${escapeHtml(params.email)}</strong>.</p>
+      <a href="${safeEmailHref(params.confirmationUrl)}" class="button">Подтвердить email</a>
       <p style="color:#999;font-size:14px;">Ссылка одноразовая и действует ограниченное время. Если вы не регистрировались, проигнорируйте это письмо.</p>
     `, "Подтверждение email"),
   }),
@@ -302,23 +323,23 @@ export const EMAIL_TEMPLATES = {
     deliveryDate: string
     paymentMethod: string
   }): EmailTemplate => ({
-    subject: `Заказ ${params.orderNumber} оформлен 🛒`,
-    text: `${params.customerName}, ваш заказ ${params.orderNumber} оформлен!\n\nСумма: ${params.total.toLocaleString("ru-RU")} ₽\nОплата: ${params.paymentMethod}\nДоставка: ${params.deliveryDate}\n\nСостав:\n${params.items.map((i) => `  • ${i.title} ×${i.quantity} — ${i.price} ₽`).join("\n")}\n\nОтследить заказ: https://conditera.ru/dashboard\n\nС уважением,\nКоманда «Уездного кондитера»`,
+    subject: `Заказ ${escapeHtml(params.orderNumber)} оформлен 🛒`,
+    text: `${escapeHtml(params.customerName)}, ваш заказ ${escapeHtml(params.orderNumber)} оформлен!\n\nСумма: ${params.total.toLocaleString("ru-RU")} ₽\nОплата: ${escapeHtml(params.paymentMethod)}\nДоставка: ${escapeHtml(params.deliveryDate)}\n\nСостав:\n${params.items.map((i) => `  • ${escapeHtml(i.title)} ×${i.quantity} — ${i.price} ₽`).join("\n")}\n\nОтследить заказ: https://conditera.ru/dashboard\n\nС уважением,\nКоманда «Уездного кондитера»`,
     html: renderLayout(`
-      <h2>${params.customerName}, ваш заказ оформлен! 🎉</h2>
+      <h2>${escapeHtml(params.customerName)}, ваш заказ оформлен! 🎉</h2>
       <div class="info-box">
-        <strong>Заказ:</strong> ${params.orderNumber}<br>
+        <strong>Заказ:</strong> ${escapeHtml(params.orderNumber)}<br>
         <strong>Сумма:</strong> ${params.total.toLocaleString("ru-RU")} ₽<br>
-        <strong>Оплата:</strong> ${params.paymentMethod}<br>
-        <strong>Доставка:</strong> ${params.deliveryDate}
+        <strong>Оплата:</strong> ${escapeHtml(params.paymentMethod)}<br>
+        <strong>Доставка:</strong> ${escapeHtml(params.deliveryDate)}
       </div>
       <h3>Состав заказа</h3>
       <table>
         <tr><th>Товар</th><th>Кол-во</th><th>Цена</th></tr>
-        ${params.items.map((i) => `<tr><td>${i.title}</td><td>${i.quantity}</td><td>${i.price.toLocaleString("ru-RU")} ₽</td></tr>`).join("")}
+        ${params.items.map((i) => `<tr><td>${escapeHtml(i.title)}</td><td>${i.quantity}</td><td>${i.price.toLocaleString("ru-RU")} ₽</td></tr>`).join("")}
       </table>
       <a href="https://conditera.ru/dashboard" class="button">Отследить заказ</a>
-    `, `Заказ ${params.orderNumber}`),
+    `, `Заказ ${escapeHtml(params.orderNumber)}`),
   }),
 
   // === Оплата получена ===
@@ -328,19 +349,19 @@ export const EMAIL_TEMPLATES = {
     amount: number
     paymentMethod: string
   }): EmailTemplate => ({
-    subject: `Оплата получена — заказ ${params.orderNumber} 💳`,
-    text: `${params.customerName}, оплата по заказу ${params.orderNumber} получена!\n\nСумма: ${params.amount.toLocaleString("ru-RU")} ₽\nМетод: ${params.paymentMethod}\n\nЗаказ передан кондитеру. Средства находятся в эскроу до завершения заказа.\n\nОтследить: https://conditera.ru/dashboard\n\nС уважением,\nКоманда «Уездного кондитера»`,
+    subject: `Оплата получена — заказ ${escapeHtml(params.orderNumber)} 💳`,
+    text: `${escapeHtml(params.customerName)}, оплата по заказу ${escapeHtml(params.orderNumber)} получена!\n\nСумма: ${params.amount.toLocaleString("ru-RU")} ₽\nМетод: ${escapeHtml(params.paymentMethod)}\n\nЗаказ передан кондитеру. Средства находятся в эскроу до завершения заказа.\n\nОтследить: https://conditera.ru/dashboard\n\nС уважением,\nКоманда «Уездного кондитера»`,
     html: renderLayout(`
       <h2>Оплата получена! ✅</h2>
-      <p>${params.customerName}, мы получили оплату по вашему заказу.</p>
+      <p>${escapeHtml(params.customerName)}, мы получили оплату по вашему заказу.</p>
       <div class="info-box">
-        <strong>Заказ:</strong> ${params.orderNumber}<br>
+        <strong>Заказ:</strong> ${escapeHtml(params.orderNumber)}<br>
         <strong>Сумма:</strong> ${params.amount.toLocaleString("ru-RU")} ₽<br>
-        <strong>Метод:</strong> ${params.paymentMethod}
+        <strong>Метод:</strong> ${escapeHtml(params.paymentMethod)}
       </div>
       <p>Заказ передан кондитеру. Средства находятся в <strong>эскроу</strong> — мы переведём их кондитеру только после того, как вы получите заказ.</p>
       <a href="https://conditera.ru/dashboard" class="button">Отследить заказ</a>
-    `, `Оплата — ${params.orderNumber}`),
+    `, `Оплата — ${escapeHtml(params.orderNumber)}`),
   }),
 
   // === Ответ на тикет ===
@@ -351,20 +372,20 @@ export const EMAIL_TEMPLATES = {
     replyText: string
     supporterName: string
   }): EmailTemplate => ({
-    subject: `Ответ по тикету ${params.ticketNumber} 🎫`,
-    text: `${params.customerName}, поступил ответ по вашему обращению ${params.ticketNumber}.\n\nТема: ${params.subject}\n\nОтвет:\n${params.replyText}\n\n— ${params.supporterName}, поддержка «Уездного кондитера»\n\nОтветить: https://conditera.ru/dashboard?tab=crm-tickets`,
+    subject: `Ответ по тикету ${escapeHtml(params.ticketNumber)} 🎫`,
+    text: `${escapeHtml(params.customerName)}, поступил ответ по вашему обращению ${escapeHtml(params.ticketNumber)}.\n\nТема: ${escapeHtml(params.subject)}\n\nОтвет:\n${params.replyText}\n\n— ${escapeHtml(params.supporterName)}, поддержка «Уездного кондитера»\n\nОтветить: https://conditera.ru/dashboard?tab=crm-tickets`,
     html: renderLayout(`
       <h2>Поступил ответ по вашему тикету</h2>
       <div class="info-box">
-        <strong>Тикет:</strong> ${params.ticketNumber}<br>
-        <strong>Тема:</strong> ${params.subject}
+        <strong>Тикет:</strong> ${escapeHtml(params.ticketNumber)}<br>
+        <strong>Тема:</strong> ${escapeHtml(params.subject)}
       </div>
       <div style="background:#f8f4ef;padding:16px;border-radius:6px;margin:16px 0;">
         ${params.replyText.replace(/\n/g, "<br>")}
       </div>
-      <p style="color:#999;font-size:14px;">— ${params.supporterName}, поддержка «Уездного кондитера»</p>
+      <p style="color:#999;font-size:14px;">— ${escapeHtml(params.supporterName)}, поддержка «Уездного кондитера»</p>
       <a href="https://conditera.ru/dashboard?tab=crm-tickets" class="button">Ответить в тикете</a>
-    `, `Тикет ${params.ticketNumber}`),
+    `, `Тикет ${escapeHtml(params.ticketNumber)}`),
   }),
 
   // === Новый лид (для менеджера) ===
@@ -377,19 +398,19 @@ export const EMAIL_TEMPLATES = {
     need?: string
     budget?: number
   }): EmailTemplate => ({
-    subject: `Новый лид: ${params.name} 📞`,
-    text: `Новый лид на платформе!\n\nИмя: ${params.name}\n${params.company ? `Компания: ${params.company}\n` : ""}${params.email ? `Email: ${params.email}\n` : ""}${params.phone ? `Телефон: ${params.phone}\n` : ""}Источник: ${params.source}\n${params.budget ? `Бюджет: ${params.budget.toLocaleString("ru-RU")} ₽\n` : ""}${params.need ? `Потребность: ${params.need}\n` : ""}\nОткрыть CRM: https://conditera.ru/dashboard?tab=crm-leads`,
+    subject: `Новый лид: ${escapeHtml(params.name)} 📞`,
+    text: `Новый лид на платформе!\n\nИмя: ${escapeHtml(params.name)}\n${params.company ? `Компания: ${escapeHtml(params.company)}\n` : ""}${params.email ? `Email: ${escapeHtml(params.email)}\n` : ""}${params.phone ? `Телефон: ${escapeHtml(params.phone)}\n` : ""}Источник: ${escapeHtml(params.source)}\n${params.budget ? `Бюджет: ${params.budget.toLocaleString("ru-RU")} ₽\n` : ""}${params.need ? `Потребность: ${escapeHtml(params.need)}\n` : ""}\nОткрыть CRM: https://conditera.ru/dashboard?tab=crm-leads`,
     html: renderLayout(`
       <h2>Новый лид! 📞</h2>
       <div class="info-box">
-        <strong>Имя:</strong> ${params.name}<br>
-        ${params.company ? `<strong>Компания:</strong> ${params.company}<br>` : ""}
-        ${params.email ? `<strong>Email:</strong> ${params.email}<br>` : ""}
-        ${params.phone ? `<strong>Телефон:</strong> ${params.phone}<br>` : ""}
-        <strong>Источник:</strong> ${params.source}<br>
+        <strong>Имя:</strong> ${escapeHtml(params.name)}<br>
+        ${params.company ? `<strong>Компания:</strong> ${escapeHtml(params.company)}<br>` : ""}
+        ${params.email ? `<strong>Email:</strong> ${escapeHtml(params.email)}<br>` : ""}
+        ${params.phone ? `<strong>Телефон:</strong> ${escapeHtml(params.phone)}<br>` : ""}
+        <strong>Источник:</strong> ${escapeHtml(params.source)}<br>
         ${params.budget ? `<strong>Бюджет:</strong> ${params.budget.toLocaleString("ru-RU")} ₽<br>` : ""}
       </div>
-      ${params.need ? `<p><strong>Потребность:</strong> ${params.need}</p>` : ""}
+      ${params.need ? `<p><strong>Потребность:</strong> ${escapeHtml(params.need)}</p>` : ""}
       <a href="https://conditera.ru/dashboard?tab=crm-leads" class="button">Открыть в CRM</a>
     `, "Новый лид"),
   }),
@@ -401,13 +422,13 @@ export const EMAIL_TEMPLATES = {
     expiresIn: string
   }): EmailTemplate => ({
     subject: "Сброс пароля 🔑",
-    text: `${params.name}, вы запросили сброс пароля.\n\nПерейдите по ссылке, чтобы установить новый пароль:\n${params.resetUrl}\n\nСсылка действительна: ${params.expiresIn}\n\nЕсли вы не запрашивали сброс пароля — проигнорируйте это письмо.\n\nС уважением,\nКоманда «Уездного кондитера»`,
+    text: `${escapeHtml(params.name)}, вы запросили сброс пароля.\n\nПерейдите по ссылке, чтобы установить новый пароль:\n${safeEmailHref(params.resetUrl)}\n\nСсылка действительна: ${escapeHtml(params.expiresIn)}\n\nЕсли вы не запрашивали сброс пароля — проигнорируйте это письмо.\n\nС уважением,\nКоманда «Уездного кондитера»`,
     html: renderLayout(`
       <h2>Сброс пароля</h2>
-      <p>${params.name}, вы запросили сброс пароля на сайте «Уездный кондитер».</p>
+      <p>${escapeHtml(params.name)}, вы запросили сброс пароля на сайте «Уездный кондитер».</p>
       <p>Нажмите кнопку ниже, чтобы установить новый пароль:</p>
-      <a href="${params.resetUrl}" class="button">Сбросить пароль</a>
-      <p style="color:#999;font-size:14px;">Ссылка действительна: ${params.expiresIn}</p>
+      <a href="${safeEmailHref(params.resetUrl)}" class="button">Сбросить пароль</a>
+      <p style="color:#999;font-size:14px;">Ссылка действительна: ${escapeHtml(params.expiresIn)}</p>
       <p style="color:#999;font-size:14px;">Если вы не запрашивали сброс пароля — просто проигнорируйте это письмо.</p>
     `, "Сброс пароля"),
   }),
@@ -419,14 +440,14 @@ export const EMAIL_TEMPLATES = {
     expiresIn: string
   }): EmailTemplate => ({
     subject: "Код подтверждения 🔐",
-    text: `${params.name}, ваш код для входа:\n\n${params.code}\n\nКод действителен: ${params.expiresIn}\n\nЕсли вы не запрашивали код — кто-то пытается войти в ваш аккаунт. Свяжитесь с поддержкой.\n\nС уважением,\nКоманда «Уездного кондитера»`,
+    text: `${escapeHtml(params.name)}, ваш код для входа:\n\n${escapeHtml(params.code)}\n\nКод действителен: ${escapeHtml(params.expiresIn)}\n\nЕсли вы не запрашивали код — кто-то пытается войти в ваш аккаунт. Свяжитесь с поддержкой.\n\nС уважением,\nКоманда «Уездного кондитера»`,
     html: renderLayout(`
       <h2>Код подтверждения</h2>
-      <p>${params.name}, ваш код для входа в личный кабинет:</p>
+      <p>${escapeHtml(params.name)}, ваш код для входа в личный кабинет:</p>
       <div style="text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;padding:20px;background:#f8f4ef;border-radius:8px;margin:16px 0;color:#8b4513;">
-        ${params.code}
+        ${escapeHtml(params.code)}
       </div>
-      <p style="color:#999;font-size:14px;">Код действителен: ${params.expiresIn}</p>
+      <p style="color:#999;font-size:14px;">Код действителен: ${escapeHtml(params.expiresIn)}</p>
       <p style="color:#999;font-size:14px;">Если вы не запрашивали код — кто-то пытается войти в ваш аккаунт. Свяжитесь с поддержкой: support@conditera.ru</p>
     `, "Код подтверждения"),
   }),
