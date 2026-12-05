@@ -59,6 +59,7 @@ function sessionReq(withCookie: boolean): Promise<Response> {
 }
 
 beforeEach(() => {
+  process.env.SUPABASE_INTERNAL_URL = "http://supabase.test";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
   profile = {
