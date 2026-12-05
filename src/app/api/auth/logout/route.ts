@@ -7,7 +7,7 @@ import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 
 /** Завершает текущую GoTrue-сессию и подтверждённо отзывает её запись в реестре устройств. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   const storedTokens = getSessionTokensFromRequest(request);
   const accessToken = bearer || storedTokens?.access_token || "";
   const refreshToken = storedTokens?.refresh_token || "";
