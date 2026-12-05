@@ -1,7 +1,7 @@
 # ============================================================
 # CI/CD для «Уездный кондитер» (v2.0 — Supabase, bun)
 # ============================================================
-# Запускается на каждый push в main и на каждый PR.
+# Запускается на push в main/develop/integration/** и на каждый PR.
 # Pipeline: lint → typecheck → test → build → docker-build → security.
 # Auth release gate: native Supabase GoTrue access/refresh tokens + standard SSR cookie; no production app-JWT issuer.
 # Все шаги — строгие (БЕЗ continue-on-error, кроме coverage). Любая ошибка ломает CI.
@@ -29,7 +29,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "integration/**"]
   pull_request:
     branches: [main, develop]
     types: [opened, synchronize, reopened, ready_for_review]
