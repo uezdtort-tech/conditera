@@ -597,8 +597,7 @@ export const useAppStore = create<AppState>()(
         region: "Москва",
         city: "Москва",
         district: "Тверской",
-        lat: 55.7558,
-        lng: 37.6173,
+        lat: 55.7558,        lng: 37.6173,
       },
       userCity: "Москва",
 
@@ -1197,8 +1196,7 @@ export const useAppStore = create<AppState>()(
             const botReply: ChatMessage = {
               id: `b${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
               roomId,
-              senderId: "bot",
-              senderName: "Уездный помощник",
+              senderId: "bot",              senderName: "Уездный помощник",
               senderAvatar: "/logo.png",
               text: "👩‍💼 Соединяю с оператором поддержки. Среднее время ожидания — 5-10 минут.",
               createdAt: new Date().toISOString(),
@@ -1797,8 +1795,7 @@ export const useAppStore = create<AppState>()(
                       by: "confectioner" as const,
                       action: "Отправлено предложение",
                       oldTotal: n.quotedTotal || n.originalRequest.estimatedPrice,
-                      newTotal: total,
-                      comment,
+                      newTotal: total,                      comment,
                     },
                   ],
                 }
@@ -2261,7 +2258,7 @@ export const useAppStore = create<AppState>()(
             removeItem: () => {},
           };
         }
-        return localStorage;
+        return window.localStorage;
       }),
       partialize: (state) => ({
         user: state.user,
@@ -2287,4 +2284,3 @@ if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
    
   (window as any).useAppStore = useAppStore;
 }
-
