@@ -68,7 +68,7 @@ export async function GET(req: NextRequest, { params }: RouteParams): Promise<Ne
       : { data: [], error: null };
 
     if (profilesErr) throw new HttpError(500, "Не удалось загрузить профили кондитеров");
-    const names = new Map((profiles || []).map((profile) => [profile.id, profile.businessName]));
+    const names = new Map<string, string | null>((profiles || []).map((profile) => [profile.id, profile.businessName] as const));
 
     return NextResponse.json({
       bids: (bids || []).map((bid) => ({
