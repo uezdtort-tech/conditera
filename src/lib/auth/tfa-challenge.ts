@@ -18,6 +18,7 @@ export interface TfaTempPayload extends JWTPayload {
   email: string;
   roles: string[];
   accountType: string;
+  authMethod?: "two_factor" | "password_recovery";
   tfa_pending: true;
   encryptedGoTrueSession: string;
 }
@@ -59,6 +60,7 @@ export async function createTfaLoginToken(payload: {
   email: string;
   roles: string[];
   accountType: string;
+  authMethod?: "two_factor" | "password_recovery";
   goTrueSession: GoTrueSessionTokens;
 }): Promise<string> {
   const encryptedGoTrueSession = await encryptGoTrueSession(payload.goTrueSession);
