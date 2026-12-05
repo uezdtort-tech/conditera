@@ -72,9 +72,24 @@ export function DesignSettingsRuntime() {
           ["--card", design.background_color],
           ["--popover", design.background_color],
         ];
-        for (const [name, value] of colors) {
-          if (value && HEX_COLOR.test(value)) root.style.setProperty(name, value);
+        const validColors = colors.filter((entry): entry is [string, string] =>
+          Boolean(entry[1] && HEX_COLOR.test(entry[1]))
+        );
+        for (const [name, value] of validColors) {
+          root.style.setProperty(`--cms-theme-${name.slice(2)}`, value);
         }
+        // CMS palette is a light-theme override only. The built-in .dark
+        // variables remain authoritative when the user switches themes.
+        const paletteStyleId = "conditera-cms-light-palette";
+        let paletteStyle = document.getElementById(paletteStyleId) as HTMLStyleElement | null;
+        if (!paletteStyle) {
+          paletteStyle = document.createElement("style");
+          paletteStyle.id = paletteStyleId;
+          document.head.appendChild(paletteStyle);
+        }
+        paletteStyle.textContent = validColors.length
+          ? `:root:not(.dark) { ${validColors.map(([name]) => `${name}: var(--cms-theme-${name.slice(2)});`).join("\\n")} }`
+          : "";
 
         body.style.setProperty(
           "--font-display",
