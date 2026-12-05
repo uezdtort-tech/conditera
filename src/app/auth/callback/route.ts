@@ -42,6 +42,11 @@ function redirectWithError(request: NextRequest, message: string): NextResponse 
   const target = new URL("/login", request.url);
   target.searchParams.set("authError", message);
   const response = clearSessionCookies(NextResponse.redirect(target, 302));
+  response.cookies.set("conditera_recovery_flow", "", {
+    httpOnly: true, sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https",
+    maxAge: 0, path: "/auth/callback",
+  });
   response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
   return response;
 }
@@ -50,9 +55,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const code = request.nextUrl.searchParams.get("code");
   const tokenHash = request.nextUrl.searchParams.get("token_hash");
   const flowValue = request.nextUrl.searchParams.get("flow");
-  const flow = flowValue === "recovery" ? "recovery" : flowValue === "signup" ? "signup" : "magic";
+  const recoveryState = request.nextUrl.searchParams.get("recoveryState");
+  const recoveryCookie = request.cookies.get("conditera_recovery_flow")?.value;
+  const isRecoveryFlow = flowValue === "recovery" &&
+    Boolean(recoveryState && recoveryCookie && recoveryState === recoveryCookie);
+  if (flowValue === "recovery" && !isRecoveryFlow) {
+    return redirectWithError(request, "Ссылка восстановления недействительна или открыта не в том браузере. Запросите новую.");
+  }
+  const flow = isRecoveryFlow ? "recovery" : flowValue === "signup" ? "signup" : "magic";
   const otpType = request.nextUrl.searchParams.get("type");
-  const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow, request.nextUrl.origin);
+  const returnTo = flow === "recovery"
+    ? "/auth/reset-password"
+    : safeReturnTo(request.nextUrl.searchParams.get("returnTo"), flow, request.nextUrl.origin);
   const supportedOtpType = otpType === "signup" || otpType === "email_change" || otpType === "recovery" || otpType === "magiclink"
     ? otpType
     : null;
@@ -214,6 +228,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const finalResponse = await setSessionCookies(response, request, {
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
+    });
+    finalResponse.cookies.set("conditera_recovery_flow", "", {
+      httpOnly: true, sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https",
+      maxAge: 0, path: "/auth/callback",
     });
     finalResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
     if (flow === "signup") {
