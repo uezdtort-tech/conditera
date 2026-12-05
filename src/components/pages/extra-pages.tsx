@@ -1454,7 +1454,7 @@ export function CheckoutPage() {
   // «Перейти к оформлению заказа» во вкладке «Предложения кондитеров»).
   const pendingNegotiationId = useAppStore((s) => s.pendingNegotiationId);
   const [step, setStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "cash" | "split">("card");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "sbp">("card");
   // Получение: доставка / самовывоз (уходит в POST /api/checkout как deliveryType)
   const [deliveryType, setDeliveryType] = useState<"delivery" | "pickup">("delivery");
   // Данные получателя (controlled — уходят в POST /api/checkout как customerName/customerPhone)
