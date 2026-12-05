@@ -29,10 +29,11 @@ test.describe("Создание проекта торта и переговор�
     expect(csrfResponse.ok()).toBeTruthy();
     const csrfBody = await csrfResponse.json() as { token: string };
     csrfToken = csrfBody.token;
+    const csrfHeaders = { ...TEST_DEVICE_HEADERS, "x-csrf-token": csrfToken };
 
     const customerLogin = await request.post(APP + "/api/auth/login", {
       data: { email: "customer@demo.ru", password: DEMO_PASSWORD },
-      headers: { ...TEST_DEVICE_HEADERS, "x-csrf-token": csrfToken },
+      headers: csrfHeaders,
     });
     expect(customerLogin.ok(), await customerLogin.text()).toBeTruthy();
     const customerBody = await customerLogin.json();
@@ -41,7 +42,7 @@ test.describe("Создание проекта торта и переговор�
 
     const confectionerLogin = await request.post(APP + "/api/auth/login", {
       data: { email: "confectioner@demo.ru", password: DEMO_PASSWORD },
-      headers: TEST_DEVICE_HEADERS,
+      headers: csrfHeaders,
     });
     expect(confectionerLogin.ok(), await confectionerLogin.text()).toBeTruthy();
     const confectionerBody = await confectionerLogin.json();
@@ -52,9 +53,9 @@ test.describe("Создание проекта торта и переговор�
     // чтобы cookie и явный Bearer token не представляли разные учётные записи.
     const customerLoginForSubmit = await request.post(APP + "/api/auth/login", {
       data: { email: "customer@demo.ru", password: DEMO_PASSWORD },
-      headers: TEST_DEVICE_HEADERS,
+      headers: csrfHeaders,
     });
-    expect(customerLoginForSubmit.ok()).toBeTruthy();
+    expect(customerLoginForSubmit.ok(), await customerLoginForSubmit.text()).toBeTruthy();
     const customerSubmitBody = await customerLoginForSubmit.json();
     const customerSubmitToken = customerSubmitBody.accessToken as string;
     if (customerSubmitToken) sessionTokens.push(customerSubmitToken);
@@ -113,9 +114,8 @@ test.describe("Создание проекта торта и переговор�
 
     // Повторно не логиним общий demo-аккаунт: политика реестра сессий
     // намеренно блокирует параллельные входы с другого устройства.
-    const confectionerAvailableBody = confectionerBody;
     const available = await request.get(APP + "/api/inquiries?filter=available", {
-      headers: { Authorization: "Bearer " + (confectionerAvailableBody.accessToken as string) },
+      headers: { Authorization: "Bearer " + (confectionerBody.accessToken as string) },
     });
     expect(available.ok(), await available.text()).toBeTruthy();
     const availableBody = await available.json();
