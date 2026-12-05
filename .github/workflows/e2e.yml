@@ -274,7 +274,7 @@ jobs:
         run: |
           set -o pipefail
           node scripts/db/seed-e2e-profile-users.mjs | tee /tmp/e2e-profile-accounts.log
-          sed -n '/^PROFILE_E2E_/p; /^E2E_ORDER_/p; /^E2E_COURIER_/p; /^E2E_CHECKOUT_/p' /tmp/e2e-profile-accounts.log >> "$GITHUB_ENV"
+          sed -n '/^PROFILE_E2E_/p; /^E2E_ORDER_/p; /^E2E_COURIER_/p; /^E2E_CHECKOUT_/p; /^E2E_INQUIRY_/p' /tmp/e2e-profile-accounts.log >> "$GITHUB_ENV"
         env:
           DATABASE_URL: ${{ env.DATABASE_URL }}
           GITHUB_RUN_ID: ${{ github.run_id }}
