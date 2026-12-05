@@ -6,13 +6,13 @@
 // header on state-changing requests; the server then compares header vs.
 // cookie using a timing-safe comparison (see src/lib/csrf.ts).
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import {
   generateCsrfToken,
   CSRF_COOKIE_NAME,
 } from "@/lib/csrf";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const token = generateCsrfToken();
 
   const response = NextResponse.json({
@@ -29,7 +29,7 @@ export async function GET() {
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24, // 24 hours
-    secure: process.env.NODE_ENV === "production",
+    secure: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https",
   });
 
   return response;
