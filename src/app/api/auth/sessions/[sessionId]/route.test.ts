@@ -105,7 +105,7 @@ describe("DELETE /api/auth/sessions/[sessionId]", () => {
     });
     expect(mocks.isUserSessionActive).toHaveBeenCalledWith(OTHER_SESSION_ID, USER_ID);
     expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "test-access-token",
+      access_token: "access-token",
       refresh_token: "test-refresh-token",
     });
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "others" });
