@@ -66,6 +66,13 @@ export function assertProductionEnvironment(env: RuntimeEnv = process.env): void
 
   requireHttpsUrl(env, "NEXT_PUBLIC_APP_URL");
   requireHttpsUrl(env, "NEXT_PUBLIC_SUPABASE_URL");
+  const internalSupabaseUrl = requireValue(env, "SUPABASE_INTERNAL_URL");
+  try {
+    const parsedInternal = new URL(internalSupabaseUrl);
+    if (!["http:", "https:"].includes(parsedInternal.protocol)) throw new Error("invalid protocol");
+  } catch {
+    throw new Error("[production-env] SUPABASE_INTERNAL_URL должен быть корректным URL внутреннего Supabase Runtime.");
+  }
   requireValue(env, "DATABASE_URL");
   requireValue(env, "DIRECT_DATABASE_URL");
   requireValue(env, "NEXT_PUBLIC_SUPABASE_ANON_KEY", 32);
