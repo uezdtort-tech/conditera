@@ -43,7 +43,7 @@ const OTHER_SESSION_ID = "33333333-3333-4333-8333-333333333301";
 function request(sessionId: string) {
   return new NextRequest(`http://localhost/api/auth/sessions/${sessionId}`, {
     method: "DELETE",
-    headers: { authorization: "Bearer access-token" },
+    headers: { authorization: "Bearer test-access-token" },
   });
 }
 
@@ -105,7 +105,7 @@ describe("DELETE /api/auth/sessions/[sessionId]", () => {
     });
     expect(mocks.isUserSessionActive).toHaveBeenCalledWith(OTHER_SESSION_ID, USER_ID);
     expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "access-token",
+      access_token: "test-access-token",
       refresh_token: "test-refresh-token",
     });
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "others" });
