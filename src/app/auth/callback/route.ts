@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { setSessionCookies, clearSessionCookies } from "@/lib/session-cookies";
+import { createTfaLoginToken } from "@/lib/auth/tfa-challenge";
 import {
   createUserSession,
   revokeAllUserSessions,
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const userId = data.user.id;
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("profiles")
-      .select("id, email, name, is_blocked, deleted_at")
+      .select("id, email, name, account_type, two_factor_enabled, is_blocked, deleted_at")
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profile || profile.deleted_at || profile.is_blocked) {
@@ -129,6 +130,63 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
       unregisteredSessionTokens = null;
       return redirectWithError(request, "Не удалось подтвердить идентификатор сессии.");
+    }
+
+    const { data: roleRows, error: rolesError } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId)
+      .eq("is_active", true);
+    if (rolesError) {
+      await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+      unregisteredSessionTokens = null;
+      return redirectWithError(request, "Не удалось проверить права пользователя.");
+    }
+    const roles = (roleRows || []).map((row: { role: string }) => row.role);
+    if (roles.length === 0) {
+      const { error: roleInsertError } = await supabaseAdmin
+        .from("user_roles")
+        .insert({ user_id: userId, role: "CUSTOMER", is_active: true });
+      if (roleInsertError) {
+        await revokeUnregisteredGoTrueSession(unregisteredSessionTokens!);
+        unregisteredSessionTokens = null;
+        return redirectWithError(request, "Не удалось восстановить роль покупателя.");
+      }
+      roles.push("CUSTOMER");
+    }
+
+    // A magic link is still a primary authentication factor. Do not expose a
+    // full GoTrue session to accounts with 2FA enabled until the second factor
+    // has been verified by /api/auth/2fa/verify.
+    if (flow === "magic" && profile.two_factor_enabled) {
+      const email = profile.email || confirmedEmail || data.user.email || "";
+      const tfaTempToken = await createTfaLoginToken({
+        userId,
+        email,
+        roles,
+        accountType: profile.account_type || "individual",
+        goTrueSession: {
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        },
+      });
+      const challengeUrl = new URL("/login", request.url);
+      challengeUrl.searchParams.set("twoFactor", "1");
+      challengeUrl.searchParams.set("returnTo", returnTo);
+      const challengeResponse = clearSessionCookies(NextResponse.redirect(challengeUrl, 302));
+      const secureCookies = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+      challengeResponse.cookies.set("conditera_tfa_challenge", tfaTempToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: secureCookies,
+        maxAge: 5 * 60,
+        path: "/api/auth/2fa/oauth-challenge",
+      });
+      challengeResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      // The encrypted challenge now owns these tokens; the 2FA endpoint will
+      // register or revoke this exact GoTrue session.
+      unregisteredSessionTokens = null;
+      return challengeResponse;
     }
 
     // Recovery is an explicit account-recovery action: terminate previous devices
