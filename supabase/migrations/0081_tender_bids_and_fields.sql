@@ -4,7 +4,8 @@ ALTER TABLE public.price_inquiries
   ADD COLUMN IF NOT EXISTS "guestCount" integer,
   ADD COLUMN IF NOT EXISTS budget numeric(12,2),
   ADD COLUMN IF NOT EXISTS deadline timestamptz,
-  ADD COLUMN IF NOT EXISTS city text;
+  ADD COLUMN IF NOT EXISTS city text,
+  ADD COLUMN IF NOT EXISTS category text;
 
 ALTER TABLE public.price_inquiries
   ADD CONSTRAINT price_inquiries_guest_count_positive
