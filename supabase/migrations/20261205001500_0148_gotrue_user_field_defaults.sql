@@ -34,18 +34,27 @@ BEGIN
          aud = COALESCE(aud, 'authenticated'),
          role = COALESCE(role, 'authenticated'),
          raw_app_meta_data = COALESCE(raw_app_meta_data, '{"provider":"email","providers":["email"]}'::jsonb),
-         raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb),
-         is_sso_user = COALESCE(is_sso_user, false),
-         is_super_admin = COALESCE(is_super_admin, false);
+         raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb);
 
   ALTER TABLE auth.users
     ALTER COLUMN instance_id SET DEFAULT '00000000-0000-0000-0000-000000000000',
     ALTER COLUMN aud SET DEFAULT 'authenticated',
     ALTER COLUMN role SET DEFAULT 'authenticated',
     ALTER COLUMN raw_app_meta_data SET DEFAULT '{"provider":"email","providers":["email"]}'::jsonb,
-    ALTER COLUMN raw_user_meta_data SET DEFAULT '{}'::jsonb,
-    ALTER COLUMN is_sso_user SET DEFAULT false,
-    ALTER COLUMN is_super_admin SET DEFAULT false;
+    ALTER COLUMN raw_user_meta_data SET DEFAULT '{}'::jsonb;
+
+  -- Some minimal PG17 migration fixtures do not create GoTrue's optional
+  -- boolean columns. Normalize and constrain them only when GoTrue owns them.
+  FOREACH v_column IN ARRAY ARRAY['is_sso_user', 'is_super_admin'] LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'auth' AND table_name = 'users'
+         AND column_name = v_column
+    ) THEN
+      EXECUTE format('UPDATE auth.users SET %1$I = COALESCE(%1$I, false)', v_column);
+      EXECUTE format('ALTER TABLE auth.users ALTER COLUMN %I SET DEFAULT false', v_column);
+    END IF;
+  END LOOP;
 
   FOREACH v_column IN ARRAY v_required_columns LOOP
     IF EXISTS (
