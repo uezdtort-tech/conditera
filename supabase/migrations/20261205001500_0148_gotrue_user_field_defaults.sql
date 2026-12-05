@@ -7,7 +7,6 @@ BEGIN;
 DO $$
 DECLARE
   v_column TEXT;
-  v_data_type TEXT;
   v_required_columns TEXT[] := ARRAY[
     'instance_id', 'aud', 'role', 'raw_app_meta_data', 'raw_user_meta_data',
     'is_sso_user', 'is_super_admin'
@@ -72,7 +71,5 @@ BEGIN
 END
 $$;
 
-COMMENT ON TABLE auth.users IS
-  'GoTrue-owned identity table. Compatibility defaults keep nullable legacy token fields from breaking new-user reads.';
 
 COMMIT;
