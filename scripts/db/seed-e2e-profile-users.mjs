@@ -73,6 +73,7 @@ const users = [
   { email: `checkout-customer-${runId}@e2e.conditera.test`, name: "E2E Покупатель checkout", role: "CUSTOMER" },
   { email: `inquiry-customer-${runId}@e2e.conditera.test`, name: "E2E Покупатель проекта", role: "CUSTOMER", fixture: "inquiry" },
   { email: `inquiry-confectioner-${runId}@e2e.conditera.test`, name: "E2E Кондитер проекта", role: "CONFECTIONER", fixture: "inquiry" },
+  { email: `api-customer-${runId}@e2e.conditera.test`, name: "E2E Покупатель API", role: "CUSTOMER" },
 ];
 
 const client = new Client({ connectionString: databaseUrl });
@@ -147,6 +148,7 @@ try {
   // /api/inquiries принимает user_roles.user_id (UUID), а не внутренний
   // строковый PK public.confectioners.id. Выдаём именно GoTrue user UUID.
   console.log(`E2E_INQUIRY_CONFECTIONER_ID=${createdUserIds[6]}`);
+  console.log(`E2E_API_CUSTOMER_EMAIL=${users[7].email}`);
 } catch (error) {
   // При частичном seed не оставляем сиротские auth-пользователи в одноразовой БД.
   for (const userId of createdUserIds.reverse()) {
