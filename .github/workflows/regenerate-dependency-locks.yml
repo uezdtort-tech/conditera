@@ -22,7 +22,7 @@ jobs:
           persist-credentials: true
       - uses: actions/setup-node@v4
         with:
-          node-version: 26
+          node-version: "26.14.0"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
