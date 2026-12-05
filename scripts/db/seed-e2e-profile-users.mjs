@@ -29,12 +29,12 @@ function base64url(value) {
 function createServiceRoleJwt(secret) {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  // Keep the exact local JWT contract emitted by scripts/db/setup.mjs.
   const payload = base64url(JSON.stringify({
-    iss: "supabase",
     role: "service_role",
-    aud: "authenticated",
+    iss: "local",
     iat: now,
-    exp: now + 3600,
+    exp: now + 10 * 365 * 24 * 3600,
   }));
   const unsigned = `${header}.${payload}`;
   const signature = crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
