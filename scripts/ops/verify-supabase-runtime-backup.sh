@@ -88,7 +88,7 @@ EXPECTED_PG_VERSION="$(manifest_value postgres_server_version)"
 [[ "$GLOBALS_NAME" == "cluster-globals.sql.gz" && "$GLOBALS_ENCRYPTED_NAME" == "cluster-globals.sql.gz.age" ]] || fail "unexpected PostgreSQL cluster-globals artifact names"
 [[ "$STORAGE_NAME" == "storage-objects.tar.gz" ]] || fail "unexpected Storage artifact name in manifest"
 [[ "$STORAGE_MANIFEST_NAME" == "storage-files.sha256" ]] || fail "unexpected Storage file manifest name in manifest"
-[[ "$EXPECTED_PG_VERSION" == 17.* ]] || fail "backup source is not PostgreSQL 17"
+[[ "$EXPECTED_PG_VERSION" =~ ^(15|16|17)\. ]] || fail "backup source must be PostgreSQL 15, 16 or 17; newer sources need a separate compatibility plan"
 
 DB_FILE="$TMP_DIR/$DB_NAME"
 STORAGE_FILE="$TMP_DIR/$STORAGE_NAME"
