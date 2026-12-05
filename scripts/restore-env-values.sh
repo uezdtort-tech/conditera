@@ -11,6 +11,9 @@ if [ ! -f "$SOURCE_FILE" ] || [ ! -f "$TARGET_FILE" ]; then
   exit 1
 fi
 
+# Secrets are written below; never preserve the permissive mode of a copied template.
+chmod 600 "$TARGET_FILE"
+
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ "$line" =~ ^[[:space:]]*# ]] && continue
   [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]] || continue
