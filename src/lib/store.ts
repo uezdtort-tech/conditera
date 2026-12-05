@@ -2251,14 +2251,28 @@ export const useAppStore = create<AppState>()(
     {
       name: "conditera-storage",
       storage: createJSONStorage(() => {
-        if (typeof window === "undefined") {
-          return {
-            getItem: () => null,
-            setItem: () => {},
-            removeItem: () => {},
-          };
+        // jsdom, SSR and isolated unit tests may expose window without a
+        // functioning Storage implementation. Keep persistence deterministic
+        // there while using the browser's real localStorage in production.
+        if (
+          typeof window !== "undefined" &&
+          window.localStorage &&
+          typeof window.localStorage.getItem === "function" &&
+          typeof window.localStorage.setItem === "function"
+        ) {
+          return window.localStorage;
         }
-        return window.localStorage;
+
+        const memory = new Map<string, string>();
+        return {
+          getItem: (name: string) => memory.get(name) ?? null,
+          setItem: (name: string, value: string) => {
+            memory.set(name, value);
+          },
+          removeItem: (name: string) => {
+            memory.delete(name);
+          },
+        };
       }),
       partialize: (state) => ({
         user: state.user,
