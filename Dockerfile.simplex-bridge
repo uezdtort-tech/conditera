@@ -2,7 +2,7 @@
 # Debian/glibc необходимы для официального Ubuntu-бинарника SimpleX CLI.
 # Node 26 запускает TypeScript с нативным type stripping без ts-node/loader.
 
-FROM node:26-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 WORKDIR /app
 
@@ -23,7 +23,7 @@ RUN wget -qO /usr/local/bin/simplex-chat \
 
 # Зависимости bridge
 COPY mini-services/simplex-bridge/package.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN test "$(node --version)" = "v26.14.0" && test "$(npm --version)" = "11.21.3" && npm install --omit=dev --no-audit --no-fund
 
 # Код bridge
 COPY mini-services/simplex-bridge/index.ts ./
