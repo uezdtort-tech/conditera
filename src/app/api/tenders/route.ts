@@ -54,10 +54,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .from("price_inquiries")
       .select("*")
       .in("status", ["pending", "responded"])
-      .order("created_at", { ascending: false })
+      .order("createdAt", { ascending: false })
       .limit(limit);
 
-    if (onlyMine) query = query.eq("user_id", user.userId);
+    if (onlyMine) query = query.eq("userId", user.userId);
 
     const { data: tenders, error } = await query;
     if (error) {
@@ -129,15 +129,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const { data: tender, error } = await supabaseAdmin
       .from("price_inquiries")
       .insert({
-        user_id: user.userId,
-        message,
-        guest_count: guestCount,
+        userId: user.userId,
+        message: message.trim(),
+        guestCount,
         budget,
         deadline,
-        city,
+        city: city?.trim() || null,
         status: "pending",
-        responses_count: 0,
-        created_at: new Date().toISOString(),
+        responsesCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       })
       .select()
       .single();
