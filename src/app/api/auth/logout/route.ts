@@ -3,10 +3,11 @@ import { createClient } from "@supabase/supabase-js";
 import { clearSessionCookies, getSessionTokensFromRequest } from "@/lib/session-cookies";
 import { verifyAccessToken } from "@/lib/auth";
 import { revokeUserSession } from "@/lib/session-registry";
+import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 
-/** Завершает реальную GoTrue-сессию и отзывает её запись в реестре устройств. */
+/** Завершает текущую GoTrue-сессию и подтверждённо отзывает её запись в реестре устройств. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
   const storedTokens = getSessionTokensFromRequest(request);
   const accessToken = bearer || storedTokens?.access_token || "";
   const refreshToken = storedTokens?.refresh_token || "";
@@ -17,35 +18,44 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const rawSessionId = payload?.session_id;
     const userId = typeof rawUserId === "string" ? rawUserId : null;
     const sessionId = typeof rawSessionId === "string" ? rawSessionId : null;
+
     if (userId && sessionId) {
-      const revoked = await revokeUserSession(sessionId, userId, "user_logout");
-      if (!revoked) {
-        const failedResponse = NextResponse.json(
-          { error: "Не удалось завершить серверную сессию" },
+      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+      if (!refreshToken || !anonKey) {
+        return NextResponse.json(
+          { error: "Не удалось подтвердить GoTrue refresh token для выхода. Повторите попытку." },
           { status: 503 }
         );
-        return clearSessionCookies(failedResponse);
       }
-    }
 
-    const url = process.env.SUPABASE_INTERNAL_URL?.trim() ||
-      (process.env.NODE_ENV === "production" ? "" : process.env.NEXT_PUBLIC_SUPABASE_URL?.trim());
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-    if (url && anonKey && refreshToken) {
       try {
-        const client = createClient(url, anonKey, {
+        const client = createClient(resolveSupabaseServerUrl(), anonKey, {
           auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
         });
-        const { error: sessionError } = await client.auth.setSession({
+        const { error: restoreError } = await client.auth.setSession({
           access_token: accessToken,
           refresh_token: refreshToken,
         });
-        if (!sessionError) {
-          const { error } = await client.auth.signOut();
-          if (error) console.error("[auth/logout] GoTrue signOut failed:", error.message);
+        if (restoreError) {
+          console.error("[auth/logout] GoTrue session restore failed:", restoreError.message);
+          return NextResponse.json({ error: "GoTrue-сессия не подтверждена; выход не завершён" }, { status: 503 });
+        }
+        const { error: signOutError } = await client.auth.signOut({ scope: "local" });
+        if (signOutError) {
+          console.error("[auth/logout] GoTrue signOut failed:", signOutError.message);
+          return NextResponse.json({ error: "GoTrue не подтвердил завершение сессии" }, { status: 503 });
         }
       } catch (error) {
         console.error("[auth/logout] GoTrue signOut failed:", error instanceof Error ? error.message : String(error));
+        return NextResponse.json({ error: "Не удалось завершить GoTrue-сессию" }, { status: 503 });
+      }
+
+      const revoked = await revokeUserSession(sessionId, userId, "user_logout");
+      if (!revoked) {
+        return NextResponse.json(
+          { error: "GoTrue-сессия завершена, но запись реестра не обновлена. Обратитесь в поддержку." },
+          { status: 503 }
+        );
       }
     }
   }
