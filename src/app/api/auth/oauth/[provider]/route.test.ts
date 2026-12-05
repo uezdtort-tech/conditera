@@ -113,6 +113,21 @@ describe("OAuth initiation — Yandex ID and VK ID", () => {
     expect(unconfigured.status).toBe(501);
   });
 
+  it("отклоняет OAuth POST с Origin другого сайта даже при валидном CSRF-токене", async () => {
+    const request = new NextRequest(`${ORIGIN}/api/auth/oauth/yandex`, {
+      method: "POST",
+      headers: {
+        origin: "https://evil.example",
+        cookie: `csrf_token=${CSRF}`,
+        "x-csrf-token": CSRF,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ returnTo: "/dashboard" }),
+    });
+    const response = await POST(request, context("yandex"));
+    expect(response.status).toBe(403);
+  });
+
   it("отклоняет OAuth POST без корректной double-submit CSRF-пары", async () => {
     const request = new NextRequest(`${ORIGIN}/api/auth/oauth/yandex`, {
       method: "POST",
