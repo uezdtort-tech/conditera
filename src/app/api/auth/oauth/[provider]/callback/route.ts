@@ -382,8 +382,10 @@ async function handleOAuthCallback(
         oauth_subject: profile.subject,
         consent_pd_accepted_at: new Date().toISOString(),
         consent_terms_accepted_at: new Date().toISOString(),
+        consent_offer_accepted_at: new Date().toISOString(),
         consent_pd_version: process.env.LEGAL_PRIVACY_VERSION || "2026-11-18.1",
         consent_terms_version: process.env.LEGAL_TERMS_VERSION || "2026-11-18.1",
+        consent_offer_version: process.env.LEGAL_OFFER_VERSION || "2026-11-18.1",
       };
       const { data: authData, error: authCreateError } = await supabaseAdmin.auth.admin.createUser({
         email: profile.email,
