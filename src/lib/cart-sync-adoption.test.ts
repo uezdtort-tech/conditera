@@ -25,6 +25,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const fetchMock = vi.fn();
 
+// jsdom may expose an opaque origin in Vitest workers, where its native
+// localStorage getter is unavailable. cart-sync depends on the Storage contract,
+// so provide a deterministic in-memory implementation for this browser test.
+const storageData = new Map<string, string>();
+const testStorage = {
+  get length() { return storageData.size; },
+  clear() { storageData.clear(); },
+  getItem(key: string) { return storageData.has(key) ? storageData.get(key)! : null; },
+  key(index: number) { return Array.from(storageData.keys())[index] ?? null; },
+  removeItem(key: string) { storageData.delete(key); },
+  setItem(key: string, value: string) { storageData.set(String(key), String(value)); },
+} as Storage;
+if (typeof window !== "undefined") {
+  Object.defineProperty(window, "localStorage", { configurable: true, value: testStorage });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: testStorage });
+}
+
 vi.mock("@/lib/api-client", () => ({
   getCsrfToken: async () => "csrf-test-token",
   getSessionAuthHeaders: async () => ({ "X-CSRF-Token": "csrf-test-token" }),
