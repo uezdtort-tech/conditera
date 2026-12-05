@@ -130,7 +130,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (typeof body.deadline !== "string" || !Number.isFinite(Date.parse(body.deadline))) {
         throw new HttpError(422, "Укажите корректный срок исполнения");
       }
-      deadline = new Date(body.deadline).toISOString();
+      const deadlineDate = new Date(body.deadline);
+      if (deadlineDate.getTime() <= Date.now()) {
+        throw new HttpError(422, "Срок исполнения должен быть в будущем");
+      }
+      deadline = deadlineDate.toISOString();
     }
     const city = typeof body.city === "string" ? body.city.trim() : null;
     if (city && city.length > 120) throw new HttpError(422, "Название города слишком длинное");
