@@ -54,7 +54,11 @@ if (!/^conditera_restore_verify_[a-zA-Z0-9_]+$/.test(RESTORE_DB)) {
 const restoreUrl = new URL(RESTORE_DATABASE_URL);
 restoreUrl.pathname = "/" + RESTORE_DB;
 const RESTORE_URL = restoreUrl.toString();
-const RESTORE_PSQL_URL = cleanLibpqUrl(process.env.BACKUP_RESTORE_PSQL_URL || RESTORE_URL).toString();
+// Keep the psql restore endpoint (which may use a different direct host/port)
+// pointed at the exact same disposable database created and inspected above.
+const restorePsqlUrl = new URL(cleanLibpqUrl(process.env.BACKUP_RESTORE_PSQL_URL || RESTORE_DATABASE_URL));
+restorePsqlUrl.pathname = "/" + RESTORE_DB;
+const RESTORE_PSQL_URL = restorePsqlUrl.toString();
 
 let failures = 0;
 function check(name, ok, detail = "") {
