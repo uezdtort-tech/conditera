@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isPlaceholderValue } from "@/lib/placeholder-value";
 import { createHash, randomBytes } from "crypto";
+import { validateCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 type Provider = "google" | "yandex" | "vk" | "telegram";
 
@@ -115,101 +116,103 @@ export async function GET(
 ) {
   const { provider: rawProvider } = await params;
   const provider = rawProvider.toLowerCase() as Provider;
-
   if (!SUPPORTED_PROVIDERS.includes(provider)) {
-    return NextResponse.json(
-      {
-        error: "Unsupported OAuth provider",
-        provider: rawProvider,
-        supported: SUPPORTED_PROVIDERS,
-      },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Unsupported OAuth provider", provider: rawProvider }, { status: 400 });
+  }
+  if (request.nextUrl.searchParams.get("mode") !== "check") {
+    return NextResponse.json({ error: "OAuth initiation requires a CSRF-protected POST request" }, { status: 405 });
+  }
+  const config = getProviderConfig(provider);
+  return NextResponse.json({ provider, configured: Boolean(config) }, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ provider: string }> }
+) {
+  const { provider: rawProvider } = await params;
+  const provider = rawProvider.toLowerCase() as Provider;
+  if (!SUPPORTED_PROVIDERS.includes(provider)) {
+    return NextResponse.json({ error: "Unsupported OAuth provider", provider: rawProvider }, { status: 400 });
+  }
+
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== request.nextUrl.origin) {
+    return NextResponse.json({ error: "Cross-origin OAuth initiation is forbidden" }, { status: 403 });
+  }
+  const csrfCookie = request.cookies.get(CSRF_COOKIE_NAME)?.value ?? null;
+  if (!validateCsrfToken(csrfCookie, request.headers.get(CSRF_HEADER_NAME))) {
+    return NextResponse.json({ error: "CSRF validation failed" }, { status: 403 });
+  }
+
+  const body = await request.json().catch(() => null) as {
+    returnTo?: unknown;
+    consentPd?: unknown;
+    consentTerms?: unknown;
+    consentOffer?: unknown;
+  } | null;
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid OAuth request body" }, { status: 400 });
   }
 
   const config = getProviderConfig(provider);
-
-  // Режим проверки для UI: кнопка соцвхода узнаёт, настроен ли провайдер,
-  // до навигации (иначе пользователь увидит JSON-заглушку).
-  const { searchParams: checkParams } = new URL(request.url);
-  if (checkParams.get("mode") === "check") {
-    return NextResponse.json({
-      provider,
-      configured: Boolean(config),
-    });
-  }
-
-  // Stub mode — no real credentials configured.
   if (!config) {
-    return NextResponse.json(
-      {
-        error: "OAuth provider not configured",
-        provider,
-        stub: true,
-      },
-      { status: 501 }
-    );
+    return NextResponse.json({ error: "OAuth provider not configured", provider, stub: true }, { status: 501 });
   }
 
-  // Production mode — construct the authorization URL.
-  // `state` — CSRF-токен: кладём в httpOnly-cookie и сверяем в callback
-  // (сравнение параметра с cookie, cookie живёт 10 минут, путь — наш callback).
-  const requestedReturnTo = request.nextUrl.searchParams.get("returnTo") || "/dashboard";
-  const returnTo = requestedReturnTo.startsWith("/") &&
+  const requestedReturnTo = typeof body.returnTo === "string" ? body.returnTo : "/dashboard";
+  let returnTo = "/dashboard";
+  if (
+    requestedReturnTo.startsWith("/") &&
     !requestedReturnTo.startsWith("//") &&
     !requestedReturnTo.includes("\\") &&
-    !/[\r\n]/.test(requestedReturnTo)
-    ? requestedReturnTo
-    : "/dashboard";
+    !/[\\u0000-\\u001f\\u007f]/.test(requestedReturnTo)
+  ) {
+    try {
+      const candidate = new URL(requestedReturnTo, request.nextUrl.origin);
+      if (candidate.origin === request.nextUrl.origin) {
+        returnTo = `${candidate.pathname}${candidate.search}${candidate.hash}`;
+      }
+    } catch {
+      returnTo = "/dashboard";
+    }
+  }
 
   const state = randomBytes(32).toString("base64url");
   const codeVerifier = randomBytes(48).toString("base64url");
   const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
   const nonce = randomBytes(32).toString("base64url");
   const redirectUrl = buildAuthorizationUrl(provider, config, state, codeChallenge, nonce);
-
   const secureCookies = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
-  const response = NextResponse.redirect(redirectUrl, { status: 302 });
+  const response = NextResponse.json({ authorizationUrl: redirectUrl }, {
+    headers: { "Cache-Control": "no-store, no-cache, must-revalidate, private" },
+  });
+
   response.cookies.set(`oauth_state_${provider}`, state, {
-    httpOnly: true,
-    sameSite: "lax",
-    // Secure в production (HTTPS-деплой); в dev/preview без TLS остаётся false
-    secure: secureCookies,
-    maxAge: 600,
-    path: "/api/auth/oauth",
+    httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
   });
   response.cookies.set(`oauth_return_to_${provider}`, returnTo, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: secureCookies,
-    maxAge: 600,
-    path: "/api/auth/oauth",
-  });
-  response.cookies.set("oauth_consent_pd_" + provider, request.nextUrl.searchParams.get("consentPd") === "1" ? "1" : "0", {
     httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
   });
-  response.cookies.set("oauth_consent_terms_" + provider, request.nextUrl.searchParams.get("consentTerms") === "1" ? "1" : "0", {
+  response.cookies.set("oauth_consent_pd_" + provider, body.consentPd === true ? "1" : "0", {
     httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
   });
-  response.cookies.set("oauth_consent_offer_" + provider, request.nextUrl.searchParams.get("consentOffer") === "1" ? "1" : "0", {
+  response.cookies.set("oauth_consent_terms_" + provider, body.consentTerms === true ? "1" : "0", {
+    httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
+  });
+  response.cookies.set("oauth_consent_offer_" + provider, body.consentOffer === true ? "1" : "0", {
     httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
   });
   if (provider === "google" || provider === "vk" || provider === "yandex") {
     response.cookies.set(`oauth_verifier_${provider}`, codeVerifier, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: secureCookies,
-      maxAge: 600,
-      path: "/api/auth/oauth",
+      httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
     });
   }
   if (provider === "google") {
     response.cookies.set("oauth_nonce_google", nonce, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: secureCookies,
-      maxAge: 600,
-      path: "/api/auth/oauth",
+      httpOnly: true, sameSite: "lax", secure: secureCookies, maxAge: 600, path: "/api/auth/oauth",
     });
   }
   return response;
