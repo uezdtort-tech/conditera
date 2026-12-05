@@ -119,7 +119,9 @@ env:
   # Only this CI workflow runs against loopback; enables the guarded mock
   # payment provider for browser/integration scenarios without live credentials.
   E2E_PAYMENT_STUB_ENABLED: "true"
-  EXTERNAL_YANDEX_ENABLED: "true"
+  EXTERNAL_YANDEX_ENABLED: "false"
+  EXTERNAL_GOOGLE_ENABLED: "false"
+  EXTERNAL_VK_ENABLED: "false"
   YANDEX_CLIENT_ID: e2e-yandex-client
   YANDEX_OAUTH_REDIRECT: http://localhost:3000/api/auth/oauth/yandex/callback
   VK_CLIENT_ID: e2e-vk-client
