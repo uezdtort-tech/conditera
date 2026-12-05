@@ -54,11 +54,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     let query = supabaseAdmin
       .from("price_inquiries")
       .select("*")
-      .in("status", ["pending", "responded"])
       .order("createdAt", { ascending: false })
       .limit(limit);
 
-    if (onlyMine) query = query.eq("userId", user.userId);
+    if (onlyMine) {
+      // Автору показываем и закрытые тендеры, чтобы он видел принятый отклик.
+      query = query.eq("userId", user.userId);
+    } else {
+      query = query.in("status", ["pending", "responded"]);
+    }
 
     const { data: tenders, error } = await query;
     if (error) {
