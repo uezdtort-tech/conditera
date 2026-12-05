@@ -2,7 +2,7 @@
 # Run this file on the restore host, not on the production database host.
 services:
   backup-restore:
-    image: supabase/postgres:17.12.0.005
+    image: supabase/postgres:17.12.0.006
     container_name: conditera-backup-restore-pg17
     restart: unless-stopped
     environment:
