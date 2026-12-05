@@ -69,7 +69,7 @@ services:
 
   # ===== Mailpit (почтовый сервер для dev — перехват писем) =====
   mailpit-dev:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.34.1
     container_name: uyezdny-mailpit-dev
     ports:
       - "1025:1025"  # SMTP
