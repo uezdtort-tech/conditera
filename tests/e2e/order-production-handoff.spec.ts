@@ -419,3 +419,11 @@ test.describe("Полный заказ: оплата → производств�
       await page.goto(`${BASE_URL}/dashboard`);
       await page.getByRole("button", { name: "Мои заказы" }).click();
       await expect(page.getByText(/Доставлен|Получен/).first()).toBeVisible({ timeout: 20_000 });
+
+      const logout = confectionerPage.getByRole("button", { name: /Выйти/ }).first();
+      if (await logout.count()) await logout.click().catch(() => undefined);
+    } finally {
+      await confectionerContext.close().catch(() => undefined);
+    }
+  });
+});
