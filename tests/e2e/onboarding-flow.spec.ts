@@ -3,7 +3,7 @@
  * Регистрация → профиль/роль/согласия → портфолио → заявка → модерация →
  * публичная витрина → главная страница → sitemap.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { expect, test } from "@playwright/test";
 
@@ -240,7 +240,12 @@ test.describe("Полный онбординг кондитера — PostgreSQL
     const portfolioReadback = await request.get(portfolioUrl);
     expect(portfolioReadback.status()).toBe(200);
     expect(portfolioReadback.headers()["content-type"]).toContain("image/png");
-    expect(Buffer.from(await portfolioReadback.body()).equals(PORTFOLIO_PNG)).toBe(true);
+    const actualPortfolioBytes = Buffer.from(await portfolioReadback.body());
+    const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
+    expect(
+      actualPortfolioBytes.equals(PORTFOLIO_PNG),
+      `Storage read-back mismatch: expected length=${PORTFOLIO_PNG.length} sha256=${sha256(PORTFOLIO_PNG)}; actual length=${actualPortfolioBytes.length} sha256=${sha256(actualPortfolioBytes)} prefix=${actualPortfolioBytes.subarray(0, 24).toString("hex")}`,
+    ).toBe(true);
 
     const publicList = await request.get(`${APP}/api/confectioners?verified_only=true`);
     expect(publicList.status()).toBe(200);
