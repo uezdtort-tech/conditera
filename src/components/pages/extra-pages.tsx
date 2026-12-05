@@ -488,6 +488,7 @@ export function TendersPage() {
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       <h3 className="font-display font-semibold text-lg">{title}</h3>
                       <Badge variant="secondary">{tender.responsesCount} откликов</Badge>
+                      {mineOnly && <Badge variant={tender.status === "closed" ? "default" : "outline"}>{tender.status === "closed" ? "Исполнитель выбран" : "Приём откликов"}</Badge>}
                     </div>
                     <p className="text-sm text-muted-foreground mb-3 leading-relaxed whitespace-pre-line">{description}</p>
                     <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
