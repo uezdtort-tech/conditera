@@ -43,6 +43,9 @@ if (-not (Get-Command "docker.exe" -ErrorAction SilentlyContinue)) {
 $previousCutoverConfirmation = $env:CONDITERA_CONFIRM_LEGACY_DATABASES_EMPTY
 if ($ConfirmEmptyLegacyDatabases) {
     $env:CONDITERA_CONFIRM_LEGACY_DATABASES_EMPTY = "1"
+} else {
+    # Never inherit a stale interactive-shell confirmation into a new release run.
+    $env:CONDITERA_CONFIRM_LEGACY_DATABASES_EMPTY = "0"
 }
 
 Push-Location $repositoryRoot
