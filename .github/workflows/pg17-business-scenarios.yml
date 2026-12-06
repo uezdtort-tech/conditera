@@ -231,6 +231,11 @@ jobs:
         run: node scripts/verify/inventory-concurrency-verify.mjs
         env:
           PGURL: ${{ env.DATABASE_URL }}
+      - name: Конкурентные закупки и резерв поставщика на PostgreSQL 17
+        run: bun scripts/verify-supplier-procurement-v17.ts
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          NODE_ENV: test
       - name: Конкурентное бронирование аниматоров и игровых ресурсов на PostgreSQL 17
         run: node scripts/verify/service-booking-concurrency-verify.mjs
         env:
