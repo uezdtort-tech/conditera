@@ -40,7 +40,7 @@ import {
   syncEffectiveProductPricesSafe,
 } from "@/lib/price-version";
 import { checkAcceptance } from "@/lib/ops/acceptance"; // P0.5 §29: capacity/inventory/deadline gate
-import { createPayment, isYookassaConfigured, isLocalE2EPaymentStubEnabled } from "@/lib/yookassa";
+import { createPayment, isYookassaConfigured, isLocalE2EPaymentStubEnabled, isPaymentStubModeEnabled } from "@/lib/yookassa";
 import { enforceRateLimit, getClientIP, RATE_LIMITS } from "@/lib/rate-limit";
 import { loadConfectionerOrderSnapshot } from "@/lib/confectioner-tariff";
 import { recordFinancialEntrySafe } from "@/lib/financial-ledger";
@@ -215,7 +215,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (
       process.env.NODE_ENV === "production" &&
       !isYookassaConfigured() &&
-      !isLocalE2EPaymentStubEnabled()
+      !isLocalE2EPaymentStubEnabled() &&
+      !isPaymentStubModeEnabled()
     ) {
       return NextResponse.json(
         { error: "Онлайн-оплата временно недоступна. Заказ не создан.", code: "PAYMENT_PROVIDER_NOT_CONFIGURED" },
@@ -674,7 +675,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // неоплачиваемым. Теперь незавершённая payment-конфигурация в
     // production — безопасная ошибка конфигурации ДО создания заказа;
     // dev/test сохраняют stub-поток.
-    if (!isYookassaConfigured() && process.env.NODE_ENV === "production" && !isLocalE2EPaymentStubEnabled()) {
+    if (!isYookassaConfigured() && process.env.NODE_ENV === "production" && !isLocalE2EPaymentStubEnabled() && !isPaymentStubModeEnabled()) {
       console.error(
         "[checkout] payment gateway not configured in production — refusing to create order (safe config error)"
       );
@@ -942,7 +943,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // 6. Платёж через lib — детерминированный Idempotence-Key внутри lib
-    let paymentUrl = `/checkout/success?orderId=${order.id}&demo=true`;
+    let paymentUrl = `/checkout/success?orderId=${order.id}&demo=true&paymentMode=stub`;
     let yookassaPaymentId: string | null = null;
 
     if (!isYookassaConfigured() && !isLocalE2EPaymentStubEnabled()) {
@@ -984,8 +985,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         amount: total, // рубли
         currency: "RUB",
         status: "pending",
-        method: "yookassa",
-        metadata: { confirmation_url: paymentUrl },
+        method: isYookassaConfigured() ? "yookassa" : "stub",
+        metadata: {
+          confirmation_url: paymentUrl,
+          payment_mode: isYookassaConfigured() ? "yookassa" : "stub",
+        },
       })
       .select("id")
       .single();
