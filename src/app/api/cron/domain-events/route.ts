@@ -115,6 +115,7 @@ async function processApplicationEvent(event: DomainEvent): Promise<void> {
     for (const recipient of recipients) {
       if (!recipient.userId) continue;
       await sendNotification({
+          failOnPersistenceError: true,
         userId: recipient.userId,
         template: "REFUND_PROCESSED",
         vars: {
@@ -154,6 +155,7 @@ async function processApplicationEvent(event: DomainEvent): Promise<void> {
       for (const recipient of recipients) {
         if (!recipient.userId) continue;
         await sendNotification({
+          failOnPersistenceError: true,
           userId: recipient.userId,
           template: "PAYMENT_SUCCEEDED",
           vars: { amount, orderNumber },
@@ -165,6 +167,7 @@ async function processApplicationEvent(event: DomainEvent): Promise<void> {
       const userId = order.user_id || order.customer_id;
       if (userId) {
         await sendNotification({
+          failOnPersistenceError: true,
           userId,
           template: "PAYMENT_FAILED",
           vars: { orderNumber },
@@ -206,6 +209,7 @@ async function processApplicationEvent(event: DomainEvent): Promise<void> {
     );
     for (const userId of [...new Set(recipients)]) {
       await sendNotification({
+          failOnPersistenceError: true,
         userId,
         template,
         vars: {
@@ -238,6 +242,7 @@ async function processApplicationEvent(event: DomainEvent): Promise<void> {
   if (!Number.isFinite(quantity) || !Number.isFinite(minQuantity) || quantity > minQuantity) return;
 
   await sendNotification({
+          failOnPersistenceError: true,
     userId: item.owner_id,
     template: "INVENTORY_LOW_STOCK",
     vars: {
