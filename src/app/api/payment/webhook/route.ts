@@ -1050,6 +1050,18 @@ export async function POST(request: NextRequest) {
               // P1.1: dedup — повторный refund webhook не задвоит рассылку
               dedupKey: `refund-processed:${object.id}`,
             });
+            if (order.confectioner_id) {
+              await sendNotification({
+                userId: order.confectioner_id,
+                template: "REFUND_PROCESSED",
+                vars: {
+                  orderNumber: order.number,
+                  amount: wireKop != null ? Math.round(wireKop) / 100 : Number(payment?.amount ?? order.total),
+                },
+                metadata: { orderId, audience: "confectioner" },
+                dedupKey: `refund-processed-cf:${object.id}`,
+              });
+            }
           }
         } catch (e) {
           console.warn("[webhook] refund notification failed (non-blocking):", e);
