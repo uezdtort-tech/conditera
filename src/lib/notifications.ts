@@ -67,7 +67,8 @@ export type Template =
   | "PAYOUT_REJECTED"
   | "SUPPORT_REPLY"
   | "SIMPLEX_MESSAGE"
-  | "HOLIDAY_REMINDER";
+  | "HOLIDAY_REMINDER"
+  | "INVENTORY_LOW_STOCK";
 
 export type Channel = "email" | "sms" | "push" | "in_app" | "telegram";
 
@@ -302,6 +303,13 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     title: () => `Профиль кондитера: нужна доработка`,
     body: (v) =>
       `Профиль не прошёл модерацию. Причина: ${v.reason || "не указана"}. Внесите правки и отправьте на проверку снова.`,
+    defaultChannels: ["in_app", "push", "email"],
+  },
+  INVENTORY_LOW_STOCK: {
+    category: "orderUpdates",
+    title: (v) => `Заканчиваются запасы: ${v.itemName}`,
+    body: (v) =>
+      `Остаток «${v.itemName}» — ${v.quantity} ${v.unit || "ед."}. Минимальный уровень: ${v.minQuantity} ${v.unit || "ед."}. Пополните склад перед следующими заказами.`,
     defaultChannels: ["in_app", "push", "email"],
   },
   SUPPLIER_SUBMITTED: {
