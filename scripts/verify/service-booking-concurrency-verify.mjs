@@ -49,13 +49,12 @@ async function main() {
   await setup.connect();
   try {
   const providerResult = await setup.query(
-    `SELECT provider_id::text AS id
-       FROM public.service_products
-      WHERE provider_id IS NOT NULL
+    `SELECT id::text AS id
+       FROM auth.users
       ORDER BY created_at
       LIMIT 1`
   );
-  if (!providerResult.rows[0]?.id) throw new Error("No seeded service provider is available for the isolated booking test");
+  if (!providerResult.rows[0]?.id) throw new Error("No seeded auth user is available for the isolated booking test");
   const providerId = providerResult.rows[0].id;
   const bookingDate = new Date(Date.now() + 35 * 86400000).toISOString().slice(0, 10);
 
