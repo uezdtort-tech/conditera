@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useEffect, useId, useState } from "react";
 import { MapPin, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -107,7 +108,7 @@ export function AddressSuggestInput({
           onFocus={() => {
             if (suggestions.length) setIsOpen(true);
           }}
-          onBlur={() => setTimeout(() => setIsOpen(false), 120)}
+          onBlur={() => { setTimeout(() => setIsOpen(false), 120); }}
           placeholder={placeholder}
           className={className}
           disabled={disabled}
