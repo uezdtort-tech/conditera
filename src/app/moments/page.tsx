@@ -1,5 +1,7 @@
 import type { JSX } from "react";
 import { MomentsWorkspace } from "@/components/moments/moments-workspace";
+import { Header } from "@/components/layout/header";
+import { Footer } from "@/components/layout/footer";
 
 export const metadata = {
   title: "Личные события — Conditera",
@@ -7,5 +9,11 @@ export const metadata = {
 };
 
 export default function MomentsPage(): JSX.Element {
-  return <MomentsWorkspace />;
+  return (
+    <>
+      <Header />
+      <MomentsWorkspace />
+      <Footer />
+    </>
+  );
 }
