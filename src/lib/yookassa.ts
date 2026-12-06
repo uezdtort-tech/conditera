@@ -35,6 +35,12 @@ export const isLocalE2EPaymentStubEnabled = (): boolean => {
   return allowed;
 };
 
+// Явный режим обновления: сайт и оформление заказов доступны, но реальные
+// списания выключены. Все платежи остаются pending; подтверждение оплаты
+// возможно только после включения реального провайдера и webhook.
+export const isPaymentStubModeEnabled = (): boolean =>
+  process.env.PAYMENT_MODE === "STUB";
+
 // Проверка, настроена ли YooKassa
 // P3: «test_shop»/«test_secret» — это mock-заглушка, реальные платежи не пройдут.
 export const isYookassaConfigured = (): boolean => {
