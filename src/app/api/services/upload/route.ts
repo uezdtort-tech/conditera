@@ -66,7 +66,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     try {
-      const urls = await saveUploadedFiles(files, "services");
+      const urls = await saveUploadedFiles(files, "services", user.id);
       return NextResponse.json({ urls }, { status: 201 });
     } catch (err) {
       if (err instanceof UploadServiceError) {
