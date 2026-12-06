@@ -62,6 +62,80 @@ export interface DaDataParty {
   };
 }
 
+
+export interface DaDataAddressSuggestion {
+  value: string;
+  unrestricted_value: string;
+  data: {
+    postal_code?: string | null;
+    country?: string | null;
+    region?: string | null;
+    city?: string | null;
+    settlement?: string | null;
+    street?: string | null;
+    house?: string | null;
+    flat?: string | null;
+    fias_id?: string | null;
+    fias_level?: string | null;
+    geo_lat?: string | null;
+    geo_lon?: string | null;
+    qc_geo?: string | null;
+    [key: string]: unknown;
+  };
+}
+
+/** Подсказки адресов для доставки. Секретный ключ здесь не нужен: используется только Token. */
+export async function suggestAddresses(query: string, count = 7): Promise<DaDataAddressSuggestion[]> {
+  const apiKey = process.env.DADATA_API_KEY;
+  const normalizedQuery = query.trim();
+  if (!apiKey || normalizedQuery.length < 3) return [];
+
+  try {
+    const resp = await fetch("https://suggestions.dadata.ru/suggestions/api/4_1/rs/suggest/address", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Token ${apiKey}`,
+      },
+      body: JSON.stringify({ query: normalizedQuery, count: Math.min(Math.max(count, 1), 10), locations: [{ country: "Россия" }] }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      console.warn(`[dadata] address suggestions failed with HTTP ${resp.status}`);
+      return [];
+    }
+    const payload = await resp.json() as { suggestions?: Array<DaDataAddressSuggestion> };
+    return Array.isArray(payload.suggestions) ? payload.suggestions.slice(0, 10) : [];
+  } catch (error) {
+    console.warn("[dadata] address suggestions unavailable:", error instanceof Error ? error.name : "unknown error");
+    return [];
+  }
+}
+
+/** Подсказки организаций: возвращаем несколько совпадений, а не только первый результат. */
+async function suggestPartyList(query: string, count = 5): Promise<DaDataParty[]> {
+  const apiKey = process.env.DADATA_API_KEY;
+  if (!apiKey || query.trim().length < 2) return [];
+  try {
+    const resp = await fetch(DADATA_SUGGEST_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Token ${apiKey}` },
+      body: JSON.stringify({ query: query.trim(), count: Math.min(Math.max(count, 1), 10) }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      console.warn(`[dadata] party suggestions failed with HTTP ${resp.status}`);
+      return [];
+    }
+    const payload = await resp.json() as { suggestions?: Array<{ data?: DaDataParty }> };
+    return (payload.suggestions || []).map((item) => item.data).filter((item): item is DaDataParty => Boolean(item?.inn));
+  } catch (error) {
+    console.warn("[dadata] party suggestions unavailable:", error instanceof Error ? error.name : "unknown error");
+    return [];
+  }
+}
+
 export interface VerificationResult {
   success: boolean;
   status: "ACTIVE" | "LIQUIDATING" | "LIQUIDATED" | "REORGANIZING" | "UNKNOWN";
@@ -107,10 +181,6 @@ async function suggestParty(query: string): Promise<DaDataParty | null> {
     "Accept": "application/json",
     "Authorization": `Token ${apiKey}`,
   };
-  if (process.env.DADATA_SECRET_KEY) {
-    headers["X-Secret"] = process.env.DADATA_SECRET_KEY;
-  }
-
   try {
     const resp = await fetch(DADATA_SUGGEST_URL, {
       method: "POST",
@@ -120,7 +190,7 @@ async function suggestParty(query: string): Promise<DaDataParty | null> {
     });
 
     if (!resp.ok) {
-      console.error(`[dadata] suggest HTTP ${resp.status}: ${await resp.text()}`);
+      console.warn(`[dadata] suggest request failed with HTTP ${resp.status}`);
       return null;
     }
 
@@ -130,7 +200,7 @@ async function suggestParty(query: string): Promise<DaDataParty | null> {
     }
     return data.suggestions[0].data as DaDataParty;
   } catch (e) {
-    console.error("[dadata] suggest error:", e);
+    console.error("[dadata] suggest request failed:", e instanceof Error ? e.name : "unknown error");
     return null;
   }
 }
@@ -149,10 +219,6 @@ async function findByIdParty(inn: string): Promise<DaDataParty | null> {
     "Accept": "application/json",
     "Authorization": `Token ${apiKey}`,
   };
-  if (process.env.DADATA_SECRET_KEY) {
-    headers["X-Secret"] = process.env.DADATA_SECRET_KEY;
-  }
-
   try {
     const resp = await fetch(DADATA_FIND_URL, {
       method: "POST",
@@ -162,7 +228,7 @@ async function findByIdParty(inn: string): Promise<DaDataParty | null> {
     });
 
     if (!resp.ok) {
-      console.error(`[dadata] findById HTTP ${resp.status}: ${await resp.text()}`);
+      console.warn(`[dadata] findById request failed with HTTP ${resp.status}`);
       return null;
     }
 
@@ -172,7 +238,7 @@ async function findByIdParty(inn: string): Promise<DaDataParty | null> {
     }
     return data.suggestions[0].data as DaDataParty;
   } catch (e) {
-    console.error("[dadata] findById error:", e);
+    console.error("[dadata] findById request failed:", e instanceof Error ? e.name : "unknown error");
     return null;
   }
 }
@@ -525,23 +591,18 @@ export async function suggestOrganizations(query: string): Promise<
     return [];
   }
 
-  const party = await suggestParty(query);
-  if (!party) return [];
-
-  // suggestParty returns a single best match; for real autocomplete we'd return multiple
-  return [
-    {
-      inn: party.inn,
-      ogrn: party.ogrn,
-      kpp: party.kpp,
-      name: party.name?.short || party.name?.full || "",
-      fullName: party.name?.full,
-      opfShort: party.opf?.short,
-      status: party.state?.status || "UNKNOWN",
-      managementName: party.management?.name,
-      legalAddress: party.address?.unrestricted_value || party.address?.value,
-    },
-  ];
+  const parties = await suggestPartyList(query, 5);
+  return parties.map((party) => ({
+    inn: party.inn,
+    ogrn: party.ogrn,
+    kpp: party.kpp,
+    name: party.name?.short || party.name?.full || "",
+    fullName: party.name?.full,
+    opfShort: party.opf?.short,
+    status: party.state?.status || "UNKNOWN",
+    managementName: party.management?.name,
+    legalAddress: party.address?.unrestricted_value || party.address?.value,
+  }));
 }
 
 /**
