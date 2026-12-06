@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type JSX } from "react";
 import Link from "next/link";
 import {
   AgentInterface,
@@ -19,7 +19,7 @@ const conditeraOpenUITheme = createTheme({
   textNeutralPrimary: "#292624",
 });
 
-export function OpenUIAssistant(): React.JSX.Element {
+export function OpenUIAssistant(): JSX.Element {
   const user = useAppStore((state) => state.user);
 
   const llm = useMemo<ChatLLM>(() => ({
