@@ -82,11 +82,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const user = await getUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
-  const role = roleFor(user.roles);
-  if (!role) return NextResponse.json({ error: "Для этой роли адаптивное пространство пока недоступно" }, { status: 403 });
-
   const body = await request.json().catch(() => null) as { action?: unknown; widget?: unknown; widgets?: unknown; role?: unknown } | null;
   if (!body || typeof body.action !== "string") return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
+  const role = roleFor(user.roles, body.role);
+  if (!role) return NextResponse.json({ error: "Для этой роли адаптивное пространство пока недоступно" }, { status: 403 });
 
   if (body.action === "enable" || body.action === "disable") {
     const { error } = await supabaseAdmin.from("adaptive_profiles").upsert({
