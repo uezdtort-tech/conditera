@@ -25,7 +25,6 @@ import { getPool } from "@/lib/postgrest/pool";
 import { recordEvent } from "./events";
 import { emitEvent } from "@/lib/n8n";
 import { releaseOrderReservation, getActiveReservation } from "./capacity";
-import { sendNotification } from "@/lib/notifications";
 import {
   readyPhotoRequiredForCategory,
 } from "./lifecycle-config";
@@ -699,31 +698,8 @@ export async function applyOrderTransition(
     payload: { from, to: input.to, orderNumber: order!.number },
   });
 
-  // Уведомление существующим шаблоном (fail-safe)
-  if (def!.notification && def!.notify?.length) {
-    void (async () => {
-      try {
-        const targets: Array<{ userId: string; vars: Record<string, string> }> = [];
-        if (def!.notify!.includes("customer")) {
-          targets.push({ userId: order!.user_id, vars: { orderNumber: order!.number } });
-        }
-        if (def!.notify!.includes("confectioner") && order!.confectioner_id) {
-          targets.push({ userId: order!.confectioner_id, vars: { orderNumber: order!.number } });
-        }
-        for (const t of targets) {
-          await sendNotification({
-            userId: t.userId,
-            template: def!.notification as never,
-            vars: t.vars,
-            // metadata.orderId — переход к заказу из колокола уведомлений (ТЗ §10)
-            metadata: { orderId: input.orderId },
-          });
-        }
-      } catch (e) {
-        console.warn("[ops/lifecycle] notification failed:", (e as Error).message);
-      }
-    })();
-  }
+  // User notifications are created by the transactional domain-event worker.
+  // This keeps delivery durable and prevents best-effort side effects after COMMIT.
 
   return result;
 }
