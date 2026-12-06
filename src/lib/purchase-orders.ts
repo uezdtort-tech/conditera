@@ -532,8 +532,8 @@ export async function writeOffDeliveredOrder(
     if (reserved > 0) {
       const rel = await client.query(
         `UPDATE supplier_products
-            SET reserved_quantity = GREATEST(reserved_quantity - $2, 0), updated_at = NOW()
-          WHERE id = $1 RETURNING id`,
+            SET reserved_quantity = reserved_quantity - $2, updated_at = NOW()
+          WHERE id = $1 AND reserved_quantity >= $2 RETURNING id`,
         [it.product_id, reserved]
       );
       if (rel.rowCount === 0) {
@@ -642,7 +642,7 @@ export async function transitionPurchaseOrder(
     let confirmedSubtotal: number | null = null;
     if (action === "confirm" && params.confirmedItems?.length) {
       const items = await client.query(
-        `SELECT poi.id, poi.quantity, poi.unit_price, poi.line_total,
+        `SELECT poi.id, poi.product_id, poi.quantity, poi.unit_price, poi.line_total,
                 COALESCE((SELECT SUM(CASE m.type WHEN 'RESERVE' THEN m.quantity
                                                  WHEN 'RELEASE' THEN -m.quantity
                                                  WHEN 'OUT' THEN -m.quantity ELSE 0 END)
