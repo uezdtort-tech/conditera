@@ -16,6 +16,7 @@ import { GET } from "./route";
 
 describe("GET /api/organization/suggest", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.mocked(rateLimit).mockResolvedValue({ success: true, remaining: 10, resetAt: Date.now() + 60_000, retryAfterSec: 60 });
     vi.mocked(isDaDataConfigured).mockReturnValue(true);
     vi.mocked(suggestOrganizations).mockResolvedValue([{
