@@ -116,6 +116,13 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
                 <p className="mt-1 text-muted-foreground">До вашего согласия система не записывает сигналы интересов. При включении сохраняются только обезличенные категории действий — не поисковые фразы, не тексты диалогов и не платёжные данные. Настройку можно отключить в любой момент.</p>
               </div>
             </div>
+            {state.signals.trackedInLast30Days > 0 && (
+              <Button size="sm" variant="ghost" className="mt-2 h-8 px-2 text-xs text-muted-foreground" disabled={pending === "clear_history"} onClick={() => {
+                if (window.confirm("Удалить сохранённую историю интересов? Это действие нельзя отменить.")) void mutate("clear_history");
+              }}>
+                Очистить историю интересов
+              </Button>
+            )}
           </div>
         ) : (
           <div className="mt-5 space-y-5">
