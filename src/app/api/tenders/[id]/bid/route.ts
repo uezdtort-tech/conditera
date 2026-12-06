@@ -111,7 +111,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
       throw new HttpError(500, "Не удалось принять отклик");
     }
 
-    const accepted = data as { confectionerId?: string; price?: number } | null;
+    const accepted = data as { confectionerId?: string; confectionerUserId?: string; price?: number; negotiationId?: string; alreadyConverted?: boolean } | null;
     if (accepted?.confectionerId) {
       try {
         const { data: profile } = await supabaseAdmin
@@ -126,14 +126,37 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
             template: "NEW_MESSAGE",
             vars: {
               senderName: "Заказчик",
-              messagePreview: "Ваше предложение по тендеру принято. Заказчик свяжется с вами для оформления заказа.",
+              messagePreview: "Ваш отклик выбран заказчиком. Откройте переговоры, чтобы согласовать производственную спецификацию и подготовить заказ.",
             },
-            data: { tenderId, bidId: body.bidId, type: "tender_bid_accepted", price: accepted.price },
+            data: { tenderId, bidId: body.bidId, negotiationId: accepted.negotiationId, type: "tender_bid_selected", price: accepted.price },
           });
         }
       } catch (notificationError) {
         console.warn("[tenders/bid] acceptance notification failed:", notificationError instanceof Error ? notificationError.message : String(notificationError));
       }
+    }
+
+    // Покупателю показываем, что выбранное предложение перешло в обычный
+    // процесс переговоров. Это ещё не заказ и не платёж: кондитер должен
+    // согласовать спецификацию, затем покупатель подтверждает предложение.
+    try {
+      const { sendNotification } = await import("@/lib/notifications");
+      await sendNotification({
+        userId: user.userId,
+        template: "NEGOTIATION_RECEIVED",
+        vars: {
+          senderName: "Conditera",
+          messagePreview: "Исполнитель выбран. Переговоры доступны в разделе предложений; перед оплатой необходимо согласовать спецификацию.",
+        },
+        data: {
+          tenderId,
+          bidId: body.bidId,
+          negotiationId: accepted?.negotiationId,
+          type: "tender_award_negotiation_created",
+        },
+      });
+    } catch (notificationError) {
+      console.warn("[tenders/bid] buyer notification failed:", notificationError instanceof Error ? notificationError.message : String(notificationError));
     }
 
     return NextResponse.json({ success: true, accepted: data });
