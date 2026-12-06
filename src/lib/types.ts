@@ -60,7 +60,7 @@ export interface User {
 // Реквизиты юрлица для покупателя
 export interface UserLegalInfo {
   // Тип организации
-  type: "IP" | "OOO" | "PAO" | "NAO" | "FKUP" | "GUP" | "OTHER";
+  type: "SELF_EMPLOYED" | "IP" | "OOO" | "PAO" | "NAO" | "FKUP" | "GUP" | "OTHER";
   // Название
   companyName: string;
   fullName?: string; // полное наименование
@@ -142,6 +142,13 @@ export interface OrderNegotiation {
   quotedDeliveryCost: number;
   quotedPrepTime: string;
   quotedAt?: string;
+  /** Выбранный производственный товар и медиа-референсы переговоров. */
+  productionProductId?: string;
+  referenceMedia?: Array<{
+    id: string;
+    url: string;
+    kind: "customer_reference" | "builder_preview";
+  }>;
   // Согласование
   status: NegotiationStatus;
   customerResponse?: "approved" | "rejected";
@@ -394,6 +401,7 @@ export type ServiceCategory =
   | "animator_show" // шоу-программы
   | "animator_facepaint" // аквагрим
   | "animator_quest" // квесты
+  | "game_zone" // игровые зоны и интерактивные пространства
   | "photographer" // фотограф
   | "videographer" // видеограф
   | "music" // музыканты, диджей
@@ -447,6 +455,9 @@ export interface ServiceProduct {
   shopId: string;
   shopName: string;
   shopAvatar?: string;
+  /** Исполнители, площадки и оборудование, резервируемые одновременно. */
+  bookingResourceKey?: string;
+  bookingResourceKeys?: string[];
   title: string;
   description: string;
   category: ServiceCategory;

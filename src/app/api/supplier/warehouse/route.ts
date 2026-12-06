@@ -89,49 +89,61 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const errors = validateProduct(body);
     if (errors.length) return bad("Ошибки валидации", errors);
 
-    // Новый товар всегда создаётся черновиком — публикация отдельным действием.
-    const { data: item, error } = await supabaseAdmin
-      .from("supplier_products")
-      .insert({
-        supplier_id: user.id,
-        product_name: String(body.productName).trim(),
-        sku: body.sku?.trim() || null,
-        category: body.category ?? "other",
-        description: body.description?.trim() || null,
-        unit: body.unit ?? "piece",
-        quantity: Math.max(0, Number(body.quantity ?? 0)),
-        min_stock: Math.max(0, Number(body.minStock ?? 0)),
-        price: Math.max(0, Number(body.price ?? 0)),
-        cost_price: body.costPrice !== undefined ? Math.max(0, Number(body.costPrice)) : null,
-        producer: body.producer?.trim() || null,
-        brand: body.brand?.trim() || null,
-        min_order_qty: Math.max(1, Number(body.minOrderQty ?? 1)),
-        order_step: Math.max(1, Number(body.orderStep ?? 1)),
-        shelf_life_days: body.shelfLifeDays ?? null,
-        storage_conditions: body.storageConditions?.trim() || null,
-        delivery_region: body.deliveryRegion?.trim() || null,
-        image_url: body.imageUrl?.trim() || null,
-        status: "draft",
-        is_active: true,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      console.error("[supplier/warehouse] POST error:", error.message);
-      return bad("Ошибка создания товара", error.message, 500);
-    }
-
-    // Начальный остаток — движение IN.
-    const initialQty = Number(body.quantity ?? 0);
-    if (initialQty > 0) {
-      const pool = getPool();
-      await pool.query(
-        `INSERT INTO supplier_product_movements
-           (product_id, supplier_id, type, quantity, reason, created_by)
-         VALUES ($1,$2,'IN',$3,'Начальный остаток',$4)`,
-        [item.id, user.id, initialQty, user.id]
+    // Товар и начальное движение склада — одна транзакция.
+    // Раньше API мог создать товар, затем упасть при INSERT журнала:
+    // остаток оставался без аудируемого движения, а повтор запроса создавал дубль.
+    const pool = getPool();
+    const client = await pool.connect();
+    let item: Record<string, unknown>;
+    try {
+      await client.query("BEGIN");
+      const initialQty = Math.max(0, Number(body.quantity ?? 0));
+      const inserted = await client.query(
+        `INSERT INTO supplier_products
+           (supplier_id, product_name, sku, category, description, unit,
+            quantity, min_stock, price, cost_price, producer, brand,
+            min_order_qty, order_step, shelf_life_days, storage_conditions,
+            delivery_region, image_url, status, is_active)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'draft',true)
+         RETURNING *`,
+        [
+          user.id,
+          String(body.productName).trim(),
+          body.sku?.trim() || null,
+          body.category ?? "other",
+          body.description?.trim() || null,
+          body.unit ?? "piece",
+          initialQty,
+          Math.max(0, Number(body.minStock ?? 0)),
+          Math.max(0, Number(body.price ?? 0)),
+          body.costPrice !== undefined ? Math.max(0, Number(body.costPrice)) : null,
+          body.producer?.trim() || null,
+          body.brand?.trim() || null,
+          Math.max(1, Number(body.minOrderQty ?? 1)),
+          Math.max(1, Number(body.orderStep ?? 1)),
+          body.shelfLifeDays ?? null,
+          body.storageConditions?.trim() || null,
+          body.deliveryRegion?.trim() || null,
+          body.imageUrl?.trim() || null,
+        ]
       );
+      item = inserted.rows[0];
+      if (!item) throw new Error("supplier product insert returned no row");
+
+      if (initialQty > 0) {
+        await client.query(
+          `INSERT INTO supplier_product_movements
+             (product_id, supplier_id, type, quantity, reason, created_by)
+           VALUES ($1,$2,'IN',$3,'Начальный остаток',$4)`,
+          [String(item.id), user.id, initialQty, user.id]
+        );
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
 
     return NextResponse.json({ item });

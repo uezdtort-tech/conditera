@@ -82,9 +82,9 @@ function buildMinimalMp4(size = 1024) {
 
 /** CSRF double-submit: cookie csrf_token + заголовок x-csrf-token (одинаковое значение). */
 let CSRF = null;
-/** Случайный x-real-ip на прогон: анти-фрод логина лимитирует 20/час на IP,
- * что ломает многократные регрессионные прогоны с локальной машины. */
-const RUN_IP = `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
+/** Общая тестовая идентичность устройства для последовательных verifier-скриптов.
+ * Не меняем IP между сценариями: защита аккаунта должна видеть тот же девайс. */
+const RUN_IP = process.env.VERIFY_TEST_IP || "10.250.250.250";
 async function ensureCsrf() {
   if (CSRF) return CSRF;
   const res = await fetch(`${BASE}/api/csrf-token`, { headers: { "x-real-ip": RUN_IP } });
@@ -124,6 +124,8 @@ function shouldCheckCsrf(method) {
   return ["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase());
 }
 
+const sessionTokens = [];
+
 async function login(email) {
   await ensureCsrf();
   const res = await api("POST", "/api/auth/login", {
@@ -132,12 +134,15 @@ async function login(email) {
   if (res.status !== 200 || !res.json?.accessToken) {
     throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.json).slice(0, 200)}`);
   }
-  return res.json.accessToken;
+  const token = res.json.accessToken;
+  sessionTokens.push(token);
+  return token;
 }
 
 // ---------------------------------------------------------------------------
 
-const client = new Client({ connectionString: "postgresql://postgres@127.0.0.1:54329/conditera" });
+const PG_URL = process.env.PGURL || process.env.PG_URL || "postgresql://postgres@127.0.0.1:54330/conditera";
+const client = new Client({ connectionString: PG_URL });
 const createdProducts = []; // {id, storageRoot}
 
 async function main() {
@@ -167,6 +172,18 @@ async function main() {
   const productId = created.json?.product?.id;
   assert("товар создан, id получен", Boolean(productId));
   createdProducts.push({ id: productId, storageRoot: null });
+
+  // Публикуемый товар с положительным productionTimeHours обязан ссылаться
+  // на реальный рецепт. Берём детерминированный рецепт владельца из seed-данных.
+  const ownerRecipe = await client.query(
+    `SELECT id::text AS id FROM public.recipes
+      WHERE author_id = $1::uuid
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [OWNER_USER_ID]
+  );
+  assert("рецепт владельца доступен для публикации", ownerRecipe.rowCount === 1);
+  const recipeId = ownerRecipe.rows[0]?.id;
 
   // ─────────────────────────────────────────────────────────────────────────
   section("Фотографии: 1 → PASS, 10 → PASS, 11 → REJECT");
@@ -300,6 +317,7 @@ async function main() {
       minOrderQty: 2,
       customOrderAvailable: true,
       isAvailable: true,
+      recipeId,
       productionTimeHours: 48,
     };
     const patch = await api("PATCH", `/api/products/${productId}`, { token: owner, body: { ...card, status: "published" } });
@@ -421,6 +439,14 @@ async function main() {
 async function cleanup() {
   // Тестовые товары: строки БД (product_media каскадом) + файлы с диска
   try {
+    // Освобождаем демо-аккаунты после сценария: следующий E2E-контур
+    // не должен принимать оставшийся тестовый сеанс за передачу аккаунта.
+    for (const token of sessionTokens) {
+      const logout = await api("POST", "/api/auth/logout", { token }).catch(() => null);
+      if (logout && logout.status !== 200) {
+        console.warn("[verify] test session cleanup returned", logout.status);
+      }
+    }
     const ids = createdProducts.map((p) => p.id).filter(Boolean);
     if (ids.length > 0) {
       await client.query(`DELETE FROM products WHERE id = ANY($1)`, [ids]);

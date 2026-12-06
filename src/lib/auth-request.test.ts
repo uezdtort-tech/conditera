@@ -26,11 +26,14 @@ let auth: typeof import("@/lib/auth");
 beforeAll(async () => {
   process.env.JWT_SECRET = "unit-test-jwt-secret-at-least-32-characters";
 
-  mocked.from.mockImplementation(() => {
-    const result = mocked.results.shift() ?? { data: null, error: null };
+  mocked.from.mockImplementation((table: string) => {
+    const result = table === "user_sessions"
+      ? { data: { auth_method: "password" }, error: null }
+      : mocked.results.shift() ?? { data: null, error: null };
     const query: Record<string, unknown> = {};
     query.select = () => query;
     query.eq = () => query;
+    query.is = () => query;
     query.maybeSingle = () => Promise.resolve(result);
     query.then = (resolve: (value: QueryResult) => unknown, reject?: (reason: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject);
@@ -140,21 +143,25 @@ describe("getUserFromRequest — серверная проверка актуа�
       roles: ["CUSTOMER"],
       accountType: "individual",
     });
-    expect(mocked.from).toHaveBeenNthCalledWith(1, "profiles");
-    expect(mocked.from).toHaveBeenNthCalledWith(2, "user_roles");
+    expect(mocked.from.mock.calls.map(([table]) => table)).toEqual([
+      "user_sessions",
+      "profiles",
+      "user_roles",
+    ]);
   });
 
   it("отклоняет JWT, если профиль отсутствует", async () => {
     mocked.results.push({ data: null, error: null });
 
     await expect(auth.getUserFromRequest(await requestWithToken())).resolves.toBeNull();
-    expect(mocked.from).toHaveBeenCalledTimes(1);
+    expect(mocked.from.mock.calls.map(([table]) => table)).toEqual(["user_sessions", "profiles"]);
   });
 
   it("отклоняет запрос при ошибке чтения профиля", async () => {
     mocked.results.push({ data: null, error: { message: "database unavailable" } });
 
     await expect(auth.getUserFromRequest(await requestWithToken())).resolves.toBeNull();
+    expect(mocked.from.mock.calls.map(([table]) => table)).toEqual(["user_sessions", "profiles"]);
   });
 
   it("отклоняет пользователя с удалённым профилем", async () => {
@@ -171,7 +178,7 @@ describe("getUserFromRequest — серверная проверка актуа�
     });
 
     await expect(auth.getUserFromRequest(await requestWithToken())).resolves.toBeNull();
-    expect(mocked.from).toHaveBeenCalledTimes(1);
+    expect(mocked.from.mock.calls.map(([table]) => table)).toEqual(["user_sessions", "profiles"]);
   });
 
   it("отклоняет заблокированного пользователя", async () => {
@@ -187,7 +194,7 @@ describe("getUserFromRequest — серверная проверка актуа�
     });
 
     await expect(auth.getUserFromRequest(await requestWithToken())).resolves.toBeNull();
-    expect(mocked.from).toHaveBeenCalledTimes(1);
+    expect(mocked.from.mock.calls.map(([table]) => table)).toEqual(["user_sessions", "profiles"]);
   });
 
   it("отклоняет запрос при ошибке загрузки актуальных ролей", async () => {
@@ -207,5 +214,10 @@ describe("getUserFromRequest — серверная проверка актуа�
     );
 
     await expect(auth.getUserFromRequest(await requestWithToken())).resolves.toBeNull();
+    expect(mocked.from.mock.calls.map(([table]) => table)).toEqual([
+      "user_sessions",
+      "profiles",
+      "user_roles",
+    ]);
   });
 });

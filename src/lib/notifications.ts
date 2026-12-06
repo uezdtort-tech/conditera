@@ -11,8 +11,9 @@
  * Each user has NotificationPreferences controlling which channels are active
  * for which categories, with quiet hours and frequency caps.
  *
- * In dev (no SMTP/SMS keys), notifications are logged to console and saved
- * to DB with status='sent'. In prod, real providers are used.
+ * Notifications are persisted as queued records first. The database trigger
+ * creates a durable delivery job; /api/cron/notifications sends each channel
+ * asynchronously and retries failures. Provider stubs are dev-only.
  *
  * Безопасность:
  *   • Все запросы используют supabaseAdmin напрямую (обход RLS для системных нотификаций).
@@ -66,7 +67,8 @@ export type Template =
   | "PAYOUT_REJECTED"
   | "SUPPORT_REPLY"
   | "SIMPLEX_MESSAGE"
-  | "HOLIDAY_REMINDER";
+  | "HOLIDAY_REMINDER"
+  | "INVENTORY_LOW_STOCK";
 
 export type Channel = "email" | "sms" | "push" | "in_app" | "telegram";
 
@@ -127,7 +129,7 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     category: "orderUpdates",
     title: (v) => `Заказ #${v.orderNumber} подтверждён`,
     body: (v) =>
-      `${v.confectionerName} подтвердил заказ. Дата доставки: ${v.deliveryDate}.`,
+      `${v.confectionerName || "Кондитер"} подтвердил заказ.${v.deliveryDate ? ` Дата доставки: ${v.deliveryDate}.` : ""}`,
     defaultChannels: ["in_app", "push", "email", "sms"],
   },
   ORDER_STATUS_CHANGED: {
@@ -191,7 +193,7 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     category: "paymentUpdates",
     title: (v) => `Платёж ${v.amount} ₽ получен`,
     body: (v) =>
-      `Оплата по заказу #${v.orderNumber} подтверждена. Статус заказа: «Оплачен».`,
+      `Оплата по заказу #${v.orderNumber} подтверждена. Кондитер получил уведомление; после подтверждения заказ перейдёт к производству.`,
     defaultChannels: ["in_app", "push", "email"],
   },
   PAYMENT_PARTIAL: {
@@ -301,6 +303,13 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     title: () => `Профиль кондитера: нужна доработка`,
     body: (v) =>
       `Профиль не прошёл модерацию. Причина: ${v.reason || "не указана"}. Внесите правки и отправьте на проверку снова.`,
+    defaultChannels: ["in_app", "push", "email"],
+  },
+  INVENTORY_LOW_STOCK: {
+    category: "orderUpdates",
+    title: (v) => `Заканчиваются запасы: ${v.itemName}`,
+    body: (v) =>
+      `Остаток «${v.itemName}» — ${v.quantity} ${v.unit || "ед."}. Минимальный уровень: ${v.minQuantity} ${v.unit || "ед."}. Пополните склад перед следующими заказами.`,
     defaultChannels: ["in_app", "push", "email"],
   },
   SUPPLIER_SUBMITTED: {
@@ -422,6 +431,8 @@ interface SendInput {
    * НЕ передавать — каждое сообщение легитимно даёт своё уведомление.
    */
   dedupKey?: string;
+  /** When true, persistence errors propagate so a durable domain-event worker can retry. */
+  failOnPersistenceError?: boolean;
 }
 
 interface UserProfileRow {
@@ -500,11 +511,6 @@ export async function sendNotification(input: SendInput): Promise<{
     throw new Error(`User ${input.userId} not found`);
   }
 
-  const user = {
-    email: userRow.email || "",
-    phone: userRow.phone || null,
-    name: userRow.name || "",
-  };
   const prefs = coercePrefs(userRow.notify_prefs);
 
   const categoryEnabled = prefs[def.category] !== false;
@@ -598,15 +604,18 @@ export async function sendNotification(input: SendInput): Promise<{
         continue;
       }
       console.error("[notify] insert failed:", insertErr?.message);
+      if (input.failOnPersistenceError) {
+        // A critical outbox consumer must be able to retry when persistence fails.
+        throw new Error(`Не удалось поставить уведомление в очередь: ${insertErr?.message || "unknown database error"}`);
+      }
       continue;
     }
 
     notificationIds.push(notif.id);
 
-    if (!input.scheduledFor) {
-      // Deliver immediately
-      await deliverNotification(notif.id, channel, user);
-    }
+    // Delivery is intentionally asynchronous: the database trigger has already
+    // inserted a durable queue row in the same transaction as this notification.
+    // The authenticated worker applies retries without blocking the business request.
   }
 
   return { notificationIds };
@@ -660,11 +669,14 @@ export async function deliverNotification(
       .eq("id", notificationId);
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
+    const existingMetadata = notif.metadata && typeof notif.metadata === "object"
+      ? notif.metadata as Record<string, unknown>
+      : {};
     await supabaseAdmin
       .from("notifications")
       .update({
         status: "failed",
-        metadata: { error: errMsg.slice(0, 500) },
+        metadata: { ...existingMetadata, error: errMsg.slice(0, 500) },
       })
       .eq("id", notificationId);
     console.error(`[notify] delivery failed for ${notificationId} via ${channel}:`, errMsg);
@@ -764,15 +776,41 @@ async function deliverEmail(
     console.info(`[notify:email] (skip — no email)`);
     return;
   }
-  // SMTP via nodemailer; configure via SMTP_URL env
-  if (!process.env.SMTP_URL) {
+  // Accept both a complete SMTP_URL and the canonical SMTP_HOST/PORT/USER/PASSWORD
+  // variables used by the production Compose runtime and GoTrue.
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUrl = process.env.SMTP_URL?.trim();
+  if (!smtpUrl && !smtpHost) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SMTP is not configured: set SMTP_URL or SMTP_HOST");
+    }
     console.info(`[notify:email] (dev) → to=${to} subject="${subject}"`);
     console.info(`[notify:email] body: ${body.slice(0, 200)}`);
     return;
   }
-  // Prod: import nodemailer dynamically and send
+
   const nodemailer = await import("nodemailer");
-  const transporter = nodemailer.createTransport(process.env.SMTP_URL);
+  const port = Number(process.env.SMTP_PORT || 587);
+  const secure = process.env.SMTP_SECURE === "true" || port === 465;
+  const auth = process.env.SMTP_USER && process.env.SMTP_PASSWORD
+    ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+    : undefined;
+  const transporter = nodemailer.createTransport(
+    smtpUrl || {
+      host: smtpHost,
+      port,
+      secure,
+      ...(auth ? { auth } : {}),
+      tls: {
+        rejectUnauthorized:
+          process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "false" &&
+          process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "0",
+      },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    }
+  );
   await transporter.sendMail({
     from: process.env.SMTP_FROM || "Кондитера <noreply@conditera.ru>",
     to,

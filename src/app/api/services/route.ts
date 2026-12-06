@@ -222,6 +222,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ? (body.service_format as string)
       : "travel";
 
+    const rawResourceKeys = Array.isArray(body.booking_resource_keys)
+      ? body.booking_resource_keys
+      : typeof body.booking_resource_key === "string" && body.booking_resource_key.trim()
+        ? [body.booking_resource_key]
+        : [];
+    const bookingResourceKeys = [...new Set(rawResourceKeys
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => value.trim())
+      .filter(Boolean))];
+    if (bookingResourceKeys.length > 10 || bookingResourceKeys.some((key) => key.length > 120)) {
+      return NextResponse.json({ error: "Можно указать до 10 ресурсов длиной не более 120 символов каждый" }, { status: 422 });
+    }
+    const bookingResourceKey = bookingResourceKeys[0] ?? "";
+
     const description =
       typeof body.description === "string" && body.description.length <= MAX_DESCRIPTION
         ? body.description.trim()
@@ -246,6 +260,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       age_min: typeof body.age_min === "number" ? Math.round(body.age_min) : null,
       age_max: typeof body.age_max === "number" ? Math.round(body.age_max) : null,
       city: typeof body.city === "string" ? body.city.trim() : null,
+      booking_resource_key: bookingResourceKey || null,
+      booking_resource_keys: bookingResourceKeys,
       service_format: serviceFormat,
       images: Array.isArray(body.images)
         ? body.images.filter((i) => typeof i === "string").slice(0, 10)

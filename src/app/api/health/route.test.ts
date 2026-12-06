@@ -47,9 +47,12 @@ const REQUIRED_ENV_KEYS = [
 ];
 
 const savedEnv: Record<string, string | undefined> = {};
+let savedInternalUrl: string | undefined;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  savedInternalUrl = process.env.SUPABASE_INTERNAL_URL;
+  process.env.SUPABASE_INTERNAL_URL = "http://supabase.test";
   for (const key of REQUIRED_ENV_KEYS) {
     savedEnv[key] = process.env[key];
     process.env[key] = `test-presence-${key.toLowerCase()}`;
@@ -65,6 +68,8 @@ afterEach(() => {
     if (savedEnv[key] === undefined) delete process.env[key];
     else process.env[key] = savedEnv[key];
   }
+  if (savedInternalUrl === undefined) delete process.env.SUPABASE_INTERNAL_URL;
+  else process.env.SUPABASE_INTERNAL_URL = savedInternalUrl;
 });
 
 async function callGet() {

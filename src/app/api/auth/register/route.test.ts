@@ -73,6 +73,12 @@ vi.mock("@/lib/supabase/admin", () => ({
       admin: {
         // Ленивые ссылки (factory vi.mock хойстится выше const-объявлений)
         createUser: (...args: unknown[]) => createUserMock(...args),
+        generateLink: (...args: unknown[]) => createUserMock(...args),
+        updateUserById: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
+        getUserById: vi.fn().mockResolvedValue({
+          data: { user: { email_confirmed_at: null } },
+          error: null,
+        }),
         deleteUser: (...args: unknown[]) => deleteUserMock(...args),
       },
     },
@@ -110,7 +116,7 @@ vi.mock("@/lib/telegram-bot", () => ({
   sendToChannel: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/email", () => ({
-  sendTemplateEmail: vi.fn().mockResolvedValue(undefined),
+  sendTemplateEmail: vi.fn().mockResolvedValue({ success: true }),
 }));
 
 import { POST } from "./route";
@@ -207,7 +213,7 @@ describe("POST /api/auth/register — GoTrue обязателен", () => {
 
   it("GoTrue healthy → 201 needsConfirmation без app-токенов и cd_session", async () => {
     createUserMock.mockResolvedValue({
-      data: { user: { id: "00000000-0000-4000-8000-00000000000a" } },
+      data: { user: { id: "00000000-0000-4000-8000-00000000000a" }, properties: { hashed_token: "token-a" } },
       error: null,
     });
 
@@ -284,7 +290,7 @@ describe("POST /api/auth/register — GoTrue обязателен", () => {
     }
 
     createUserMock.mockResolvedValue({
-      data: { user: { id: "00000000-0000-4000-8000-00000000000b" } },
+      data: { user: { id: "00000000-0000-4000-8000-00000000000b" }, properties: { hashed_token: "token-b" } },
       error: null,
     });
     const ok = await withNodeEnv("production", () =>

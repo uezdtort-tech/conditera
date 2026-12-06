@@ -198,7 +198,7 @@ describe("payment/webhook: HTTP-контракт (регрессии владе�
     const res = await POST(
       makeRequest({
         event: "payment.succeeded",
-        object: { id: "pay-legacy", status: "succeeded", metadata: { orderId: UUID } },
+        object: { id: "pay-legacy", status: "succeeded", amount: { value: "2400.00", currency: "RUB" }, metadata: { orderId: UUID } },
       })
     );
 

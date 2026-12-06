@@ -11,7 +11,8 @@ const ORDER_ID = "33333333-3333-4333-8333-333333333301";
 const DELIVERY_ID = "44444444-4444-4444-8444-444444444401";
 
 (async () => {
-  const c = new Client({ connectionString: "postgresql://postgres@127.0.0.1:54329/conditera" });
+  const connectionString = process.env.PGURL || process.env.DATABASE_URL || "postgresql://postgres@127.0.0.1:54329/conditera";
+  const c = new Client({ connectionString });
   await c.connect();
 
   // 1) auth.users — копия строки customer с новым id/email
@@ -23,8 +24,8 @@ const DELIVERY_ID = "44444444-4444-4444-8444-444444444401";
     const s = src.rows[0];
     await c.query(
       `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password,
-        email_confirmed_at, created_at, updated_at, raw_user_meta_data)
-       VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now(), $7::jsonb)`,
+        email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, is_super_admin, created_at, updated_at, raw_user_meta_data)
+       VALUES ($1, $2, $3, $4, $5, $6, now(), '', '', '', '', COALESCE($8::jsonb, '{"provider":"email","providers":["email"]}'::jsonb), false, now(), now(), $7::jsonb)`,
       [
         COURIER_ID, s.instance_id, s.aud, s.role, "courier@demo.ru",
         s.encrypted_password, s.raw_user_meta_data ?? null,

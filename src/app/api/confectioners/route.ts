@@ -33,7 +33,9 @@ const PUBLIC_SELECT = `
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { searchParams } = new URL(request.url);
-    const city = searchParams.get("city");
+    // City filtering is explicit: public cards pass the selected city,
+    // while admin/inquiry/global lookups must still see every confectioner.
+    const city = searchParams.get("city")?.trim() || null;
     const sort = searchParams.get("sort") || "rating";
     const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10), 100);
     const verifiedOnly = searchParams.get("verified_only") !== "false";

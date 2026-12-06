@@ -791,6 +791,7 @@ export const SERVICE_CATEGORIES = [
   { slug: "masterclass", name: "Мастер-классы", icon: "🧑‍🍳", group: "Площадки и развлечения" },
   { slug: "trampoline", name: "Батуты и аттракционы", icon: "🤸", group: "Площадки и развлечения" },
   { slug: "kids_room", name: "Детские комнаты", icon: "🧸", group: "Площадки и развлечения" },
+  { slug: "game_zone", name: "Игровые зоны", icon: "🎮", group: "Площадки и развлечения" },
 ] as const;
 
 export const SERVICE_GROUPS = [

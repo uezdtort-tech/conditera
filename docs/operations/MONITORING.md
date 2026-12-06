@@ -55,7 +55,7 @@ curl -s https://<домен>/api/health        # {status, database, n8n, auth, v
 - **инциденты и история НЕ удаляются** — это реестр, владелец закрывает их через админ-панель (§4);
 - факт операции — в `maintenance_logs` (`DIAGNOSTICS_CLEANUP`, `deletedEvents`, `retentionDays`; сбой записи лога не ломает очистку); ответ 200 `{ok:true, deletedEvents, retentionDays}`.
 
-Триггер — шаг 2 `maintenance.yml` (ежедневно 04:00 UTC после бэкапа) — **READY FOR OWNER APPROVAL** (D-EXT-3). Тюнинг периода/ретеншна — D-EXT-8.
+Триггер — шаг 2 `maintenance.yml` (ежедневно 04:00 UTC после бэкапа). Endpoint отвечает HTTP 200 только после выгрузки всех пяти артефактов в S3 с read-after-write GET-проверкой каждого объекта (потоковая сверка SHA-256 и размера), проверки локального полного манифеста и контрольных сумм всех артефактов, проверки читаемости обоих tar.gz-хранилищ и успешного восстановления SQL-дампа на отдельном PG17-кластере со сверкой схемы и количества строк; иначе cron workflow падает. S3-копия подтверждается фактическим чтением обратно, а не только HTTP-ответом PUT. Тюнинг периода/ретеншна — D-EXT-8.
 
 ## 4. Ежедневный отчёт (`scripts/ops/daily-report.mjs`, §12)
 
@@ -82,5 +82,5 @@ curl -s https://<домен>/api/health        # {status, database, n8n, auth, v
 |---|---|---|---|
 | 03:00 | Playwright E2E (chromium-only) | e2e.yml | активен |
 | 04:00 | backup + diagnostics-cleanup (HTTP) | maintenance.yml | READY FOR OWNER APPROVAL (D-EXT-3) |
-| 04:00+ | restore-verify на staging host | maintenance.yml | READY FOR OWNER APPROVAL (D-EXT-1) |
+| 04:00 | S3 upload + isolated PostgreSQL 17 restore-verify (внутри backup endpoint до HTTP 200) | maintenance.yml → `/api/cron/backup` | включено в production success contract; требует S3 env + `BACKUP_RESTORE_PASSWORD` |
 | 06:00 (пример) | daily-report + `--notify` | crontab хоста | конфигурирует владелец |

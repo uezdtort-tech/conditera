@@ -926,6 +926,7 @@ export type Database = {
           is_submitted: boolean | null
           created_at: string | null
           updated_at: string | null
+          source_tender_id: string | null
         }
         Insert: {
           id?: string
@@ -946,6 +947,7 @@ export type Database = {
           is_submitted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
+          source_tender_id?: string | null
         }
         Update: {
           id?: string
@@ -4247,6 +4249,7 @@ export type Database = {
           event_type?: string
           risk_score?: number | null
           ip_address?: string | null
+          ip_hash?: string | null
           user_agent?: string | null
           fingerprint?: string | null
           details?: Json | null
@@ -4500,6 +4503,7 @@ export type Database = {
           closed_at: string | null
           created_at: string | null
           updated_at: string | null
+          source_tender_id: string | null
         }
         Insert: {
           id?: string
@@ -4524,6 +4528,7 @@ export type Database = {
           closed_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          source_tender_id?: string | null
         }
         Update: {
           id?: string
@@ -4548,6 +4553,7 @@ export type Database = {
           closed_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          source_tender_id?: string | null
         }
         Relationships: [
         ]
@@ -5491,8 +5497,14 @@ export type Database = {
           content_type: string
           content_id: string
           author_id: string | null
+          author_name: string | null
+          title: string | null
+          content: string | null
+          images: string[]
           auto_status: string | null
           auto_reason: string | null
+          auto_score: number
+          violations: string[]
           flagged_keywords: string[] | null
           manual_status: string | null
           moderated_by: string | null
@@ -5507,8 +5519,14 @@ export type Database = {
           content_type: string
           content_id: string
           author_id?: string | null
+          author_name?: string | null
+          title?: string | null
+          content?: string | null
+          images?: string[]
           auto_status?: string | null
           auto_reason?: string | null
+          auto_score?: number
+          violations?: string[]
           flagged_keywords?: string[] | null
           manual_status?: string | null
           moderated_by?: string | null
@@ -5523,8 +5541,14 @@ export type Database = {
           content_type?: string
           content_id?: string
           author_id?: string | null
+          author_name?: string | null
+          title?: string | null
+          content?: string | null
+          images?: string[]
           auto_status?: string | null
           auto_reason?: string | null
+          auto_score?: number
+          violations?: string[]
           flagged_keywords?: string[] | null
           manual_status?: string | null
           moderated_by?: string | null
@@ -5807,6 +5831,8 @@ export type Database = {
           accepted_at: string | null
           declined_at: string | null
           order_id: string | null
+          valid_until: string | null
+          source_tender_bid_id: string | null
           created_at: string | null
           updated_at: string | null
         }
@@ -5828,6 +5854,8 @@ export type Database = {
           accepted_at?: string | null
           declined_at?: string | null
           order_id?: string | null
+          valid_until?: string | null
+          source_tender_bid_id?: string | null
           created_at?: string | null
           updated_at?: string | null
         }
@@ -5849,6 +5877,8 @@ export type Database = {
           accepted_at?: string | null
           declined_at?: string | null
           order_id?: string | null
+          valid_until?: string | null
+          source_tender_bid_id?: string | null
           created_at?: string | null
           updated_at?: string | null
         }
@@ -6637,6 +6667,11 @@ export type Database = {
           message: string | null
           status: string
           responsesCount: number
+          guestCount: number | null
+          budget: number | null
+          deadline: string | null
+          city: string | null
+          category: string | null
           createdAt: string
           updatedAt: string
         }
@@ -6648,6 +6683,11 @@ export type Database = {
           message?: string | null
           status?: string
           responsesCount?: number
+          guestCount?: number | null
+          budget?: number | null
+          deadline?: string | null
+          city?: string | null
+          category?: string | null
           createdAt?: string
           updatedAt: string
         }
@@ -6659,10 +6699,62 @@ export type Database = {
           message?: string | null
           status?: string
           responsesCount?: number
+          guestCount?: number | null
+          budget?: number | null
+          deadline?: string | null
+          city?: string | null
           createdAt?: string
           updatedAt?: string
         }
         Relationships: [
+        ]
+      }
+      tender_bids: {
+        Row: {
+          id: string
+          tenderId: string
+          confectionerId: string
+          price: number
+          message: string | null
+          status: string
+          createdAt: string
+          updatedAt: string
+        }
+        Insert: {
+          id?: string
+          tenderId: string
+          confectionerId: string
+          price: number
+          message?: string | null
+          status?: string
+          createdAt?: string
+          updatedAt?: string
+        }
+        Update: {
+          id?: string
+          tenderId?: string
+          confectionerId?: string
+          price?: number
+          message?: string | null
+          status?: string
+          createdAt?: string
+          updatedAt?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tender_bids_tenderId_fkey"
+            columns: ["tenderId"]
+            isOneToOne: false
+            referencedRelation: "price_inquiries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tender_bids_confectionerId_fkey"
+            columns: ["confectionerId"]
+            isOneToOne: false
+            referencedRelation: "confectioners"
+            referencedColumns: ["id"]
+          }
         ]
       }
       product_attributes: {
@@ -10109,6 +10201,14 @@ export type Database = {
     Views: {
     }
     Functions: {
+      accept_tender_bid: {
+        Args: {
+          p_tender_id: string
+          p_bid_id: string
+          p_actor_user_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       AccountType: AccountType

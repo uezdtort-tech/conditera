@@ -31,8 +31,8 @@ async function seedUser(email, role, name) {
   const hashRes = await seedPool.query("SELECT password_hash FROM profiles WHERE email='confectioner@demo.ru' LIMIT 1");
   const passwordHash = hashRes.rows[0]?.password_hash;
   await seedPool.query(
-    `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
-     VALUES ($1,$2,$3,NOW(),jsonb_build_object('name',$4::text,'role',$5::text),NOW(),NOW())
+    `INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, confirmation_token, recovery_token, email_change_token, email_change, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at)
+     VALUES ($1, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', $2, $3, NOW(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('name',$4::text,'role',$5::text), false, NOW(), NOW())
      ON CONFLICT (id) DO NOTHING`,
     [id, email, passwordHash, name, role]
   );
@@ -188,6 +188,19 @@ async function main() {
   });
   check("товар создан (draft)", r.status === 200 && r.json?.item?.status === "draft", JSON.stringify(r.json).slice(0, 150));
   const productId = r.json?.item?.id;
+
+  // Начальный физический остаток обязан иметь парное движение IN.
+  const openingMovement = await seedPool.query(
+    `SELECT quantity FROM supplier_product_movements
+      WHERE product_id = $1 AND supplier_id = $2 AND type = 'IN'
+        AND reason = 'Начальный остаток'`,
+    [productId, submittedItem.userId]
+  );
+  check(
+    "начальный остаток зафиксирован движением IN в журнале",
+    openingMovement.rows.length === 1 && Number(openingMovement.rows[0].quantity) === 10,
+    JSON.stringify(openingMovement.rows)
+  );
 
   // Публикация до одобрения была бы 403 — поставщик уже approved.
   r = await sup.csrf("/api/supplier/warehouse", { method: "PATCH", body: { id: productId, action: "publish" } });

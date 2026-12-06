@@ -2,7 +2,7 @@
 # scripts/init-db.sh — Инициализация БД для локальной разработки.
 #
 # Использование:
-#   ./scripts/init-db.sh                — Docker: PostgreSQL 18 (порт 5433) + Redis + Meilisearch
+#   ./scripts/init-db.sh                — Docker: PostgreSQL 17 (порт 5433) + Redis + Meilisearch
 #   ./scripts/init-db.sh supabase       — Docker: полный Supabase stack (порт 5432)
 #   ./scripts/init-db.sh pglite         — Локально без Docker (PGlite WASM, в /db/pglite-dev)
 #   ./scripts/init-db.sh pglite-reset   — То же, но с удалением старого PGlite-файла
@@ -63,7 +63,7 @@ if [ "$MODE" = "supabase" ]; then
   WAIT_TIME=15
   CONTAINER_NAME="supabase-db"
 else
-  echo "→ Запуск PostgreSQL 18 через docker-compose.dev.yml..."
+  echo "→ Запуск PostgreSQL 17 через docker-compose.dev.yml..."
   docker-compose -f docker-compose.dev.yml up -d db-dev
   DB_HOST="localhost"
   DB_PORT="5433"

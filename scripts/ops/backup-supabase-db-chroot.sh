@@ -29,7 +29,7 @@ mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 rm -f "$TMP_PATH"
 
-PG_CHROOT=(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"; exec /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0' sh)
+PG_CHROOT=(docker exec "$CONTAINER" sh -c 'export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"; exec /usr/local/lib/supabase-runtime-poc/run-chroot.sh postgres 0:0 "$@"' sh)
 SERVER_VERSION="$("${PG_CHROOT[@]}" /usr/bin/psql -X -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -Atqc "SHOW server_version" 2>/dev/null)" \
   || fail "cannot query PostgreSQL server version"
 PG_DUMP_VERSION="$("${PG_CHROOT[@]}" /usr/bin/pg_dump --version 2>/dev/null)" \

@@ -4,21 +4,25 @@
  * Auto-complete organization name/INN through DaData.
  * Returns up to 5 matches with INN, OGRN, name, address — for form auto-fill.
  *
- * Auth: any authenticated user.
+ * Public registry lookup for registration; protected by per-IP rate limiting.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { getUserFromRequest } from "@/lib/auth";
+import { rateLimit, getClientIP } from "@/lib/rate-limit";
 import { suggestOrganizations, isDaDataConfigured } from "@/lib/dadata";
 
 export async function GET(req: NextRequest) {
   try {
-    const payload = await getUserFromRequest(req);
-    if (!payload) {
-      return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
-    }
-
     const { searchParams } = new URL(req.url);
-    const q = searchParams.get("q") || "";
+    const q = (searchParams.get("q") || "").trim();
+    if (q.length > 200) return NextResponse.json({ error: "Слишком длинный запрос" }, { status: 400 });
+
+    const limit = await rateLimit({ key: `dadata-party:${getClientIP(req)}`, limit: 30, windowMs: 60_000 });
+    if (!limit.success) {
+      return NextResponse.json({ error: "Слишком много запросов к поиску организаций" }, {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSec) },
+      });
+    }
 
     if (q.length < 2) {
       return NextResponse.json({ suggestions: [] });

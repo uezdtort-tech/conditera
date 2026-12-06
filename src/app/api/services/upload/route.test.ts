@@ -40,7 +40,7 @@ import { POST } from "./route";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES, OVERSIZE_UPLOAD_MESSAGE } from "@/lib/upload-service";
 
 const DEMO_USER = { id: "confectioner-uuid", roles: ["CONFECTIONER"], email: "test@test.local" };
-const MOCK_URL = "/storage/v1/object/public/media/services/00000000-0000-4000-8000-000000000000.png";
+const MOCK_URL = "/storage/v1/object/public/media/confectioner-uuid/services/00000000-0000-4000-8000-000000000000.png";
 
 // --- Multipart-хелперы (raw bytes — без зависимости от jsdom FormData) ---
 
@@ -144,7 +144,7 @@ describe("POST /api/services/upload — oversized-payload контракт (DEV-
     expect(await res.json()).toEqual({ urls: [MOCK_URL] });
     expect(uploadMock).toHaveBeenCalledTimes(1);
     const [filePath] = uploadMock.mock.calls[0];
-    expect(String(filePath)).toMatch(/^services\/[0-9a-f-]{36}\.png$/);
+    expect(String(filePath)).toMatch(/^confectioner-uuid\/services\/[0-9a-f-]{36}\.png$/);
   });
 
   it("мусор без Content-Length (text/plain) → 400 BAD_REQUEST (форма ответа сохранена)", async () => {

@@ -66,7 +66,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // каталог: <ownerType>/<category> для изоляции по типу владельца
       const url = await saveUploadedFile(
         file,
-        ownerType ? `${ownerType}/${category}` : category
+        ownerType ? `${ownerType}/${category}` : category,
+        user.id
       );
       return NextResponse.json({ url }, { status: 201 });
     } catch (err) {

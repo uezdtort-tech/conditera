@@ -35,17 +35,30 @@ export const isLocalE2EPaymentStubEnabled = (): boolean => {
   return allowed;
 };
 
+// Явный режим обновления: сайт и оформление заказов доступны, но реальные
+// списания выключены. Все платежи остаются pending; подтверждение оплаты
+// возможно только после включения реального провайдера и webhook.
+export const isPaymentStubModeEnabled = (): boolean =>
+  process.env.PAYMENT_MODE === "STUB";
+
 // Проверка, настроена ли YooKassa
 // P3: «test_shop»/«test_secret» — это mock-заглушка, реальные платежи не пройдут.
 export const isYookassaConfigured = (): boolean => {
-  return (
+  if (isPaymentStubModeEnabled()) return false;
+  const hasCredentials =
     !!YOOKASSA_SHOP_ID &&
     !!YOOKASSA_SECRET_KEY &&
     YOOKASSA_SHOP_ID !== "test_shop" &&
     YOOKASSA_SECRET_KEY !== "test_secret" &&
     !YOOKASSA_SHOP_ID.startsWith("CHANGE_ME") &&
-    !YOOKASSA_SECRET_KEY.startsWith("CHANGE_ME")
-  );
+    !YOOKASSA_SECRET_KEY.startsWith("CHANGE_ME");
+
+  // Production must never treat a test-mode or arbitrary non-live key as an
+  // active payment provider, even if the deployment preflight was bypassed.
+  const productionKeyIsLive =
+    process.env.NODE_ENV !== "production" || YOOKASSA_SECRET_KEY.startsWith("live_");
+
+  return hasCredentials && productionKeyIsLive;
 };
 
 // Basic auth header для YooKassa

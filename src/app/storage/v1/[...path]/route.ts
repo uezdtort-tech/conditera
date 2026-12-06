@@ -3,6 +3,7 @@
  *
  * Покрывает фактическое использование supabase-js storage в проекте:
  *   • upload(path, file, {contentType})      → PUT/POST /storage/v1/object/{bucket}/{path}
+ *     принимает как raw binary, так и multipart/form-data от supabase-js (Node File).
  *   • getPublicUrl(path)                     → GET /storage/v1/object/public/{bucket}/{path}
  *   • remove(paths)                          → DELETE /storage/v1/object/{bucket}/{path}
  * Файлы лежат в <project>/upload/storage/{bucket}/{path}; метаданные — в
@@ -14,6 +15,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { getPool } from "@/lib/postgrest/pool";
 import { resolveClaims } from "@/lib/postgrest/jwt";
+import { isLocalSupabaseShimAllowed } from "@/lib/supabase/local-shim";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,6 +58,17 @@ async function objectRow(bucket: string, objectPath: string, size: number, mime:
 }
 
 async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
+  // Production Storage API is routed by Caddy to the real single-container
+  // Supabase runtime at /api/storage/v1. This local filesystem shim must not
+  // be reachable at /storage/v1 in production: it does not implement the full
+  // Supabase Storage RLS/signing contract and would otherwise be a policy bypass.
+  if (!isLocalSupabaseShimAllowed()) {
+    return NextResponse.json(
+      { code: "NOT_FOUND", message: "Storage endpoint not found" },
+      { status: 404 }
+    );
+  }
+
   const { path: rawPath } = await ctx.params;
   const segments = (rawPath ?? []).map((s) => {
     try {
@@ -82,7 +95,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
     let absPath: string;
     try {
       objectPath = objectParts.join("/");
-      absPath = path.join(UPLOAD_ROOT, safeJoin([bucket, ...objectParts]));
+      absPath = path.join(/* turbopackIgnore: true */ UPLOAD_ROOT, safeJoin([bucket, ...objectParts]));
     } catch {
       return NextResponse.json({ code: "BAD_PATH", message: "Unsafe object path" }, { status: 400 });
     }
@@ -94,7 +107,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
           return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required for non-public objects" }, { status: 401 });
         }
       }
-      const data = await fs.readFile(absPath);
+      const data = await fs.readFile(/* turbopackIgnore: true */ absPath);
       const ext = path.extname(absPath).toLowerCase();
       const mime = MIME[ext] || "application/octet-stream";
       return new NextResponse(isPublicRead || req.method === "GET" ? new Uint8Array(data) : null, {
@@ -108,11 +121,36 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       if (claims.role === "anon") {
         return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required to upload" }, { status: 401 });
       }
-      const buf = Buffer.from(await req.arrayBuffer());
-      await fs.mkdir(path.dirname(absPath), { recursive: true });
-      await fs.writeFile(absPath, buf);
       const ext = path.extname(absPath).toLowerCase();
-      const mime = req.headers.get("content-type")?.split(";")[0] || MIME[ext] || "application/octet-stream";
+      const requestContentType = req.headers.get("content-type") || "";
+      let buf: Buffer;
+      let mime: string;
+
+      if (/^multipart\/form-data(?:;|$)/i.test(requestContentType)) {
+        // supabase-js sends Node File uploads as multipart with cacheControl
+        // metadata and the binary part under an empty field name. Persist only
+        // the file bytes; writing the whole envelope corrupts the stored image.
+        const form = await req.formData();
+        const filePart =
+          form.get("") ??
+          form.get("file") ??
+          Array.from(form.values()).find((part) => typeof part !== "string");
+        if (!filePart || typeof filePart === "string") {
+          return NextResponse.json(
+            { code: "BAD_MULTIPART", message: "Multipart upload is missing a file part" },
+            { status: 400 }
+          );
+        }
+        buf = Buffer.from(await filePart.arrayBuffer());
+        mime = filePart.type || MIME[ext] || "application/octet-stream";
+      } else {
+        // Browser/raw binary clients send the file bytes directly.
+        buf = Buffer.from(await req.arrayBuffer());
+        mime = requestContentType.split(";")[0] || MIME[ext] || "application/octet-stream";
+      }
+
+      await fs.mkdir(/* turbopackIgnore: true */ path.dirname(absPath), { recursive: true });
+      await fs.writeFile(/* turbopackIgnore: true */ absPath, buf);
       await objectRow(bucket, objectPath, buf.length, mime);
       return NextResponse.json({ Key: `${bucket}/${objectPath}`, Id: `${bucket}/${objectPath}`, path: objectPath, fullPath: `${bucket}/${objectPath}` }, { status: 200 });
     }
@@ -123,7 +161,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
         return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required to delete" }, { status: 401 });
       }
       try {
-        await fs.unlink(absPath);
+        await fs.unlink(/* turbopackIgnore: true */ absPath);
       } catch {
         /* уже нет — ок для идемпотентности */
       }

@@ -61,18 +61,20 @@ export function ImageUploader({
           continue;
         }
 
-        // В реальном приложении — POST на /api/upload
-        // const formData = new FormData();
-        // formData.append("file", file);
-        // formData.append("category", category);
-        // const res = await csrfFetch("/api/upload", { method: "POST", body: formData });
-        // const data = await res.json();
-        // if (!data.success) throw new Error(data.error);
-        // uploadedUrls.push(data.url);
-
-        // Демо: используем URL.createObjectURL для превью
-        const demoUrl = URL.createObjectURL(file);
-        uploadedUrls.push(demoUrl);
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("category", category);
+        const response = await csrfFetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const payload = await response.json().catch(() => null) as
+          | { url?: string; message?: string; error?: string }
+          | null;
+        if (!response.ok || !payload?.url) {
+          throw new Error(payload?.message || payload?.error || "Не удалось сохранить изображение");
+        }
+        uploadedUrls.push(payload.url);
       }
 
       if (uploadedUrls.length > 0) {
@@ -84,7 +86,7 @@ export function ImageUploader({
         toast.success(`Загружено: ${uploadedUrls.length} из ${fileArray.length}`);
       }
     } catch (err) {
-      toast.error("Ошибка загрузки");
+      toast.error(err instanceof Error ? err.message : "Ошибка загрузки");
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";

@@ -92,6 +92,7 @@ function makeBuilder(table: string): unknown {
 }
 
 vi.mock("@/lib/supabase/admin", () => ({
+  isAdminConfigured: () => false,
   supabaseAdmin: {
     from: (table: string) => makeBuilder(table),
   },
@@ -109,6 +110,7 @@ vi.mock("@/lib/rate-limit", () => ({
 
 vi.mock("@/lib/yookassa", () => ({
   isYookassaConfigured: () => false,
+  isLocalE2EPaymentStubEnabled: () => false,
   createPayment: vi.fn(),
 }));
 

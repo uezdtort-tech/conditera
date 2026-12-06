@@ -20,7 +20,7 @@ import type { AiSearchFilters } from "@/lib/ai-search-types";
 import { CATEGORIES } from "@/lib/mock-data";
 import { useLiveProducts } from "@/lib/supabase/use-marketplace";
 import { isDemoVitrineMode, selectVitrineProducts } from "@/lib/vitrine-products";
-import { productMatchesPaymentFilter, PAYMENT_METHOD_INFO } from "@/lib/finance";
+import { productMatchesPaymentFilter, PAYMENT_METHOD_INFO, confectionerServesCity } from "@/lib/finance";
 import type { PaymentFilterOption } from "@/lib/types";
 import {
   parseQueryIntent,
@@ -63,6 +63,8 @@ export function CatalogPage() {
   const storeProducts = useAppStore((s) => s.products);
   const confectioners = useAppStore((s) => s.confectioners);
   const nav = useAppStore((s) => s.nav);
+  const userCity = useAppStore((s) => s.userCity);
+  const searchCities = useAppStore((s) => s.searchCities) ?? [];
 
   // ZV31-017: витрина рендерит только live-данные /api/products.
   // Mock-товары из store больше не показываются (demo-escape-hatch —
@@ -235,6 +237,15 @@ export function CatalogPage() {
         selectedConfectioners.includes(p.confectionerId)
       );
     }
+    const targetCities = Array.from(new Set([userCity, ...searchCities].filter((value): value is string => Boolean(value))));
+    if (targetCities.length > 0) {
+      result = result.filter((product) => {
+        const confectioner = confectioners.find((item) => item.id === product.confectionerId);
+        // Если live-витрина не вернула карточку исполнителя, не скрываем товар
+        // целиком: фильтр применяется к товарам с известной географией продавца.
+        return !confectioner || targetCities.some((city) => confectionerServesCity(confectioner, city));
+      });
+    }
     if (onlyHit) result = result.filter((p) => p.isHit || p.isPopular);
     if (minRating > 0) result = result.filter((p) => p.rating >= minRating);
     // Фильтр по способу оплаты
@@ -245,7 +256,7 @@ export function CatalogPage() {
       });
     }
     return result;
-  }, [products, searchQuery, activeCategory, priceRange, selectedConfectioners, onlyHit, paymentFilters, tasteFilters, minRating, confectioners, sortBy, aiServings, aiKeywords, aiExclude, maxPrice, occasion, restrictions, servingsMin]);
+  }, [products, searchQuery, activeCategory, priceRange, selectedConfectioners, onlyHit, paymentFilters, tasteFilters, minRating, confectioners, sortBy, aiServings, aiKeywords, aiExclude, maxPrice, occasion, restrictions, servingsMin, userCity, searchCities]);
 
   // Честные состояния витрины (по образцу recipes-catalog / корзины):
   //   loading → skeleton; ошибка → сообщение + «Повторить»;
@@ -612,11 +623,12 @@ export function CatalogPage() {
   );
 
   return (
-    <div className="container mx-auto px-4 py-6 lg:py-10">
+    <div className="marketplace-catalog container mx-auto px-4 py-8 lg:py-12">
       <Breadcrumbs items={[{ label: "Каталог" }]} />
       {/* Header */}
-      <div className="mb-6">
-        <h1 className="fade-up font-display text-2xl lg:text-3xl font-bold mb-2">
+      <div className="marketplace-catalog-heading mb-8">
+        <p className="marketplace-kicker mb-2">ВИТРИНА АВТОРСКИХ ДЕСЕРТОВ</p>
+        <h1 className="fade-up font-display text-3xl lg:text-5xl font-bold mb-3">
           Каталог кондитерских изделий
         </h1>
         <p className="text-muted-foreground">
@@ -628,7 +640,7 @@ export function CatalogPage() {
 
       {/* Search bar — P2 §20: на мобильном поиск сверху на всю ширину,
           сортировка и фильтры — второй строкой */}
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="marketplace-search-panel flex flex-wrap items-center gap-3 mb-7 rounded-2xl border border-border/70 bg-card p-3 sm:p-4 shadow-sm">
         <div className="relative w-full sm:w-auto sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -659,8 +671,9 @@ export function CatalogPage() {
         </Select>
         <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
           <SheetTrigger asChild>
-            <Button variant="outline" className="lg:hidden shrink-0">
-              <SlidersHorizontal className="h-4 w-4" />
+            <Button variant="outline" className="lg:hidden shrink-0 h-11 px-4">
+              <SlidersHorizontal className="h-4 w-4 mr-2" />
+              Фильтры
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="w-80 p-4 overflow-y-auto">
@@ -722,7 +735,7 @@ export function CatalogPage() {
       </div>
 
       {/* P2 §5: «Помочь выбрать» — рядом с уточнением через ИИ; обычный путь не спрятан */}
-      <Card className="p-3 mb-4 border-primary/20">
+      <Card className="marketplace-search-panel p-4 mb-5 border-border/70">
         <div className="flex flex-col sm:flex-row items-stretch gap-2">
           <div className="flex-1 min-w-0">
             <AiSmartSearch variant="compact" onApplyFilters={applyAiFilters} />
@@ -789,7 +802,7 @@ export function CatalogPage() {
         <div aria-busy={isInitialLoading || undefined}>
           {isInitialLoading ? (
             <div
-              className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-5"
+              className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
               role="status"
               aria-label="Загрузка каталога"
             >
@@ -852,7 +865,7 @@ export function CatalogPage() {
               </Button>
             </Card>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
               {filtered.map((p) => (
                 <ProductCard
                   key={p.id}

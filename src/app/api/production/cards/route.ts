@@ -130,9 +130,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "title обязателен (1..200 символов)" }, { status: 422 });
     }
 
-    // --- product_id (опционален; 1:1 по частичному UNIQUE(owner,product)) ---
+    // --- product_id: привязка разрешена только к товару текущего владельца ---
+    if (body.product_id !== undefined && body.product_id !== null && !isUuid(body.product_id)) {
+      return NextResponse.json({ error: "product_id должен быть uuid или null" }, { status: 422 });
+    }
     const productId = isUuid(body.product_id) ? (body.product_id as string).trim() : null;
     if (productId) {
+      const { data: product, error: productErr } = await supabaseAdmin
+        .from("products")
+        .select("id, confectioner_id")
+        .eq("id", productId)
+        .maybeSingle();
+      if (productErr) {
+        console.error("[production/cards] product ownership lookup failed:", productErr.message);
+        return NextResponse.json({ error: "Ошибка проверки владельца товара" }, { status: 500 });
+      }
+      if (!product || (product as { confectioner_id: string | null }).confectioner_id !== user.id) {
+        return NextResponse.json({ error: "Можно привязать только собственный товар" }, { status: 422 });
+      }
+
       const { data: dup, error: dupErr } = await supabaseAdmin
         .from("recipe_production_cards")
         .select("id")

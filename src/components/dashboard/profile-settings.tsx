@@ -13,7 +13,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/lib/store";
-import { serverLogout } from "@/lib/api-client";
+import { serverLogout, csrfFetch, getSessionAuthHeaders } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -44,6 +44,28 @@ interface NotificationPrefs {
   push: boolean;
   telegram: boolean;
   sms: boolean;
+}
+
+interface ActiveSession {
+  id: string;
+  auth_method: string;
+  user_agent: string | null;
+  ip_address: string | null;
+  device_label: string | null;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  isCurrent: boolean;
+}
+
+interface SecurityEvent {
+  id: string;
+  event_type: string;
+  severity: "info" | "warning" | "critical";
+  ip_address: string | null;
+  user_agent: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
 }
 
 interface ProfileSettingsProps {
@@ -93,6 +115,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
   const uploadAvatar = useUploadAvatar();
 
   // Локальное состояние формы
+  const [profileLoading, setProfileLoading] = React.useState(true);
   const [name, setName] = React.useState(user?.name || "");
   const [phone, setPhone] = React.useState(user?.phone || "");
   const [bio, setBio] = React.useState((user as { bio?: string })?.bio || "");
@@ -119,6 +142,119 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
 
   // Удаление аккаунта
   const [deleteConfirm, setDeleteConfirm] = React.useState("");
+
+  // Активные устройства и журнал безопасности аккаунта.
+  const [activeSessions, setActiveSessions] = React.useState<ActiveSession[]>([]);
+  const [securityEvents, setSecurityEvents] = React.useState<SecurityEvent[]>([]);
+  const [securityLoading, setSecurityLoading] = React.useState(false);
+  const [securityError, setSecurityError] = React.useState<string | null>(null);
+  const [revokingSession, setRevokingSession] = React.useState<string | null>(null);
+
+  // Загружаем канонический профиль с сервера: dashboard-store содержит
+  // неполный набор полей и может гидратироваться позже, чем эта вкладка.
+  React.useEffect(() => {
+    const controller = new AbortController();
+    setProfileLoading(true);
+    const loadProfile = async (): Promise<void> => {
+      try {
+        const headers = await getSessionAuthHeaders();
+        const response = await fetch("/api/profile", {
+          headers,
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Не удалось загрузить профиль");
+        const payload = await response.json() as {
+          profile?: { name?: string | null; phone?: string | null; bio?: string | null; avatar_url?: string | null };
+          addresses?: AddressItem[];
+        };
+        if (controller.signal.aborted) return;
+        setName(payload.profile?.name || "");
+        setPhone(payload.profile?.phone || "");
+        setBio(payload.profile?.bio || "");
+        setAvatar(payload.profile?.avatar_url || "");
+        setAddresses(payload.addresses || []);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        // Не блокируем редактирование, если профильный API временно недоступен.
+        setName(user?.name || "");
+        setPhone(user?.phone || "");
+        setBio((user as { bio?: string } | undefined)?.bio || "");
+        setAvatar(user?.avatar || "");
+        setAddresses((user as { addresses?: AddressItem[] } | undefined)?.addresses || []);
+        console.error("[profile-settings] profile load failed:", error);
+      } finally {
+        if (!controller.signal.aborted) setProfileLoading(false);
+      }
+    };
+    void loadProfile();
+    return () => controller.abort();
+  }, [user?.id]);
+
+  const loadSecurityData = React.useCallback(async (): Promise<void> => {
+    if (!user?.id) return;
+    setSecurityLoading(true);
+    setSecurityError(null);
+    try {
+      const headers = await getSessionAuthHeaders();
+      const requestInit: RequestInit = { headers, credentials: "include", cache: "no-store" };
+      const [sessionsResponse, eventsResponse] = await Promise.all([
+        fetch("/api/auth/sessions", requestInit),
+        fetch("/api/auth/security-events", requestInit),
+      ]);
+      if (!sessionsResponse.ok) throw new Error("Не удалось загрузить активные сеансы");
+      if (!eventsResponse.ok) throw new Error("Не удалось загрузить журнал безопасности");
+      const sessionsPayload = await sessionsResponse.json() as { sessions?: ActiveSession[] };
+      const eventsPayload = await eventsResponse.json() as { events?: SecurityEvent[] };
+      setActiveSessions(sessionsPayload.sessions ?? []);
+      setSecurityEvents(eventsPayload.events ?? []);
+    } catch (error) {
+      setSecurityError(error instanceof Error ? error.message : "Ошибка загрузки безопасности");
+    } finally {
+      setSecurityLoading(false);
+    }
+  }, [user?.id]);
+
+  React.useEffect(() => {
+    void loadSecurityData();
+  }, [loadSecurityData]);
+
+  const handleRevokeSession = async (sessionId: string): Promise<void> => {
+    setRevokingSession(sessionId);
+    try {
+      const response = await csrfFetch(`/api/auth/sessions/${sessionId}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Не удалось завершить сеанс");
+      toast.success("Сеанс завершён");
+      await loadSecurityData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка завершения сеанса");
+    } finally {
+      setRevokingSession(null);
+    }
+  };
+
+  const handleRevokeOtherSessions = async (): Promise<void> => {
+    setRevokingSession("others");
+    try {
+      const response = await csrfFetch("/api/auth/sessions", { method: "DELETE" });
+      if (!response.ok) throw new Error("Не удалось завершить остальные сеансы");
+      const payload = await response.json() as { revoked?: number };
+      toast.success(`Завершено сеансов: ${payload.revoked ?? 0}`);
+      await loadSecurityData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка завершения сеансов");
+    } finally {
+      setRevokingSession(null);
+    }
+  };
+
+  const securityEventLabel = (eventType: string): string => ({
+    new_device_session: "Вход с нового устройства",
+    session_created: "Создан новый сеанс",
+    session_revoked: "Сеанс завершён",
+    refresh_replay_detected: "Обнаружено повторное использование токена",
+  }[eventType] || eventType);
 
   if (!user) {
     return (
@@ -154,12 +290,15 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
       toast.error("Файл слишком большой (макс. 5 МБ)");
       return;
     }
-    // Optimistic preview
+    // Optimistic preview; replace it with the persisted URL after upload.
+    const previousAvatar = avatar;
     const reader = new FileReader();
     reader.onload = () => setAvatar(reader.result as string);
     reader.readAsDataURL(file);
-    // Real upload through mutation
-    uploadAvatar.mutate(file);
+    uploadAvatar.mutate(file, {
+      onSuccess: (result: { avatarUrl: string }) => setAvatar(result.avatarUrl),
+      onError: () => setAvatar(previousAvatar),
+    });
   };
 
   const handleAddAddress = (): void => {
@@ -245,6 +384,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
                 id="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                disabled={profileLoading}
                 placeholder="Как вас зовут"
               />
             </div>
@@ -254,6 +394,7 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
                 id="phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
+                disabled={profileLoading}
                 placeholder="+7 (000) 000-00-00"
               />
             </div>
@@ -265,11 +406,12 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
             id="bio"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
+            disabled={profileLoading}
             placeholder="Расскажите немного о себе"
             rows={3}
           />
         </div>
-        <Button onClick={handleSaveProfile} disabled={isSaving}>
+        <Button onClick={handleSaveProfile} disabled={isSaving || profileLoading}>
           <Save className="h-4 w-4 mr-2" />
           {isSaving ? "Сохранение..." : "Сохранить"}
         </Button>
@@ -397,6 +539,89 @@ export function ProfileSettings({ user: userProp, onLogout, onOpenAuth }: Profil
             Настроить 2FA
           </Button>
         )}
+      </Card>
+
+      {/* Устройства, сеансы и мониторинг передачи аккаунта */}
+      <Card className="p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-semibold flex items-center gap-2">
+            <Shield className="h-5 w-5 text-primary" />
+            Устройства и безопасность аккаунта
+          </h3>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRevokeOtherSessions()}
+            disabled={securityLoading || revokingSession !== null || activeSessions.filter((session) => !session.isCurrent).length === 0}
+          >
+            {revokingSession === "others" ? "Завершаем..." : "Завершить остальные сеансы"}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Для защиты персонального аккаунта одновременно действует только один сеанс: при входе на другом устройстве предыдущий автоматически завершается. Входы с новых устройств и повторное использование токенов фиксируются в журнале и вызывают предупреждение. Если вход выполнили не вы, немедленно смените пароль и проверьте 2FA. Не передавайте пароль и коды подтверждения другим людям.
+        </p>
+        <Separator />
+        {securityLoading ? (
+          <p className="text-sm text-muted-foreground">Загружаем сеансы...</p>
+        ) : securityError ? (
+          <div className="space-y-2">
+            <p className="text-sm text-destructive">{securityError}</p>
+            <Button size="sm" variant="outline" onClick={() => void loadSecurityData()}>Повторить</Button>
+          </div>
+        ) : activeSessions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Активных сеансов не найдено.</p>
+        ) : (
+          <div className="space-y-3">
+            {activeSessions.map((session) => (
+              <div key={session.id} className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-border p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{session.device_label || "Неизвестное устройство"}</span>
+                    {session.isCurrent && <Badge variant="secondary">Текущий сеанс</Badge>}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    IP: {session.ip_address || "не определён"} · Вход: {new Date(session.created_at).toLocaleString("ru-RU")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Активность: {new Date(session.last_seen_at).toLocaleString("ru-RU")} · Метод: {session.auth_method}
+                  </p>
+                  {session.user_agent && (
+                    <p className="text-[11px] text-muted-foreground break-all mt-1">{session.user_agent}</p>
+                  )}
+                </div>
+                {!session.isCurrent && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleRevokeSession(session.id)}
+                    disabled={revokingSession !== null}
+                  >
+                    {revokingSession === session.id ? "Завершаем..." : "Завершить"}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <Separator />
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold">Последние события безопасности</h4>
+          {securityEvents.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Событий пока нет.</p>
+          ) : securityEvents.slice(0, 10).map((event) => (
+            <div key={event.id} className="flex items-start justify-between gap-3 text-xs">
+              <div className="min-w-0">
+                <p className="font-medium">{securityEventLabel(event.event_type)}</p>
+                <p className="text-muted-foreground">
+                  {new Date(event.created_at).toLocaleString("ru-RU")} · {event.ip_address || "IP неизвестен"}
+                </p>
+              </div>
+              <Badge variant={event.severity === "critical" ? "destructive" : "outline"}>
+                {event.severity === "critical" ? "Критично" : event.severity === "warning" ? "Внимание" : "Инфо"}
+              </Badge>
+            </div>
+          ))}
+        </div>
       </Card>
 
       {/* Уведомления */}

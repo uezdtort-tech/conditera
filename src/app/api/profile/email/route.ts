@@ -55,6 +55,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (verifyError) {
       return NextResponse.json({ error: "Текущий пароль неверен" }, { status: 403 });
     }
+    const { data: verifiedUser, error: verifiedUserError } = await probe.auth.getUser();
+    const { data: verifiedSession, error: verifiedSessionError } = await probe.auth.getSession();
+    if (verifiedUserError || verifiedSessionError || verifiedUser.user?.id !== user.id || !verifiedSession.session) {
+      return NextResponse.json({ error: "Текущий пароль неверен" }, { status: 403 });
+    }
     const { error: probeSignOutError } = await probe.auth.signOut({ scope: "local" });
     if (probeSignOutError) {
       console.error("[profile/email] temporary GoTrue probe cleanup failed:", probeSignOutError.message);

@@ -22,7 +22,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getUserFromRequest } from "@/lib/auth";
-import { createPayment, isYookassaConfigured } from "@/lib/yookassa";
+import { createPayment, isYookassaConfigured, isPaymentStubModeEnabled } from "@/lib/yookassa";
 import { enforceRateLimit, getClientIP, RATE_LIMITS } from "@/lib/rate-limit";
 import { handleRouteError } from "@/lib/http-helpers";
 
@@ -102,11 +102,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // /api/checkout (STUB_PAYMENT_URL), отдаём stub-редирект на success,
       // а не 503 — иначе «оплатить позже» из кабинета в dev невозможна.
       // В production жёсткий 503: без шлюза деньги не имитируем.
-      if (process.env.NODE_ENV !== "production") {
+      if (process.env.NODE_ENV !== "production" || isPaymentStubModeEnabled()) {
         return NextResponse.json({
-          paymentUrl: `/checkout/success?orderId=${orderId}&demo=true`,
-          paymentId: `stub_${Date.now()}`,
+          paymentUrl: `/checkout/success?orderId=${orderId}&demo=true&paymentMode=stub`,
+          paymentId: null,
           isStub: true,
+          paymentStatus: "pending",
         });
       }
       return NextResponse.json({ error: "Платёжный шлюз не настроен" }, { status: 503 });

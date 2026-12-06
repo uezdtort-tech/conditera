@@ -11,7 +11,7 @@
  * Компоненты — server components, отдают JSON-LD через <script type="application/ld+json">.
  */
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://conditera.ru";
 import { siteConfig } from "./site-config";
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || siteConfig.name;

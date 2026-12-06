@@ -174,7 +174,19 @@ LANGUAGE plpgsql AS $tf$ BEGIN NEW.updated_at = now(); RETURN NEW; END $tf$;
 CREATE TABLE public.chat_channel_members (id UUID PRIMARY KEY DEFAULT gen_random_uuid());
 CREATE TABLE public.chat_rooms (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), created_at TIMESTAMPTZ DEFAULT now());
 CREATE TABLE public.operator_escalations (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), created_at TIMESTAMPTZ DEFAULT now());
-CREATE TABLE public.order_fraud_logs (id TEXT PRIMARY KEY, "ipHash" TEXT DEFAULT '', order_id UUID, created_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE public.fraud_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  ip_hash TEXT,
+  ip_address INET,
+  user_id UUID,
+  event_type TEXT,
+  fingerprint TEXT,
+  risk_score INTEGER DEFAULT 0,
+  is_blocked BOOLEAN DEFAULT false,
+  triggered_rules TEXT[] DEFAULT '{}',
+  details JSONB DEFAULT '{}',
+  created_at TIMESTAMPTZ DEFAULT now()
+);
 CREATE TABLE public.chat_messages (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), reply_to_id UUID, idempotency_key TEXT);
 CREATE TABLE public.user_challenges (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID);
 CREATE TABLE public.loyalty_transactions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), order_id UUID, type TEXT);

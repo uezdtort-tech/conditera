@@ -74,15 +74,43 @@ async function fetchVerifiedConfectioners(): Promise<{ id: string; slug: string;
   }
 }
 
+async function fetchCmsPageLastModified(): Promise<Record<string, Date>> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("cms_pages")
+      .select("slug, updated_at")
+      .eq("status", "published")
+      .is("deleted_at", null);
+
+    if (error) {
+      console.warn("[sitemap] CMS page timestamps unavailable; use sitemap-generation fallback:", error.message);
+      return {};
+    }
+
+    const timestamps: Record<string, Date> = {};
+    for (const row of (data ?? []) as Array<{ slug?: string; updated_at?: string | null }>) {
+      if (!row.slug || !row.updated_at) continue;
+      const updatedAt = new Date(row.updated_at);
+      if (Number.isFinite(updatedAt.getTime())) timestamps[row.slug] = updatedAt;
+    }
+    return timestamps;
+  } catch (error) {
+    console.warn("[sitemap] CMS page timestamp lookup failed:", (error as Error).message);
+    return {};
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const entries: MetadataRoute.Sitemap = [];
+  const cmsLastModified = await fetchCmsPageLastModified();
 
-  // 1. Статичные страницы
+  // 1. Статичные страницы: если страница редактировалась в CMS,
+  // lastmod берётся из её реального updated_at, иначе — дата генерации.
   for (const page of STATIC_PAGES) {
     entries.push({
       url: `${APP_URL}/${page.path}`,
-      lastModified: now,
+      lastModified: cmsLastModified[page.path || "home"] ?? now,
       changeFrequency: page.changeFreq,
       priority: page.priority,
     });

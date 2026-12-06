@@ -258,6 +258,9 @@ export interface BatchRow {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  actual_qty?: number | string | null;
+  actual_unit?: string | null;
+  completed_at?: string | null;
 }
 
 /** alias для частичных выборок (PATCH batches/[id]) */
@@ -276,6 +279,9 @@ export function serializeBatch(batch: BatchRow): Record<string, unknown> {
     notes: batch.notes,
     created_at: batch.created_at,
     updated_at: batch.updated_at,
+    actual_qty: batch.actual_qty == null ? null : Number(batch.actual_qty),
+    actual_unit: batch.actual_unit ?? null,
+    completed_at: batch.completed_at ?? null,
   };
 }
 

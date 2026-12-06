@@ -100,8 +100,13 @@ export interface SerializedBatch {
   card_version_id: string;
   owner_id: string;
   order_id: string | null;
+  order_number?: string | number | null;
+  write_off_at?: string | null;
   planned_qty: number;
   planned_unit: string;
+  actual_qty?: number | null;
+  actual_unit?: string | null;
+  completed_at?: string | null;
   status: BatchStatus;
   notes: string | null;
   created_at: string;
@@ -124,7 +129,17 @@ export interface BatchDetail {
   batch: SerializedBatch;
   card_version: { id: string; version_no: number; card_id: string };
   expected_items: ExpectedItem[];
-  write_off: { id: string; created_at: string } | null;
+  cost_snapshot: {
+    cost_per_unit_rub: number;
+    cost_per_batch_rub: number;
+    price_basis: string | null;
+    computed_at: string | null;
+  } | null;
+  write_off: {
+    id: string;
+    created_at: string;
+    items: Array<{ item_id: string; quantity: number; unit: string | null }>;
+  } | null;
 }
 
 /** Ответ POST /api/production/cards/[id]/approve (201 новая версия | 200 идемпотентный replay) */
@@ -152,6 +167,12 @@ export interface InventoryItemLite {
 
 /** Рецепт — подмножество GET /api/recipes?scope=mine */
 export interface RecipeLite {
+  id: string;
+  title: string;
+}
+
+/** Товар владельца для необязательной привязки производственной карты. */
+interface ProductLite {
   id: string;
   title: string;
 }
@@ -240,6 +261,7 @@ export function CardFormDialog({
   onSaved,
 }: CardFormDialogProps) {
   const [recipeId, setRecipeId] = useState("");
+  const [productId, setProductId] = useState("");
   const [title, setTitle] = useState("");
   const [yieldQty, setYieldQty] = useState("");
   const [yieldUnit, setYieldUnit] = useState("");
@@ -252,12 +274,27 @@ export function CardFormDialog({
     [inventoryItems]
   );
 
+  // Товары загружаются из личного каталога; сервер сам проверяет ownership и UNIQUE.
+  const productsQuery = useQuery({
+    queryKey: ["production-card-products"],
+    queryFn: async (): Promise<ProductLite[]> => {
+      const res = await csrfFetch("/api/products?mine=1&limit=100");
+      if (!res.ok) throw new Error(await apiError(res));
+      const json = await parseJson<{ products?: ProductLite[] }>(res);
+      return json?.products ?? [];
+    },
+    enabled: open,
+    staleTime: 30_000,
+    retry: 1,
+  });
+
   // Инициализация при открытии (create — пустая форма, edit — данные карты).
   // card?.id в deps: не ре-инициализируем при рефetchе списка, пока открыт диалог.
   useEffect(() => {
     if (!open) return;
     setError(null);
     if (mode === "edit" && card) {
+      setProductId(card.product_id ?? "");
       setTitle(card.title);
       setYieldQty(card.batch_yield_qty !== null ? String(card.batch_yield_qty) : "");
       setYieldUnit(card.batch_yield_unit ?? "");
@@ -276,6 +313,7 @@ export function CardFormDialog({
           : [emptyNormRow()]
       );
     } else {
+      setProductId("");
       setTitle("");
       setYieldQty("");
       setYieldUnit("");
@@ -337,6 +375,7 @@ export function CardFormDialog({
         mode === "create"
           ? {
               recipe_id: recipeId,
+              product_id: productId || null,
               title: title.trim(),
               norms,
               ...(yqValid !== null ? { batch_yield_qty: yqValid } : {}),
@@ -345,6 +384,7 @@ export function CardFormDialog({
             }
           : // PATCH: полная замена перечисленных полей (null — очистить), нормы — REPLACE
             {
+              product_id: productId || null,
               title: title.trim(),
               batch_yield_qty: yqValid,
               batch_yield_unit: yieldUnit || null,
@@ -415,6 +455,30 @@ export function CardFormDialog({
               </Select>
             </div>
           )}
+
+          <div className="space-y-2">
+            <Label htmlFor="prod-card-product">Товар в каталоге (необязательно)</Label>
+            <Select
+              value={productId || "none"}
+              onValueChange={(value) => setProductId(value === "none" ? "" : value)}
+              disabled={productsQuery.isLoading}
+            >
+              <SelectTrigger id="prod-card-product" className="h-11 w-full">
+                <SelectValue placeholder={productsQuery.isLoading ? "Загрузка товаров…" : "Без привязки к товару"} />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                <SelectItem value="none">Без привязки к товару</SelectItem>
+                {(productsQuery.data ?? []).map((product) => (
+                  <SelectItem key={product.id} value={product.id}>
+                    {product.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {productsQuery.isError && (
+              <p className="text-xs text-muted-foreground">Не удалось загрузить каталог товаров. Карту можно сохранить без привязки.</p>
+            )}
+          </div>
 
           <div className="space-y-2">
             <Label htmlFor="prod-card-title">Название карты *</Label>
@@ -623,6 +687,15 @@ export function CardFormDialog({
 // CreateBatchDialog — «Создать партию» от утверждённой версии карты
 // ============================================================================
 
+interface ProductionOrderLite {
+  id: string;
+  number: string | number | null;
+  status: string;
+  confectioner_id: string | null;
+  delivery_date: string | null;
+  items: Array<{ product_id: string | null; title: string | null; quantity: number }>;
+}
+
 interface CreateBatchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -630,6 +703,7 @@ interface CreateBatchDialogProps {
   approvedCards: SerializedCard[];
   /** Предвыбор карты (кнопка «Создать партию» в строке карты) */
   initialCardId?: string | null;
+  ownerId: string;
   /** Успех → родитель инвалидирует ["production-batches"] */
   onCreated: () => void;
 }
@@ -639,17 +713,48 @@ export function CreateBatchDialog({
   onOpenChange,
   approvedCards,
   initialCardId,
+  ownerId,
   onCreated,
 }: CreateBatchDialogProps) {
   const [cardId, setCardId] = useState("");
+  const [orderId, setOrderId] = useState("");
   const [plannedQty, setPlannedQty] = useState("");
   const [plannedUnit, setPlannedUnit] = useState<CanonicalUnit>("г");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const ordersQuery = useQuery({
+    queryKey: ["production-eligible-orders", ownerId],
+    queryFn: async (): Promise<ProductionOrderLite[]> => {
+      const res = await csrfFetch("/api/orders");
+      if (!res.ok) throw new Error(await apiError(res));
+      const json = await parseJson<{ orders?: ProductionOrderLite[] }>(res);
+      return (json?.orders ?? []).filter((order) =>
+        order.confectioner_id === ownerId && order.status === "PREPARING"
+      );
+    },
+    enabled: open && !!ownerId,
+    staleTime: 20_000,
+    retry: 1,
+  });
+
+  const selectedCard = approvedCards.find((card) => card.id === cardId) ?? null;
+  const orders = ordersQuery.data ?? [];
+  const eligibleOrders = selectedCard?.product_id
+    ? orders.filter((order) => order.items.some((item) => item.product_id === selectedCard.product_id))
+    : orders;
+
+  // Не оставляем заказ, который перестал соответствовать выбранной карте.
+  useEffect(() => {
+    if (orderId && !eligibleOrders.some((order) => order.id === orderId)) {
+      setOrderId("");
+    }
+  }, [orderId, eligibleOrders]);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setOrderId("");
     setPlannedQty("");
     setPlannedUnit("г");
     setNotes("");
@@ -672,6 +777,7 @@ export function CreateBatchDialog({
           card_version_id: card.latest_card_version_id,
           planned_qty: qty,
           planned_unit: plannedUnit,
+          ...(orderId ? { order_id: orderId } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         }),
       });
@@ -735,6 +841,29 @@ export function CreateBatchDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Заказ (необязательно)</Label>
+              <Select value={orderId || "none"} onValueChange={(value) => setOrderId(value === "none" ? "" : value)} disabled={ordersQuery.isLoading || eligibleOrders.length === 0}>
+                <SelectTrigger className="h-11 w-full">
+                  <SelectValue placeholder={ordersQuery.isLoading ? "Загрузка заказов…" : "Без привязки к заказу"} />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <SelectItem value="none">Без привязки к заказу</SelectItem>
+                  {eligibleOrders.map((order) => (
+                    <SelectItem key={order.id} value={order.id}>
+                      Заказ №{order.number ?? order.id.slice(0, 8)} · {order.status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!ordersQuery.isLoading && !ordersQuery.isError && eligibleOrders.length === 0 && (
+                <p className="text-xs text-muted-foreground">Нет заказов на этапе производства. Партию можно создать без привязки.</p>
+              )}
+              {ordersQuery.isError && (
+                <p className="text-xs text-muted-foreground">Не удалось загрузить заказы. Партию можно создать без привязки.</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -849,7 +978,12 @@ export function WriteOffDialog({ batchId, open, onOpenChange, onWrittenOff }: Wr
   useEffect(() => {
     if (!open || !detail) return;
     const next: Record<string, string> = {};
-    for (const it of detail.expected_items) next[it.item_id] = String(it.expected_qty);
+    for (const it of detail.expected_items) {
+      next[it.item_id] = detail.write_off ? "0" : String(it.expected_qty);
+    }
+    for (const item of detail.write_off?.items ?? []) {
+      next[item.item_id] = String(item.quantity);
+    }
     setQuantities(next);
     setError(null);
     setDeviations([]);
@@ -936,6 +1070,23 @@ export function WriteOffDialog({ batchId, open, onOpenChange, onWrittenOff }: Wr
             )}
           </DialogDescription>
         </DialogHeader>
+
+        {detail?.cost_snapshot && (
+          <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+            <div className="font-medium">Себестоимость зафиксированной версии карты</div>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+              <span>
+                {detail.cost_snapshot.cost_per_unit_rub.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽ / ед.
+              </span>
+              <span>
+                {detail.cost_snapshot.cost_per_batch_rub.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽ / базовую партию
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Историческая оценка на момент утверждения карты; фактическое списание сырья фиксируется отдельно.
+            </p>
+          </div>
+        )}
 
         {isError && (
           <Alert variant="destructive">
@@ -1025,7 +1176,7 @@ export function WriteOffDialog({ batchId, open, onOpenChange, onWrittenOff }: Wr
                     <TableCell>
                       {alreadyWritten ? (
                         <div className="text-right text-sm tabular-nums">
-                          {quantities[it.item_id] ?? String(it.expected_qty)} {it.unit}
+                          {quantities[it.item_id] ?? (alreadyWritten ? "0" : String(it.expected_qty))} {it.unit}
                         </div>
                       ) : (
                         <Input

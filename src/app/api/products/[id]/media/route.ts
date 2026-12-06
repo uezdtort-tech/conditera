@@ -25,13 +25,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
 import { getPool } from "@/lib/postgrest/pool";
+import { buildRelativePath } from "@/lib/product-media/storage";
 import {
-  absMediaPath,
-  buildRelativePath,
-  ensureProductDirs,
-  removeFileQuiet,
-  writeFileAtomic,
-} from "@/lib/product-media/storage";
+  uploadProductMediaObject,
+  removeProductMediaObject,
+} from "@/lib/product-media/supabase-storage";
 import {
   MediaValidationError,
   MAX_PHOTO_BYTES,
@@ -139,7 +137,7 @@ export async function POST(
   request: NextRequest,
   { params }: RouteParams
 ): Promise<NextResponse> {
-  let uploadedAbsPath: string | null = null;
+  let uploadedStoragePath: string | null = null;
 
   try {
     const { id } = await params;
@@ -277,8 +275,6 @@ export async function POST(
       isCover = anyPhoto.rowCount === 0;
     }
 
-    await ensureProductDirs(product.id);
-
     const relativePath = buildRelativePath({
       productId: product.id,
       stage: "pending",
@@ -286,9 +282,8 @@ export async function POST(
       ext: sniffed.ext,
       seq: Math.max(1, Math.round(sortOrder / 10)),
     });
-    const absPath = absMediaPath(relativePath);
-    await writeFileAtomic(absPath, buffer);
-    uploadedAbsPath = absPath;
+    await uploadProductMediaObject(relativePath, buffer, sniffed.mime);
+    uploadedStoragePath = relativePath;
 
     const originalFilename = sanitizeOriginalFilename(file.name);
 
@@ -318,9 +313,9 @@ export async function POST(
       const row = insertResult.rows[0];
       return NextResponse.json(withUrl(row), { status: 201 });
     } catch (dbErr) {
-      // Компенсация: строка не вставлена — файл не должен остаться на диске
-      await removeFileQuiet(absPath);
-      uploadedAbsPath = null;
+      // Компенсация: строка не вставлена — объект Storage не должен остаться сиротой.
+      await removeProductMediaObject(relativePath);
+      uploadedStoragePath = null;
 
       const err = dbErr as { code?: string; message?: string };
       const message = String(err?.message ?? "");
@@ -350,8 +345,8 @@ export async function POST(
       return jsonError(500, "INTERNAL_ERROR", "Не удалось сохранить медиа");
     }
   } catch (error) {
-    if (uploadedAbsPath) {
-      await removeFileQuiet(uploadedAbsPath).catch(() => {});
+    if (uploadedStoragePath) {
+      await removeProductMediaObject(uploadedStoragePath).catch(() => false);
     }
     console.error("[products/[id]/media] POST error:", error);
     return jsonError(500, "INTERNAL_ERROR", "Внутренняя ошибка сервера");

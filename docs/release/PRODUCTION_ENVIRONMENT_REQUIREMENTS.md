@@ -1,79 +1,74 @@
-# Production environment requirements — Conditera
+# PRODUCTION ENVIRONMENT REQUIREMENTS — Conditera
 
-Актуальный контракт на 2026-11-30. Проверка секретов не выводит их значения. Значения из .env.production.example — placeholders; production readiness не подтверждается до их замены и live acceptance.
+Чек-лист окружения для публичного запуска. Проверка наличия — без вывода значений.
 
-## 1. Каноническая инфраструктура
+## 1. Приложение (runtime)
 
-- Один PostgreSQL 17 runtime в контейнере conditera-supabase-runtime.
-- Одна рабочая БД: conditera.
-- Приложение подключается ролью conditera_app; Supabase internal roles обслуживают Auth/PostgREST/Storage/Realtime.
-- PostgreSQL host-side доступ — только 127.0.0.1:55432, не публичный порт.
-- Production Compose:
-  docker compose -f docker-compose.yml -f docker-compose.supabase.yml -f docker-compose.supabase-single-container.yml up -d --build
-- Overlay должен выключать legacy app DB/PgBouncer и legacy multi-container Supabase. Не запускать два PostgreSQL runtime параллельно.
+| Переменная | Назначение | Обязательна |
+|---|---|---|
+| `DATABASE_URL` | PostgreSQL production | ✅ |
+| `JWT_SECRET` | проверка нативных GoTrue JWT (32+ символов); refresh tokens обрабатывает GoTrue | ✅ |
+| `TFA_ENCRYPTION_KEY` | шифрование 2FA-секретов (64 hex) | ✅ |
+| `NEXT_PUBLIC_APP_URL` | канонический домен (sitemap/og/redirects) | ✅ |
+| `CRON_SECRET` | cron-эндпоинты (fail-closed без него) | ✅ |
+| `N8N_WEBHOOK_BASE_URL`, `N8N_WEBHOOK_SECRET` | n8n: исходящие события + входящий вебхук | ✅ (для автоматизации) |
+| `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram-бот и алерты | опционально |
+| `BOT_SECRET` | chat bot-trigger | опционально |
+| `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase/PostgREST-шима | ✅ |
+| `PAYMENT_MODE=STUB` | доступный checkout с pending-оплатой без фиктивного списания | ✅ для запуска сайта |
+| `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY` | реальные платежи | только при `PAYMENT_MODE=YOOKASSA` |
+| `YANDEX_CLIENT_ID/SECRET`, `VK_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET` | OAuth-провайдеры | до включения соответствующих кнопок |
+| `MAILGUN_*` / SMTP | email | до включения email |
+| `VAPID_*` | web-push | опционально |
 
-**Ограничение:** single-container Dockerfile всё ещё помечен POC. Его build, запуск на production-хосте и визуальная проверка UI пока не подтверждены.
+Проверка: `.env.production.example` — полный шаблон с комментариями.
 
-## 2. Обязательные production variables
+## 2. GitHub Environments / secrets (CI/CD)
 
-| Переменная | Назначение |
-|---|---|
-| DATABASE_URL | conditera_app → supabase-runtime:5432/conditera внутри Compose |
-| DIRECT_DATABASE_URL | supabase_admin → 127.0.0.1:55432/conditera для host backup/restore verifier |
-| POSTGRES_PASSWORD | пароль PG17 runtime superuser |
-| APP_DATABASE_PASSWORD | пароль ограниченной роли приложения conditera_app |
-| JWT_SECRET | GoTrue HS256 signing secret; совпадает с GOTRUE_JWT_SECRET и PostgREST JWT secret |
-| NEXT_PUBLIC_SUPABASE_URL, SUPABASE_INTERNAL_URL | внешний Kong URL и внутренний runtime URL |
-| NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY | Supabase browser/service keys |
-| SUPABASE_SECRET_KEY_BASE, PG_META_CRYPTO_KEY | секреты single-container runtime/pg-meta |
-| REALTIME_DB_ENC_KEY, REALTIME_DB_ENC_KEY_GCM | Realtime encryption keys: ровно 16 и 32 символа |
-| IP_HASH_SALT | обязательная соль anti-fraud IP hashing |
-| TFA_ENCRYPTION_KEY | шифрование сохранённых TOTP secrets |
-| CRON_SECRET | защищённые cron/admin maintenance endpoints |
+- Environment **`staging`**: `STAGING_HOST`, `STAGING_SSH_KEY`, `STAGING_APP_URL`,
+  `MAINTENANCE_APP_URL`, `MAINTENANCE_CRON_SECRET`.
+- Environment **`production`**: required reviewers (manual approval), те же переменные +
+  registry/deploy secrets. Без approval deploy.yml не должен запускаться.
+- Notification secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (для e2e/maintenance уведомлений).
 
-JWT_REFRESH_SECRET больше не используется: приложение не выпускает собственные refresh JWT.
+## 3. Инфраструктура
 
-## 3. Off-host backup и restore prerequisites
+- PostgreSQL 17 — единственная целевая major-версия production database.
+- Reverse-proxy с TLS; заголовки безопасности дублирует приложение (proxy.ts).
+- Достаточный объём RAM: рекомендации ≥ 2 GB на инстанс Next.js (production build
+  легче dev, но image-обработка и AI-запросы аллоцируют).
+- Redis (опционально): для мульт-инстансного rate-limit (сейчас in-memory fallback).
+- n8n (опционально): `docker compose up -d n8n` (сервис в docker-compose.yml, порт 5678,
+  workflows монтируются из `./n8n-workflows`).
 
-Production preflight требует:
-- BACKUP_S3_ENDPOINT (HTTPS), BACKUP_S3_BUCKET, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY, BACKUP_S3_PREFIX;
-- BACKUP_AGE_RECIPIENT — публичный age recipient; S3 получает только зашифрованные .age файлы;
-- BACKUP_RESTORE_DATABASE_URL — отдельный PostgreSQL 17 shadow cluster, не production host;
-- age и AWS CLI на backup host;
-- приватный BACKUP_AGE_IDENTITY_FILE только на restore host. Private identity не хранить на production backup host, в репозитории или в S3.
+## 4. Перед открытием трафика
 
-Runtime backup/restore scripts:
-- scripts/ops/backup-supabase-runtime.sh — PG17 database + Supabase Storage + manifest, client-side age encryption и S3 upload;
-- scripts/ops/verify-supabase-runtime-backup.sh — decrypt, restore на отдельный PG17 и file-by-file Storage verification.
+1. Применить миграции (statement-by-statement) → проверка ledger.
+2. `bun run ops:backup` и `ops:restore-verify` — сохранить первый production-backup.
+3. Проверить: `/api/health` → `status: ok`; `/robots.txt` — Disallow: /dashboard, /api;
+   `/sitemap.xml` — домен из `NEXT_PUBLIC_APP_URL` (не localhost).
+4. Убедиться, что dev-only фолбэки недоступны: `NODE_ENV=production` отключает
+   dev-auth (`src/lib/dev-auth.ts` гвардится). При `PAYMENT_MODE=STUB` checkout
+   создаёт заказ и pending-запись, но не подтверждает оплату и не списывает деньги.
 
-Наличие скриптов не означает, что внешняя копия уже существует. Пока реальные S3 credentials и shadow PG17 не подключены и restore rehearsal не выполнен, backup/restore release gate остаётся **не пройден**.
+## 5. Чек-лист production readiness (Z-v33, 2026-11-13)
 
-## 4. Интеграции первого релиза и дополнительные сервисы
+Статусы: `ГОТОВО В КОДЕ` (реализовано и покрыто проверками; настройка не требуется) · `ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА` (код готов, нужны creds/решение вне песочницы) · `НЕ ПОДКЛЮЧЕНО` (интеграция не активирована). Ничего не подключается из рабочей сессии — только владельцем. Эталон цикла — `docs/release/RELEASE_CANDIDATE.md` §5.
 
-| Переменная | Когда нужна |
-|---|---|
-| YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET (если confidential client) | **Обязателен:** Yandex ID OAuth |
-| VK_CLIENT_ID, VK_CLIENT_SECRET (если требуется приложением VK ID) | **Обязателен:** VK ID OAuth |
-| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | **Обязателен:** Google OAuth |
-| YOOKASSA_SHOP_ID, YOOKASSA_SECRET_KEY с префиксом live_ | **Обязателен:** paid checkout/webhooks/refunds |
-| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM | **Обязателен:** email confirmation, magic links, password recovery |
-| N8N_WEBHOOK_BASE_URL, N8N_WEBHOOK_SECRET | Дополнительно: automation |
-| TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET | Дополнительно: Telegram bot/webhooks |
-| VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY | Дополнительно: web push |
-
-OAuth callback URLs:
-- /api/auth/oauth/yandex/callback
-- /api/auth/oauth/vk/callback
-- /api/auth/oauth/google/callback
-
-## 5. Production preflight and release gates
-
-1. Заполнить .env.production по .env.production.example, передать secrets через защищённый secret manager.
-2. Выполнить bash scripts/env-check.sh production; placeholders и невалидные URL/ключи должны блокировать запуск.
-3. Собрать и поднять Compose overlay; подтвердить один runtime container и один PG17 cluster.
-4. Выполнить миграции, проверить ledger, Auth, session registry/RLS и Storage.
-5. Подключить реальные OAuth/SMTP/YooKassa credentials и пройти browser acceptance: registration → email confirmation → login/2FA → paid order → production → handover.
-6. Подключить S3, создать зашифрованный off-host backup и выполнить restore rehearsal на отдельный PG17.
-7. Только после всех gate — отдельное решение о production traffic/deployment.
-
-Git-коммиты в main, статические проверки и наличие скриптов не равны deployment, backup или production acceptance.
+| Компонент | Статус | Действие владельца |
+|---|---|---|
+| Домен / HTTPS | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | прод-домен + TLS reverse-proxy (Caddy prod); заголовки безопасности дублирует приложение (proxy.ts); `NEXT_PUBLIC_APP_URL` = канонический домен |
+| Production DB | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL` на PostgreSQL **17** (единственная целевая major-версия); применить миграции ledger-мигратором, сверить `schema_migrations` с реестром `supabase/migrations` |
+| JWT/DB secrets | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | `DATABASE_URL`, `JWT_SECRET`, `TFA_ENCRYPTION_KEY`; refresh tokens выпускает и ротирует GoTrue. При ротации `JWT_SECRET` обновить согласованные ключи Supabase/PostgREST и перезапустить runtime по release runbook |
+| Yandex ID OAuth + callback URLs | НЕ ПОДКЛЮЧЕНО | creds `YANDEX_CLIENT_ID/SECRET` + зарегистрировать callback URL(ы) в консоли провайдера |
+| VK ID OAuth + callbacks | НЕ ПОДКЛЮЧЕНО | creds `VK_CLIENT_ID/SECRET` + callback URL(ы) |
+| Payment update mode | ГОТОВО В КОДЕ | `PAYMENT_MODE=STUB`: checkout, заказ и кабинеты доступны; статус оплаты остаётся pending, никаких фиктивных подтверждений или списаний |
+| YooKassa live provider | ОТДЕЛЬНОЕ ОБНОВЛЕНИЕ | включается переключением `PAYMENT_MODE=YOOKASSA` и настройкой провайдера; до этого STUB не блокирует работу сайта |
+| CRON_SECRET (n8n) | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | задать `CRON_SECRET`; cron-эндпоинты fail-closed без него; передать в n8n-сервис (`N8N_WEBHOOK_BASE_URL`, `N8N_WEBHOOK_SECRET`) |
+| CORS | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | ревизия CORS/allowed-origins под прод-домен перед публичным деплоем |
+| Secure cookies | ГОТОВО В КОДЕ | сессионные cookie с флагами secure/httpOnly в коде; проверить в prod-https |
+| Rate limits | ГОТОВО В КОДЕ | in-memory лимиты работают; Redis — опционально для мульт-инстансной установки |
+| Upload storage buckets | ГОТОВО В КОДЕ | приватные Supabase Storage buckets для product media и order media; общие медиа сохраняются в Storage; перенос legacy product_media — `scripts/migrate-product-media-to-supabase-storage.ts` с read-back SHA-256 |
+| Backup schedule + тест восстановления | НЕ ПОДКЛЮЧЕНО | maintenance.yml — READY FOR OWNER APPROVAL; утвердить расписание pg_dump, первый бэкап + `ops:restore-verify` на disposable БД (бэкап без доказанного восстановления не считается бэкапом); офсайт-хранитель + RPO/RTO — решение D-EXT-5 |
+| Мониторинг/ошибки | ГОТОВО В КОДЕ | diagnostics-канал (app_error_events/incidents/метрики) работает; Telegram-уведомления P0/P1 — опционально по creds |
+| Production env vars | ТРЕБУЕТ ДЕЙСТВИЯ ВЛАДЕЛЬЦА | заполнить по §1 (обязательные + условные); шаблон — `.env.production.example`; значения нигде не коммитятся |

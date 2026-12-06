@@ -14,6 +14,7 @@ import { autoApproveAllPending } from "@/lib/confectioner-auto-approve";
 export async function GET(req: NextRequest) {
   if (!verifyCronSecret(req)) return cronUnauthorized();
 
+  const startedAt = Date.now();
   try {
     console.info("[cron:auto-approve] Starting...");
     const result = await autoApproveAllPending();
@@ -29,14 +30,17 @@ export async function GET(req: NextRequest) {
         },
         body: JSON.stringify({
           workflow: "auto-approve",
-          status: "success",
-          duration: 0,
+          status: result.failed > 0 ? "failed" : "success",
+          duration: Date.now() - startedAt,
           sent: result.autoApproved,
+          errorMessage: result.failed > 0
+            ? `${result.failed} из ${result.checked} проверок авто-подтверждения завершились ошибкой`
+            : undefined,
         }),
       });
     } catch {}
 
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, durationMs: Date.now() - startedAt });
   } catch (error) {
     console.error("GET /api/cron/auto-approve error:", error);
     return NextResponse.json(

@@ -274,8 +274,16 @@ export default function Home() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-3 focus:text-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Перейти к основному содержимому
+      </a>
       <Header />
-      <main className="flex-1">{renderView()}</main>
+      <main id="main-content" tabIndex={-1} className="flex-1 scroll-mt-4 outline-none">
+        {renderView()}
+      </main>
       {!isDashboard && <Footer />}
 
       {/* Global overlays */}

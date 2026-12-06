@@ -1,8 +1,6 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSupabaseServer } from "@/lib/supabase/server";
-import { verifyAccessToken } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/session-cookies";
+import { isUserSessionActive } from "@/lib/session-registry";
 
 /**
  * /login — страница входа (server component).
@@ -27,18 +25,19 @@ export default async function LoginPage({
     ? requestedReturnTo
     : "/dashboard";
 
-  // 1. Единый auth-контракт: app-сессия в httpOnly cookie cd_session
-  const sessionCookie = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (sessionCookie && (await verifyAccessToken(sessionCookie))) {
-    redirect(returnTo);
-  }
-
-  // 2. Легаси: Supabase GoTrue-сессия
+  // Только активная нативная GoTrue-сессия с действующей записью устройства.
   const supabase = await getSupabaseServer();
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (user) {
-    redirect(returnTo);
+  const [{ data: { user } }, { data: { session } }] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.auth.getSession(),
+  ]);
+  if (user && session) {
+    const claimsPart = session.access_token.split(".")[1];
+    const claims = JSON.parse(Buffer.from(claimsPart, "base64url").toString("utf8")) as { session_id?: string; sub?: string };
+    if (claims.session_id && claims.sub === user.id &&
+        await isUserSessionActive(claims.session_id, user.id)) {
+      redirect(returnTo);
+    }
   }
 
   return <LoginClient returnTo={returnTo} oauthError={params.oauthError} />;

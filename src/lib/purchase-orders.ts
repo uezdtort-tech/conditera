@@ -78,6 +78,16 @@ export const ACTION_TARGET: Record<OrderAction, PurchaseOrderStatus> = {
   dispute: "DISPUTED",
 };
 
+/** Один товар поставщика должен присутствовать в закупке одной строкой. */
+export function hasDuplicateProductLines(items: { productId: string }[]): boolean {
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (seen.has(item.productId)) return true;
+    seen.add(item.productId);
+  }
+  return false;
+}
+
 export interface CreateOrderInput {
   supplierId: string;
   items: { productId: string; quantity: number }[];
@@ -157,6 +167,9 @@ export async function createPurchaseOrder(
       return fail(400, "Некорректная позиция заказа");
     }
   }
+  if (hasDuplicateProductLines(input.items)) {
+    return fail(400, "Каждый товар поставщика должен быть указан одной строкой");
+  }
   const method = input.deliveryMethod ?? "delivery";
   if (!["delivery", "pickup"].includes(method)) {
     return fail(400, "Недопустимый способ получения");
@@ -230,6 +243,7 @@ export async function createPurchaseOrder(
               min_order_qty, order_step, status, is_active
          FROM supplier_products
         WHERE id = ANY($1::uuid[]) AND supplier_id = $2
+        ORDER BY id
         FOR UPDATE`,
       [productIds, input.supplierId]
     );
@@ -452,15 +466,17 @@ export async function releaseReservationForOrder(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   // FOR UPDATE несовместим с GROUP BY — агрегат резерва вынесен в подзапрос.
   const items = await client.query(
-    `SELECT poi.id, poi.product_id, poi.quantity, sp.supplier_id,
+    `SELECT sp.id AS product_id, sp.supplier_id,
+            COALESCE((SELECT SUM(poi.quantity)
+                        FROM purchase_order_items poi
+                       WHERE poi.order_id = $1 AND poi.product_id = sp.id), 0) AS quantity,
             COALESCE((SELECT SUM(CASE m.type WHEN 'RESERVE' THEN m.quantity
-                                             WHEN 'RELEASE' THEN -m.quantity
-                                             WHEN 'OUT' THEN -m.quantity ELSE 0 END)
+                                             WHEN 'RELEASE' THEN -m.quantity WHEN 'OUT' THEN -m.quantity ELSE 0 END)
                         FROM supplier_product_movements m
-                       WHERE m.order_id = $1 AND m.product_id = poi.product_id), 0) AS reserved_now
-       FROM purchase_order_items poi
-       JOIN supplier_products sp ON sp.id = poi.product_id
-      WHERE poi.order_id = $1
+                       WHERE m.order_id = $1 AND m.product_id = sp.id), 0) AS reserved_now
+       FROM supplier_products sp
+      WHERE EXISTS (SELECT 1 FROM purchase_order_items poi WHERE poi.order_id = $1 AND poi.product_id = sp.id)
+      ORDER BY sp.id
       FOR UPDATE OF sp`,
     [orderId]
   );
@@ -469,8 +485,8 @@ export async function releaseReservationForOrder(
     if (reserved > 0) {
       const upd = await client.query(
         `UPDATE supplier_products
-            SET reserved_quantity = GREATEST(reserved_quantity - $2, 0), updated_at = NOW()
-          WHERE id = $1 RETURNING id`,
+            SET reserved_quantity = reserved_quantity - $2, updated_at = NOW()
+          WHERE id = $1 AND reserved_quantity >= $2 RETURNING id`,
         [it.product_id, reserved]
       );
       if (upd.rowCount === 0) {
@@ -497,17 +513,17 @@ export async function writeOffDeliveredOrder(
   actorId: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const items = await client.query(
-    `SELECT poi.id, poi.product_id,
-            COALESCE(poi.confirmed_quantity, poi.quantity) AS qty,
-            sp.supplier_id,
+    `SELECT sp.id AS product_id, sp.supplier_id,
+            COALESCE((SELECT SUM(COALESCE(poi.confirmed_quantity, poi.quantity))
+                        FROM purchase_order_items poi
+                       WHERE poi.order_id = $1 AND poi.product_id = sp.id), 0) AS qty,
             COALESCE((SELECT SUM(CASE m.type WHEN 'RESERVE' THEN m.quantity
-                                             WHEN 'RELEASE' THEN -m.quantity
-                                             WHEN 'OUT' THEN -m.quantity ELSE 0 END)
+                                             WHEN 'RELEASE' THEN -m.quantity WHEN 'OUT' THEN -m.quantity ELSE 0 END)
                         FROM supplier_product_movements m
-                       WHERE m.order_id = $1 AND m.product_id = poi.product_id), 0) AS reserved_now
-       FROM purchase_order_items poi
-       JOIN supplier_products sp ON sp.id = poi.product_id
-      WHERE poi.order_id = $1
+                       WHERE m.order_id = $1 AND m.product_id = sp.id), 0) AS reserved_now
+       FROM supplier_products sp
+      WHERE EXISTS (SELECT 1 FROM purchase_order_items poi WHERE poi.order_id = $1 AND poi.product_id = sp.id)
+      ORDER BY sp.id
       FOR UPDATE OF sp`,
     [orderId]
   );
@@ -517,8 +533,8 @@ export async function writeOffDeliveredOrder(
     if (reserved > 0) {
       const rel = await client.query(
         `UPDATE supplier_products
-            SET reserved_quantity = GREATEST(reserved_quantity - $2, 0), updated_at = NOW()
-          WHERE id = $1 RETURNING id`,
+            SET reserved_quantity = reserved_quantity - $2, updated_at = NOW()
+          WHERE id = $1 AND reserved_quantity >= $2 RETURNING id`,
         [it.product_id, reserved]
       );
       if (rel.rowCount === 0) {
@@ -627,7 +643,7 @@ export async function transitionPurchaseOrder(
     let confirmedSubtotal: number | null = null;
     if (action === "confirm" && params.confirmedItems?.length) {
       const items = await client.query(
-        `SELECT poi.id, poi.quantity, poi.unit_price, poi.line_total,
+        `SELECT poi.id, poi.product_id, poi.quantity, poi.unit_price, poi.line_total,
                 COALESCE((SELECT SUM(CASE m.type WHEN 'RESERVE' THEN m.quantity
                                                  WHEN 'RELEASE' THEN -m.quantity
                                                  WHEN 'OUT' THEN -m.quantity ELSE 0 END)
@@ -638,6 +654,15 @@ export async function transitionPurchaseOrder(
           WHERE poi.order_id = $1 FOR UPDATE OF sp`,
         [orderId]
       );
+      const productCounts = new Set<string>();
+      for (const item of items.rows) {
+        const productId = String(item.product_id);
+        if (productCounts.has(productId)) {
+          await client.query("ROLLBACK");
+          return { ok: false, httpStatus: 409, error: "Заказ содержит повторяющиеся строки товара; подтверждение заблокировано для сохранения складского учёта" };
+        }
+        productCounts.add(productId);
+      }
       const byItemId = new Map(params.confirmedItems.map((c) => [c.itemId, c.quantity]));
       let sum = 0;
       for (const it of items.rows) {
@@ -663,7 +688,7 @@ export async function transitionPurchaseOrder(
           // Поставщик не может исполнить полностью — освобождаем разницу.
           const upd = await client.query(
             `UPDATE supplier_products
-                SET reserved_quantity = GREATEST(reserved_quantity - $2, 0), updated_at = NOW()
+                SET reserved_quantity = reserved_quantity - $2, updated_at = NOW()
               WHERE id = (
                 SELECT product_id FROM purchase_order_items WHERE id = $1
               ) RETURNING id`,

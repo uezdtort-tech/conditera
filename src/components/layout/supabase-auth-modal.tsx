@@ -50,6 +50,7 @@ import {
   useOAuth,
   useResetPassword,
   useMagicLink,
+  useVerifyTwoFactorLogin,
 } from "@/lib/supabase/use-auth";
 
 interface AuthModalProps {
@@ -63,12 +64,15 @@ export function SupabaseAuthModal({
   onOpenChange,
   defaultMode = "login",
 }: AuthModalProps): React.JSX.Element {
-  const [mode, setMode] = React.useState<"login" | "register" | "forgot" | "magic">(defaultMode);
+  const [mode, setMode] = React.useState<"login" | "register" | "forgot" | "magic" | "tfa">(defaultMode);
   const [showPassword, setShowPassword] = React.useState(false);
   const [agreeToTerms, setAgreeToTerms] = React.useState(false);
   const [agreeToPrivacy, setAgreeToPrivacy] = React.useState(false);
   const [agreeToOffer, setAgreeToOffer] = React.useState(false);
   const [magicEmailSent, setMagicEmailSent] = React.useState(false);
+  const [tfaTempToken, setTfaTempToken] = React.useState("");
+  const [tfaCode, setTfaCode] = React.useState("");
+  const [tfaUseBackupCode, setTfaUseBackupCode] = React.useState(false);
 
   // Form state
   const [email, setEmail] = React.useState("");
@@ -82,6 +86,7 @@ export function SupabaseAuthModal({
   const oauth = useOAuth();
   const resetPassword = useResetPassword();
   const magicLink = useMagicLink();
+  const verifyTwoFactor = useVerifyTwoFactorLogin();
 
   // Reset form on close
   React.useEffect(() => {
@@ -95,6 +100,9 @@ export function SupabaseAuthModal({
       setAgreeToOffer(false);
       setShowPassword(false);
       setMagicEmailSent(false);
+      setTfaTempToken("");
+      setTfaCode("");
+      setTfaUseBackupCode(false);
       setMode(defaultMode);
     }
   }, [open, defaultMode]);
@@ -119,7 +127,13 @@ export function SupabaseAuthModal({
       return;
     }
     signIn.mutate({ email, password }, {
-      onSuccess: () => {
+      onSuccess: (result) => {
+        if (result.tfaRequired && result.tfaTempToken) {
+          setTfaTempToken(result.tfaTempToken);
+          setTfaCode("");
+          setMode("tfa");
+          return;
+        }
         onOpenChange(false);
       },
     });
@@ -127,8 +141,8 @@ export function SupabaseAuthModal({
 
   const handleSignUp = (e: React.FormEvent): void => {
     e.preventDefault();
-    if (!email || !password || !name) {
-      toast.error("Заполните все обязательные поля");
+    if (!email || !password || !name || !phone.trim()) {
+      toast.error("Заполните имя, email, телефон и пароль");
       return;
     }
     if (password.length < 8) {
@@ -136,11 +150,19 @@ export function SupabaseAuthModal({
       return;
     }
     if (!agreeToTerms || !agreeToPrivacy || !agreeToOffer) {
-      toast.error("Отдельно подтвердите пользовательское соглашение и согласие на обработку персональных данных");
+      toast.error("Подтвердите пользовательское соглашение, обработку персональных данных и публичную оферту");
       return;
     }
     signUp.mutate(
-      { email, password, name, phone: phone || undefined, consentPd: agreeToPrivacy, consentTerms: agreeToTerms, consentOffer: agreeToOffer },
+      {
+        email,
+        password,
+        name,
+        phone,
+        consentPd: agreeToPrivacy,
+        consentTerms: agreeToTerms,
+        consentOffer: agreeToOffer,
+      },
       {
         onSuccess: () => {
           onOpenChange(false);
@@ -151,7 +173,7 @@ export function SupabaseAuthModal({
 
   const handleOAuth = (provider: "google" | "yandex" | "vk"): void => {
     if (mode === "register" && (!agreeToTerms || !agreeToPrivacy || !agreeToOffer)) {
-      toast.error("Для регистрации через соцсеть подтвердите пользовательское соглашение и обработку персональных данных");
+      toast.error("Для регистрации через соцсеть подтвердите все три обязательных документа");
       return;
     }
     oauth.mutate({
@@ -175,8 +197,23 @@ export function SupabaseAuthModal({
     });
   };
 
+  const handleVerifyTwoFactor = (e: React.FormEvent): void => {
+    e.preventDefault();
+    if (!tfaTempToken || !tfaCode.trim()) {
+      toast.error("Введите код подтверждения");
+      return;
+    }
+    verifyTwoFactor.mutate(
+      tfaUseBackupCode
+        ? { tfaTempToken, backupCode: tfaCode.trim() }
+        : { tfaTempToken, code: tfaCode.trim() },
+      { onSuccess: () => onOpenChange(false) }
+    );
+  };
+
   const isProcessing =
-    signIn.isPending || signUp.isPending || oauth.isPending || resetPassword.isPending;
+    signIn.isPending || signUp.isPending || oauth.isPending ||
+    resetPassword.isPending || magicLink.isPending || verifyTwoFactor.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -189,15 +226,19 @@ export function SupabaseAuthModal({
             {mode === "login" && "Вход в личный кабинет"}
             {mode === "register" && "Регистрация"}
             {mode === "forgot" && "Восстановление пароля"}
+            {mode === "magic" && "Вход по ссылке"}
+            {mode === "tfa" && "Подтверждение входа"}
           </DialogTitle>
           <DialogDescription className="text-center text-sm">
             {mode === "login" && "Войдите чтобы заказывать торты и пользоваться личным кабинетом"}
             {mode === "register" && "Создайте аккаунт за 30 секунд"}
             {mode === "forgot" && "Введите email — мы отправим ссылку для сброса пароля"}
+            {mode === "magic" && "Получите одноразовую ссылку для безопасного входа"}
+            {mode === "tfa" && "Введите одноразовый код из приложения-аутентификатора"}
           </DialogDescription>
         </DialogHeader>
 
-        {mode !== "forgot" && (
+        {(mode === "login" || mode === "register") && (
           <Tabs value={mode} onValueChange={(v) => setMode(v as "login" | "register")}>
             <TabsList className="grid grid-cols-2 w-full">
               <TabsTrigger value="login">Вход</TabsTrigger>
@@ -367,7 +408,7 @@ export function SupabaseAuthModal({
                 </div>
 
                 <div>
-                  <Label htmlFor="reg-phone">Телефон</Label>
+                  <Label htmlFor="reg-phone">Телефон *</Label>
                   <Input
                     id="reg-phone"
                     type="tel"
@@ -375,6 +416,7 @@ export function SupabaseAuthModal({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     autoComplete="tel"
+                    required
                   />
                 </div>
 
@@ -419,7 +461,7 @@ export function SupabaseAuthModal({
                   <label className="flex items-start gap-2 cursor-pointer text-xs">
                     <Checkbox id="offer-consent" checked={agreeToOffer} onCheckedChange={(v: boolean) => setAgreeToOffer(v === true)} />
                     <span className="text-muted-foreground">
-                      Принимаю <a href="/about?legal=offer" target="_blank" rel="noreferrer" className="text-primary hover:underline">публичную оферту</a>
+                      Принимаю условия <a href="/about?legal=offer" target="_blank" rel="noreferrer" className="text-primary hover:underline">публичной оферты</a>
                     </span>
                   </label>
                 </div>
@@ -428,12 +470,12 @@ export function SupabaseAuthModal({
                   <p className="text-center text-xs text-muted-foreground">Или зарегистрируйтесь через</p>
                   <div className="grid grid-cols-3 gap-2">
                     <Button type="button" variant="outline" onClick={() => handleOAuth("google")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy || !agreeToOffer} aria-label="Зарегистрироваться через Google"><span className="font-semibold">G</span></Button>
-                    <Button type="button" variant="outline" onClick={() => handleOAuth("yandex")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy} aria-label="Зарегистрироваться через Яндекс"><span className="font-bold text-red-500">Я</span></Button>
-                    <Button type="button" variant="outline" onClick={() => handleOAuth("vk")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy} aria-label="Зарегистрироваться через VK ID"><span className="font-bold text-blue-500">VK</span></Button>
+                    <Button type="button" variant="outline" onClick={() => handleOAuth("yandex")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy || !agreeToOffer} aria-label="Зарегистрироваться через Яндекс"><span className="font-bold text-red-500">Я</span></Button>
+                    <Button type="button" variant="outline" onClick={() => handleOAuth("vk")} disabled={isProcessing || !agreeToTerms || !agreeToPrivacy || !agreeToOffer} aria-label="Зарегистрироваться через VK ID"><span className="font-bold text-blue-500">VK</span></Button>
                   </div>
                 </div>
 
-                <Button type="submit" className="w-full" disabled={isProcessing || !agreeToTerms || !agreeToPrivacy}>
+                <Button type="submit" className="w-full" disabled={isProcessing || !agreeToTerms || !agreeToPrivacy || !agreeToOffer}>
                   {signUp.isPending ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -451,6 +493,44 @@ export function SupabaseAuthModal({
               </form>
             </TabsContent>
           </Tabs>
+        )}
+
+        {/* === TWO-FACTOR LOGIN === */}
+        {mode === "tfa" && (
+          <form onSubmit={handleVerifyTwoFactor} className="space-y-4 mt-4">
+            <p className="text-sm text-muted-foreground">
+              {tfaUseBackupCode
+                ? "Введите один из сохранённых резервных кодов."
+                : "Откройте приложение-аутентификатор и введите текущий шестизначный код."}
+            </p>
+            <div>
+              <Label htmlFor="login-tfa-code">{tfaUseBackupCode ? "Резервный код" : "Код подтверждения"}</Label>
+              <Input
+                id="login-tfa-code"
+                value={tfaCode}
+                onChange={(e) => setTfaCode(e.target.value)}
+                placeholder={tfaUseBackupCode ? "XXXX-XXXX" : "000000"}
+                inputMode={tfaUseBackupCode ? "text" : "numeric"}
+                autoComplete="one-time-code"
+                required
+                autoFocus
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={isProcessing || !tfaCode.trim()}>
+              {verifyTwoFactor.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <ShieldCheck className="h-4 w-4 mr-2" />}
+              Подтвердить вход
+            </Button>
+            <button
+              type="button"
+              className="w-full text-center text-xs text-primary hover:underline"
+              onClick={() => { setTfaUseBackupCode(!tfaUseBackupCode); setTfaCode(""); }}
+            >
+              {tfaUseBackupCode ? "Использовать код приложения" : "Использовать резервный код"}
+            </button>
+            <button type="button" className="w-full text-center text-xs text-muted-foreground hover:underline" onClick={() => { setTfaTempToken(""); setTfaCode(""); setMode("login"); }}>
+              ← Вернуться ко входу
+            </button>
+          </form>
         )}
 
         {/* === FORGOT PASSWORD === */}

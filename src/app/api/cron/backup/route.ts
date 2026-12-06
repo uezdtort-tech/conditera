@@ -1,10 +1,10 @@
 /**
- * GET /api/cron/backup — run full database backup (cron-triggered)
+ * GET /api/cron/backup — run full database and object-storage backup (cron-triggered)
  *
  * Auth: X-Cron-Secret header (CRON_SECRET env var)
  * Schedule: daily at 03:00 (recommended)
  *
- * Создаёт gzip-бэкап БД, записывает в maintenance_logs,
+ * Создаёт SQL-дамп PostgreSQL 17 и архивы файловых хранилищ с SHA-256, записывает в maintenance_logs,
  * удаляет бэкапы старше 30 дней.
  *
  * Соответствует таблицам:
@@ -14,7 +14,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyCronSecret, cronUnauthorized } from "@/lib/cron-auth";
-import { runFullBackup, cleanupOldBackups } from "@/lib/backup";
+import { runFullBackup, cleanupOldBackups, verifyFullBackupRestore } from "@/lib/backup";
 
 export const runtime = "nodejs";
 
@@ -51,6 +51,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   try {
     const result = await runFullBackup();
+    if (result.success) {
+      await verifyFullBackupRestore(result.backupPath);
+    }
     const oldDeleted = await cleanupOldBackups();
 
     // Обновить лог с результатом
@@ -71,6 +74,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           tablesCount: result.tablesCount,
           recordsExported: result.recordsExported,
           durationMs: result.durationMs,
+          mediaBackupPaths: result.mediaBackupPaths || [],
+          remoteBackupPaths: result.remoteBackupPaths || [],
         },
         error_message: result.errorMessage || null,
       })
@@ -80,13 +85,30 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       console.warn("[cron/backup] log update error (non-fatal):", updateErr.message);
     }
 
+    // HTTP 200 is a success contract for the maintenance scheduler.
+    // A failed pg_dump must never be reported as a successful cron run.
+    if (!result.success) {
+      console.error("[cron/backup] backup operation failed:", result.errorMessage);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Backup operation failed",
+          detail: result.errorMessage || "Backup service returned success=false",
+          logId: log.id,
+        },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
-      success: result.success,
+      success: true,
       backupPath: result.backupPath,
       backupSizeBytes: result.backupSizeBytes,
       tablesCount: result.tablesCount,
       recordsExported: result.recordsExported,
       durationMs: result.durationMs,
+      mediaBackupPaths: result.mediaBackupPaths || [],
+      remoteBackupPaths: result.remoteBackupPaths || [],
       oldBackupsDeleted: oldDeleted,
       logId: log.id,
     });

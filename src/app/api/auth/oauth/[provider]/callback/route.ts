@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { resolveSupabaseServerUrl } from "@/lib/supabase/url";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { createTfaLoginToken } from "@/lib/auth";
+import { createTfaLoginToken } from "@/lib/auth/tfa-challenge";
 
 import { clearSessionCookies, setSessionCookies } from "@/lib/session-cookies";
 import { createUserSession, revokeUnregisteredGoTrueSession, NEW_DEVICE_LOGIN_BLOCKED, SESSION_POLICY_UNAVAILABLE } from "@/lib/session-registry";
@@ -382,8 +382,10 @@ async function handleOAuthCallback(
         oauth_subject: profile.subject,
         consent_pd_accepted_at: new Date().toISOString(),
         consent_terms_accepted_at: new Date().toISOString(),
+        consent_offer_accepted_at: new Date().toISOString(),
         consent_pd_version: process.env.LEGAL_PRIVACY_VERSION || "2026-11-18.1",
         consent_terms_version: process.env.LEGAL_TERMS_VERSION || "2026-11-18.1",
+        consent_offer_version: process.env.LEGAL_OFFER_VERSION || "2026-11-18.1",
       };
       const { data: authData, error: authCreateError } = await supabaseAdmin.auth.admin.createUser({
         email: profile.email,
