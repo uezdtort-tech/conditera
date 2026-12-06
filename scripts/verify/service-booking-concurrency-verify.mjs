@@ -84,6 +84,20 @@ async function main() {
     createBooking(roomA, providerId, bookingDate, "13:00", "15:00", "room-a"),
     createBooking(roomB, providerId, bookingDate, "13:30", "14:30", "room-b"),
   ]);
+
+  // Opposite client-side resource order must still acquire DB locks canonically.
+  const multiKeyA = `acc-resource-multi-a-${runId}`;
+  const multiKeyB = `acc-resource-multi-b-${runId}`;
+  const multiA = await createService(providerId, `ACC booking multi A ${runId}`, [multiKeyA, multiKeyB]);
+  const multiB = await createService(providerId, `ACC booking multi B ${runId}`, [multiKeyB, multiKeyA]);
+  const multiRace = await Promise.all([
+    createBooking(multiA, providerId, bookingDate, "16:00", "18:00", "multi-a"),
+    createBooking(multiB, providerId, bookingDate, "16:30", "17:30", "multi-b"),
+  ]);
+  check("наборы общих ресурсов в обратном порядке не вызывают deadlock",
+    multiRace.filter((result) => result.ok).length === 1 &&
+    multiRace.filter((result) => !result.ok && result.code === "23P01").length === 1,
+    multiRace.map((result) => result.ok ? "ok" : result.code).join(","));
   check("общий зал блокирует бронь даже при разных аниматорах и оборудовании",
     sharedRoom.filter((result) => result.ok).length === 1 &&
     sharedRoom.filter((result) => !result.ok && result.code === "23P01").length === 1,
