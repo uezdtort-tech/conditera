@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { checkNpdStatus, FnsNpdError } from "@/lib/fns-npd";
+import { checkNpdStatus, isValidNpdInn, FnsNpdError } from "@/lib/fns-npd";
 
 export const runtime = "nodejs";
 export const maxDuration = 70;
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null) as { inn?: unknown } | null;
     const inn = typeof body?.inn === "string" ? body.inn.replace(/\s+/g, "") : "";
-    if (!/^\d{12}$/.test(inn)) {
+    if (!isValidNpdInn(inn)) {
       return NextResponse.json({ error: "Укажите ИНН физического лица или ИП из 12 цифр." }, { status: 400 });
     }
 
