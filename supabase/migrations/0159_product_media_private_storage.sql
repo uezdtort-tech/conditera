@@ -3,19 +3,17 @@
 -- Objects are private; the authenticated media API issues short-lived signed URLs.
 BEGIN;
 
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types, created_at, updated_at)
+INSERT INTO storage.buckets (id, name, public, allowed_mime_types, created_at, updated_at)
 VALUES (
   'product_media',
   'product_media',
   FALSE,
-  524288000,
   ARRAY['image/jpeg','image/png','image/webp','video/mp4','video/webm'],
   NOW(),
   NOW()
 )
 ON CONFLICT (id) DO UPDATE
   SET public = FALSE,
-      file_size_limit = EXCLUDED.file_size_limit,
       allowed_mime_types = EXCLUDED.allowed_mime_types,
       updated_at = NOW();
 
