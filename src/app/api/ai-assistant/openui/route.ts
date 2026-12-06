@@ -172,11 +172,19 @@ export async function POST(request: NextRequest): Promise<Response> {
         .eq("user_id", user.id)
         .maybeSingle();
       if (adaptiveProfile?.personalization_enabled) {
-        await supabaseAdmin.from("adaptive_events").insert({
-          user_id: user.id,
-          event_type: "assistant_topic",
-          context_key: inferredTopic,
-        });
+        const since = new Date(Date.now() - 15 * 60_000).toISOString();
+        const { count } = await supabaseAdmin
+          .from("adaptive_events")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .gte("created_at", since);
+        if ((count ?? 0) < 30) {
+          await supabaseAdmin.from("adaptive_events").insert({
+            user_id: user.id,
+            event_type: "assistant_topic",
+            context_key: inferredTopic,
+          });
+        }
       }
     } catch (signalError) {
       // Personalization is optional: analytics failure must never block the assistant.
