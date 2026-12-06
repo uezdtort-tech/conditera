@@ -57,7 +57,7 @@ echo "IP_HASH_SALT=$(openssl rand -hex 16)"
 nano .env.production
 ```
 
-⚠️ **Важно:** заполни также `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `DADATA_API_KEY`, `DADATA_SECRET_KEY`, `SENTRY_DSN` из соответствующих личных кабинетов.
+⚠️ **Важно:** заполни также `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `DADATA_API_KEY` и `SENTRY_DSN` из соответствующих личных кабинетов. `DADATA_SECRET_KEY` нужен только при отдельном подключении платных методов стандартизации и не требуется для адресных подсказок и поиска организаций.
 
 ### Шаг 3: Настроить DNS
 Следуй инструкции в `docs/DNS_SETUP.md` — настрой A-записи:
