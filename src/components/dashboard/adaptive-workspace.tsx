@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import type { JSX } from "react";
 import { Sparkles, Plus, X, LayoutDashboard, ShieldCheck, Loader2, WandSparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { getCsrfToken, getSessionAuthHeaders } from "@/lib/api-client";
 import { toast } from "sonner";
 
-type Widget = { key: string; title: string; description: string };
+type Widget = { key: string; title: string; description: string; href?: string };
 type Suggestion = Widget & { reason: string };
 
 const REASON_LABELS: Record<string, string> = {
@@ -174,6 +175,11 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
                         </button>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">{widget.description}</p>
+                      {widget.href && (
+                        <Link href={widget.href} className="mt-3 inline-flex items-center rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90">
+                          Открыть инструмент
+                        </Link>
+                      )}
                     </div>
                   ))}
                 </div>
