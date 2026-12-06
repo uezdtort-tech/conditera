@@ -145,7 +145,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 BEGIN
   IF NEW.booking_resource_key IS DISTINCT FROM OLD.booking_resource_key
      OR NEW.booking_resource_keys IS DISTINCT FROM OLD.booking_resource_keys THEN
@@ -160,7 +160,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_guard_service_product_resource_change ON public.service_products;
 CREATE TRIGGER trg_guard_service_product_resource_change
@@ -186,7 +186,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 DECLARE
   parsed_start TIME;
   parsed_end TIME;
@@ -268,7 +268,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 BEGIN
   DELETE FROM public.service_booking_resource_reservations
    WHERE booking_id = NEW.id;
