@@ -982,7 +982,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         amount: total, // рубли
         currency: "RUB",
         status: "pending",
-        method: isYookassaConfigured() ? "yookassa" : "stub",
+        // payments.method is a closed payment_method enum; STUB is recorded in metadata.
+        method: "yookassa",
         metadata: {
           confirmation_url: paymentUrl,
           payment_mode: isYookassaConfigured() ? "yookassa" : "stub",
