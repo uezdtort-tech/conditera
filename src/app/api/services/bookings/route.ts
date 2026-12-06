@@ -49,7 +49,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const selectList =
       "id, service_product_id, user_id, provider_id, booking_date, start_time, " +
-      "end_time, address, comment, status, price, order_id, created_at, updated_at";
+      "end_time, slot_start_at, slot_end_at, resource_keys, address, comment, status, price, order_id, created_at, updated_at";
 
     let mineQuery = supabaseAdmin
       .from("service_bookings")
