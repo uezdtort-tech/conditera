@@ -86,6 +86,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     });
   }
 
+  const startedAt = Date.now();
   try {
     const cutoff = new Date();
     cutoff.setHours(cutoff.getHours() - ESCROW_HOLD_HOURS);
@@ -223,16 +224,19 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         },
         body: JSON.stringify({
           workflow: "escrow-release",
-          status: "success",
-          duration: 0,
+          status: results.errors > 0 ? "failed" : "success",
+          duration: Date.now() - startedAt,
           sent: results.released,
+          errorMessage: results.errors > 0
+            ? `${results.errors} из ${results.total} операций освобождения средств завершились ошибкой`
+            : undefined,
         }),
       });
     } catch {
       // cron-status недоступен — не критично
     }
 
-    return NextResponse.json(results);
+    return NextResponse.json({ ...results, duration: Date.now() - startedAt });
   } catch (error: any) {
     console.error("GET /api/cron/escrow-release error:", error?.message);
     return NextResponse.json(
