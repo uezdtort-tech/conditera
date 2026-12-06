@@ -72,8 +72,8 @@ BEGIN
     WHERE (status = 'pending' AND available_at <= now())
        OR (status = 'processing' AND locked_at < now() - interval '5 minutes')
     ORDER BY created_at
-    FOR UPDATE SKIP LOCKED
     LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 50), 200))
+    FOR UPDATE SKIP LOCKED
   )
   UPDATE public.notification_delivery_queue q
   SET status = 'processing', attempts = q.attempts + 1,
