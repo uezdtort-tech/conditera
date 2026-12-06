@@ -29,6 +29,8 @@ export interface AutoApproveResult {
   reason?: string;
   confectionerId: string;
   verificationStatus: string;
+  /** True only for infrastructure/provider failures, not ordinary manual-review cases. */
+  technicalError?: boolean;
 }
 
 interface ConfectionerRow {
@@ -84,6 +86,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     return {
       autoApproved: false,
       reason: `Ошибка БД: ${error.message}`,
+      technicalError: true,
       confectionerId,
       verificationStatus: "pending",
     };
@@ -204,6 +207,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
       return {
         autoApproved: false,
         reason: `Ошибка при обновлении: ${updateErr.message}`,
+        technicalError: true,
         confectionerId,
         verificationStatus,
       };
@@ -234,6 +238,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     return {
       autoApproved: false,
       reason: `Ошибка DaData: ${msg}`,
+      technicalError: true,
       confectionerId,
       verificationStatus,
     };
@@ -260,7 +265,7 @@ export async function autoApproveAllPending(): Promise<{
 
   if (error) {
     console.error("[auto-approve] list pending failed:", error.message);
-    return { checked: 0, autoApproved: 0, failed: 0, details: [] };
+    return { checked: 0, autoApproved: 0, failed: 1, details: [] };
   }
 
   const pendingConfectioners = pendingRows || [];
@@ -274,6 +279,9 @@ export async function autoApproveAllPending(): Promise<{
       details.push(result);
       if (result.autoApproved) {
         autoApproved++;
+      }
+      if (result.technicalError) {
+        failed++;
       }
     } catch (e) {
       failed++;
