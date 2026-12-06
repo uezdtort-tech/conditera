@@ -125,5 +125,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
   }
 
+  request.nextUrl.searchParams.set("role", role);
   return GET(request);
 }
