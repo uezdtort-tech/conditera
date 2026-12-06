@@ -86,6 +86,48 @@ export async function POST(request: NextRequest): Promise<Response> {
 }
 
 async function processApplicationEvent(event: DomainEvent): Promise<void> {
+  if (event.event_type === "refund.status_changed") {
+    const refundId = typeof event.payload.recordId === "string" ? event.payload.recordId : null;
+    if (!refundId) throw new Error("Refund event has no recordId");
+    const { data: refund, error: refundError } = await supabaseAdmin
+      .from("refunds")
+      .select("id,order_id,amount,status,yookassa_refund_id")
+      .eq("id", refundId)
+      .maybeSingle();
+    if (refundError) throw new Error(`Refund lookup failed: ${refundError.message}`);
+    if (!refund) throw new Error("Refund event references a missing refund");
+    const refundStatus = typeof event.payload.status === "string" ? event.payload.status : refund.status;
+    if (refundStatus !== "processed") return;
+
+    const { data: order, error: orderError } = await supabaseAdmin
+      .from("orders")
+      .select("id,number,user_id,customer_id,confectioner_id")
+      .eq("id", refund.order_id)
+      .maybeSingle();
+    if (orderError) throw new Error(`Refund order lookup failed: ${orderError.message}`);
+    if (!order) throw new Error("Refund event references a missing order");
+
+    const providerRefundId = String(refund.yookassa_refund_id || refund.id);
+    const recipients = [
+      { userId: order.user_id || order.customer_id, dedupKey: `refund-processed:${providerRefundId}` },
+      { userId: order.confectioner_id, dedupKey: `refund-processed-cf:${providerRefundId}` },
+    ];
+    for (const recipient of recipients) {
+      if (!recipient.userId) continue;
+      await sendNotification({
+        userId: recipient.userId,
+        template: "REFUND_PROCESSED",
+        vars: {
+          orderNumber: String(order.number || order.id.slice(0, 8)),
+          amount: Number(refund.amount || 0) / 100,
+        },
+        metadata: { orderId: order.id, refundId: refund.id, domainEventId: event.id },
+        dedupKey: recipient.dedupKey,
+      });
+    }
+    return;
+  }
+
   if (event.event_type === "order.payment_status_changed") {
     const orderId = typeof event.payload.orderId === "string"
       ? event.payload.orderId
