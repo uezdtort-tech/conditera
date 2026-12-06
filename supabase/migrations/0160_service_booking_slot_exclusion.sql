@@ -248,7 +248,7 @@ CREATE TRIGGER trg_service_bookings_set_slot
 
 DROP TRIGGER IF EXISTS trg_service_bookings_sync_resources ON public.service_bookings;
 CREATE TRIGGER trg_service_bookings_sync_resources
-  AFTER INSERT OR UPDATE OF provider_id, resource_keys, slot_start_at, slot_end_at, status
+  AFTER INSERT OR UPDATE OF service_product_id, provider_id, booking_date, start_time, end_time, resource_keys, slot_start_at, slot_end_at, status
   ON public.service_bookings
   FOR EACH ROW
   EXECUTE FUNCTION public.sync_service_booking_resource_reservations();
