@@ -1,6 +1,6 @@
 /**
- * GET /api/cron/status — list recent cron run logs
- * POST /api/cron/status — record a cron run (called by n8n after each workflow)
+ * GET /api/cron/status — последние запуски cron/n8n из отдельного журнала.
+ * POST /api/cron/status — append-only запись одного запуска.
  *
  * Machine-to-machine access uses X-Cron-Secret; interactive access requires
  * a valid application session and an active ADMIN/SUPER_ADMIN role from DB.
@@ -12,11 +12,11 @@ import { verifyCronSecret, cronUnauthorized } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
 
-const SETTING_KEY = "cron_runs";
 const MAX_LOGS = 50;
 const ALLOWED_STATUSES = new Set(["success", "failed", "running"]);
 
 interface CronRun {
+  id: string;
   workflow: string;
   status: "success" | "failed" | "running";
   timestamp: string;
@@ -27,47 +27,30 @@ interface CronRun {
   errorMessage?: string;
 }
 
-async function loadCronRuns(): Promise<CronRun[]> {
-  const { data, error } = await supabaseAdmin
-    .from("site_settings")
-    .select("value")
-    .eq("key", SETTING_KEY)
-    .maybeSingle();
+type CronRunRow = {
+  id: string;
+  workflow: string;
+  status: CronRun["status"];
+  created_at: string;
+  duration: number | null;
+  sent: number | null;
+  notified: number | null;
+  total_points: number | null;
+  error_message: string | null;
+};
 
-  if (error) {
-    console.error("[cron/status] load error:", error.message);
-    throw new Error("Cron history is unavailable");
-  }
-  if (!data) return [];
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(String(data.value ?? "[]"));
-  } catch {
-    throw new Error("Cron history contains invalid JSON");
-  }
-  if (!Array.isArray(parsed)) throw new Error("Cron history has an invalid format");
-  return parsed as CronRun[];
-}
-
-async function saveCronRuns(runs: CronRun[]): Promise<void> {
-  const { error } = await supabaseAdmin
-    .from("site_settings")
-    .upsert(
-      {
-        key: SETTING_KEY,
-        value: JSON.stringify(runs),
-        category: "cron",
-        description: "Cron workflow execution logs (last 50)",
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "key" },
-    );
-
-  if (error) {
-    console.error("[cron/status] save error:", error.message);
-    throw new Error("Cron history could not be saved");
-  }
+function toCronRun(row: CronRunRow): CronRun {
+  return {
+    id: row.id,
+    workflow: row.workflow,
+    status: row.status,
+    timestamp: row.created_at,
+    ...(row.duration !== null ? { duration: row.duration } : {}),
+    ...(row.sent !== null ? { sent: row.sent } : {}),
+    ...(row.notified !== null ? { notified: row.notified } : {}),
+    ...(row.total_points !== null ? { totalPoints: row.total_points } : {}),
+    ...(row.error_message !== null ? { errorMessage: row.error_message } : {}),
+  };
 }
 
 async function authorizeRead(req: NextRequest): Promise<Response | null> {
@@ -83,8 +66,21 @@ async function authorizeRead(req: NextRequest): Promise<Response | null> {
 export async function GET(req: NextRequest): Promise<Response> {
   const denied = await authorizeRead(req);
   if (denied) return denied;
+
   try {
-    const runs = await loadCronRuns();
+    // The table is intentionally server-only; keep the generated client schema
+    // decoupled until the next Supabase type-generation pass.
+    const { data, error } = await (supabaseAdmin.from("cron_run_logs" as any) as any)
+      .select("id,workflow,status,created_at,duration,sent,notified,total_points,error_message")
+      .order("created_at", { ascending: false })
+      .limit(MAX_LOGS);
+
+    if (error) {
+      console.error("[cron/status] load error:", error.message);
+      throw new Error("Cron history is unavailable");
+    }
+
+    const runs = ((data ?? []) as CronRunRow[]).map(toCronRun);
     return NextResponse.json(
       { runs, total: runs.length },
       { headers: { "Cache-Control": "no-store" } },
@@ -130,22 +126,29 @@ export async function POST(req: NextRequest): Promise<Response> {
     return NextResponse.json({ error: "errorMessage должен быть строкой до 1000 символов" }, { status: 400 });
   }
 
-  const newRun: CronRun = {
+  const insertRow = {
     workflow,
-    status: input.status as CronRun["status"],
-    timestamp: new Date().toISOString(),
+    status: input.status,
     ...(typeof input.duration === "number" ? { duration: input.duration } : {}),
-    ...(typeof input.sent === "number" ? { sent: input.sent } : {}),
-    ...(typeof input.notified === "number" ? { notified: input.notified } : {}),
-    ...(typeof input.totalPoints === "number" ? { totalPoints: input.totalPoints } : {}),
-    ...(typeof input.errorMessage === "string" ? { errorMessage: input.errorMessage } : {}),
+    ...(typeof input.sent === "number" ? { sent: Math.trunc(input.sent) } : {}),
+    ...(typeof input.notified === "number" ? { notified: Math.trunc(input.notified) } : {}),
+    ...(typeof input.totalPoints === "number" ? { total_points: Math.trunc(input.totalPoints) } : {}),
+    ...(typeof input.errorMessage === "string" ? { error_message: input.errorMessage } : {}),
   };
 
   try {
-    const runs = await loadCronRuns();
-    runs.unshift(newRun);
-    await saveCronRuns(runs.slice(0, MAX_LOGS));
-    return NextResponse.json({ success: true, run: newRun }, { status: 201 });
+    const { data, error } = await (supabaseAdmin.from("cron_run_logs" as any) as any)
+      .insert(insertRow)
+      .select("id,workflow,status,created_at,duration,sent,notified,total_points,error_message")
+      .single();
+
+    if (error || !data) {
+      console.error("[cron/status] insert error:", error?.message ?? "No row returned");
+      throw new Error("Cron run could not be recorded");
+    }
+
+    const run = toCronRun(data as CronRunRow);
+    return NextResponse.json({ success: true, run }, { status: 201 });
   } catch (error) {
     console.error("[cron/status] POST failed:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
