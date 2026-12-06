@@ -128,9 +128,25 @@ export function AddressSuggestInput({
                 type="button"
                 className="flex w-full items-start gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-accent focus:bg-accent"
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  onChange(suggestion.value);
-                  onSelect?.(suggestion);
+                onClick={async () => {
+                  let selected = suggestion;
+                  // DaData asks for a second count=1 lookup using unrestricted_value
+                  // after the person chooses a suggestion; this returns the resolved address fields.
+                  try {
+                    const headers = await getSessionAuthHeaders();
+                    const response = await fetch(
+                      `/api/address/suggest?q=${encodeURIComponent(suggestion.unrestricted_value || suggestion.value)}&resolve=1`,
+                      { headers, credentials: "include" },
+                    );
+                    if (response.ok) {
+                      const payload = await response.json() as { suggestions?: AddressSuggestion[] };
+                      if (payload.suggestions?.[0]) selected = payload.suggestions[0];
+                    }
+                  } catch {
+                    // The selected suggestion remains usable even if enrichment is temporarily unavailable.
+                  }
+                  onChange(selected.unrestricted_value || selected.value);
+                  onSelect?.(selected);
                   setIsOpen(false);
                   setSuggestions([]);
                 }}
