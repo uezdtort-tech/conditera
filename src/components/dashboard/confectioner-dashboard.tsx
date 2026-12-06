@@ -112,6 +112,7 @@ import {
   ConfectionerRemindersTab,
 } from "@/components/dashboard/confectioner-extra-tabs";
 import { ConfectionerPaymentTab } from "@/components/dashboard/confectioner-payment-tab";
+import { ConfectionerNpdVerification } from "@/components/dashboard/confectioner-npd-verification";
 import { ConfectionerInquiriesTab } from "@/components/dashboard/confectioner-inquiries-tab";
 import { ConfectionerChannelTab } from "@/components/dashboard/confectioner-channel-tab";
 import { ConfectionerTastingTab } from "@/components/dashboard/confectioner-tasting-tab";
@@ -860,6 +861,7 @@ export function ConfectionerDashboard() {
             {activeTab === "tax" && (
               <div className="space-y-4">
                 <h1 className="font-display text-2xl font-bold">Налоги и отчётность</h1>
+                {confectioner.legalInfo?.status === "NPD" && <ConfectionerNpdVerification />}
 
                 {/* Юридический статус */}
                 <Card className="p-4">
