@@ -18,6 +18,6 @@ foreach ($worker in $workers) {
     Write-Output ("[{0}] success claimed={1} processed={2} delivered={3} retryScheduled={4}" -f $worker.Name, $result.claimed, $result.processed, $result.delivered, $result.retryScheduled)
   } catch {
     # Не выводить заголовки запроса или значения переменных окружения: CRON_SECRET — секрет.
-    Write-Error ("[{0}] worker request failed: {1}" -f $worker.Name, $_.Exception.Message)
+    Write-Warning ("[{0}] worker request failed: {1}" -f $worker.Name, $_.Exception.Message)
   }
 }
