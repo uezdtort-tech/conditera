@@ -194,12 +194,8 @@ async function main() {
     `SELECT quantity FROM supplier_product_movements
       WHERE product_id = $1 AND supplier_id = $2 AND type = 'IN'
         AND reason = 'Начальный остаток'`,
-    [productId, sup.userId ?? sup.user?.id]
-  ).catch(async () => seedPool.query(
-    `SELECT quantity FROM supplier_product_movements
-      WHERE product_id = $1 AND type = 'IN' AND reason = 'Начальный остаток'`,
-    [productId]
-  ));
+    [productId, submittedItem.userId]
+  );
   check(
     "начальный остаток зафиксирован движением IN в журнале",
     openingMovement.rows.length === 1 && Number(openingMovement.rows[0].quantity) === 10,
