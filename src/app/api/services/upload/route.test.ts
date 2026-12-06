@@ -144,7 +144,7 @@ describe("POST /api/services/upload — oversized-payload контракт (DEV-
     expect(await res.json()).toEqual({ urls: [MOCK_URL] });
     expect(uploadMock).toHaveBeenCalledTimes(1);
     const [filePath] = uploadMock.mock.calls[0];
-    expect(String(filePath)).toMatch(/^confectioner-uuid\\/services\\/[0-9a-f-]{36}\\.png$/);
+    expect(String(filePath)).toMatch(/^confectioner-uuid\/services\/[0-9a-f-]{36}\.png$/);
   });
 
   it("мусор без Content-Length (text/plain) → 400 BAD_REQUEST (форма ответа сохранена)", async () => {
