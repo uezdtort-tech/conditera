@@ -104,7 +104,12 @@ export function MomentsWorkspace(): JSX.Element {
   const sortedMoments = useMemo(() => moments
     .filter((moment) => moment.status !== "archived")
     .map((moment) => ({ ...moment, nextDate: nextOccurrence(moment) }))
-    .sort((a, b) => a.nextDate.getTime() - b.nextDate.getTime()), [moments]);
+    .sort((a, b) => {
+      const aDays = daysUntil(a.nextDate);
+      const bDays = daysUntil(b.nextDate);
+      if ((aDays < 0) !== (bDays < 0)) return aDays < 0 ? 1 : -1;
+      return a.nextDate.getTime() - b.nextDate.getTime();
+    }), [moments]);
 
   async function createMoment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
