@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import { useEffect, useId, useState } from "react";
 import { Building2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -81,8 +82,8 @@ export function OrganizationSuggestInput({
             onChange(event.target.value.replace(/\D/g, "").slice(0, maxLength));
             setIsOpen(true);
           }}
-          onFocus={() => suggestions.length && setIsOpen(true)}
-          onBlur={() => setTimeout(() => setIsOpen(false), 120)}
+          onFocus={() => { if (suggestions.length) setIsOpen(true); }}
+          onBlur={() => { setTimeout(() => setIsOpen(false), 120); }}
           placeholder={placeholder}
           inputMode="numeric"
           maxLength={maxLength}
