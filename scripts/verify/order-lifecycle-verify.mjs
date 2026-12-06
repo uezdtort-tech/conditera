@@ -25,7 +25,6 @@
  */
 
 import { Client } from "pg";
-import { spawnSync } from "node:child_process";
 
 const BASE = process.env.VERIFY_BASE || "http://127.0.0.1:3000";
 const PASSWORD = "Demo123!";
@@ -431,25 +430,9 @@ function runQualityCommand(label, args) {
 }
 
 async function main() {
-  section("Статическое качество и полный набор unit-тестов");
-  runQualityCommand("TypeScript typecheck", ["run", "typecheck"]);
-  runQualityCommand("ESLint по всему репозиторию", ["run", "lint"]);
-  runQualityCommand("Полный набор Vitest", ["run", "test"]);
-
-  section("OAuth Yandex/VK и YooKassa — внешние контракты безопасности");
-  const oauthTests = spawnSync("bunx", [
-    "vitest",
-    "run",
-    "src/app/api/auth/oauth/[provider]/route.test.ts",
-    "src/app/api/auth/oauth/[provider]/callback/route.test.ts",
-    "src/app/api/payment/webhook/route.test.ts",
-    "src/lib/yookassa.test.ts",
-    "src/lib/session-registry-device-policy.test.ts",
-  ], { stdio: "inherit" });
-  assert("контрактные тесты OAuth, YooKassa и защиты сессий проходят",
-    oauthTests.status === 0 && !oauthTests.error,
-    oauthTests.error?.message || `exit=${oauthTests.status}`);
-
+  // Static checks and Vitest run in the dedicated CI workflow. This verifier
+  // is intentionally reserved for live PG17 + HTTP lifecycle acceptance so
+  // unit suites are not executed twice before the real business scenario.
   await client.connect();
 
   section("Приватный Storage для фотографий готовых заказов");
