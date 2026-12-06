@@ -67,7 +67,7 @@ SET provider_id = normalized.provider_id,
     END
 FROM normalized
 WHERE booking.id = normalized.id
-  AND (booking.resource_key IS NULL OR booking.resource_keys = '{}'::text[]
+  AND (booking.provider_id IS NULL OR booking.resource_key IS NULL OR booking.resource_keys = '{}'::text[]
        OR booking.slot_start_at IS NULL OR booking.slot_end_at IS NULL);
 
 ALTER TABLE public.service_bookings
@@ -102,7 +102,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_booking_resource_reservat
 -- Backfill the internal reservation ledger from existing bookings.
 INSERT INTO public.service_booking_resource_reservations
   (booking_id, provider_id, resource_key, slot_start_at, slot_end_at, status)
-SELECT booking.id, booking.provider_id, resources.resource_key,
+SELECT DISTINCT booking.id, booking.provider_id, resources.resource_key,
        booking.slot_start_at, booking.slot_end_at, booking.status
   FROM public.service_bookings booking
  CROSS JOIN LATERAL (SELECT DISTINCT unnest(booking.resource_keys) AS resource_key) resources
