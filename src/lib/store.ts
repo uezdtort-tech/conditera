@@ -174,6 +174,7 @@ interface AppState {
   userCity: string | null;
   /** Дополнительные города профиля, учитываемые в выдаче каталога и услуг. */
   searchCities: string[];
+  favoriteCities: string[];
 
   // Data (для дашбордов)
   confectioners: typeof MOCK_CONFECTIONERS;
@@ -605,6 +606,7 @@ export const useAppStore = create<AppState>()(
       },
       userCity: "Москва",
       searchCities: [],
+      favoriteCities: [],
 
       confectioners: demoSeed(MOCK_CONFECTIONERS),
       couriers: demoSeed(MOCK_COURIERS),
@@ -2289,6 +2291,7 @@ export const useAppStore = create<AppState>()(
         palette: state.palette,
         userCity: state.userCity,
         searchCities: state.searchCities,
+        favoriteCities: state.favoriteCities,
         userLocation: state.userLocation,
         // ZV33-4 §B10: привязка переживает перезагрузку страницы на checkout
         pendingNegotiationId: state.pendingNegotiationId,
