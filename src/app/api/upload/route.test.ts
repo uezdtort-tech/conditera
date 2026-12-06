@@ -44,7 +44,7 @@ import { POST } from "./route";
 import { MAX_UPLOAD_BYTES, OVERSIZE_UPLOAD_MESSAGE } from "@/lib/upload-service";
 
 const DEMO_USER = { id: "confectioner-uuid", roles: ["CONFECTIONER"], email: "test@test.local" };
-const MOCK_URL = "/storage/v1/object/public/media/misc/00000000-0000-4000-8000-000000000000.png";
+const MOCK_URL = "/storage/v1/object/public/media/confectioner-uuid/misc/00000000-0000-4000-8000-000000000000.png";
 
 // --- Multipart-хелперы (raw bytes — без зависимости от jsdom FormData) ---
 
@@ -151,7 +151,7 @@ describe("POST /api/upload — oversized-payload контракт (DEV-20)", () 
     expect(await res.json()).toEqual({ url: MOCK_URL });
     expect(uploadMock).toHaveBeenCalledTimes(1);
     const [filePath, buffer, opts] = uploadMock.mock.calls[0];
-    expect(String(filePath)).toMatch(/^misc\/[0-9a-f-]{36}\.png$/);
+    expect(String(filePath)).toMatch(/^confectioner-uuid\\/misc\\/[0-9a-f-]{36}\\.png$/);
     expect(Buffer.from(buffer as Uint8Array).equals(PNG_1X1)).toBe(true);
     expect((opts as { contentType: string }).contentType).toBe("image/png");
   });
