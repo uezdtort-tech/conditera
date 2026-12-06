@@ -40,8 +40,8 @@ test.describe("Adaptive Ecosystem — Personal Moments", () => {
 
       await expect(page.getByRole("heading", { name: "Ваше адаптивное пространство" })).toBeVisible();
       await page.getByRole("button", { name: "Включить персонализацию" }).click();
-      await expect(page.getByRole("button", { name: "Отключить" })).toBeVisible();
       personalizationEnabled = true;
+      await expect(page.getByRole("button", { name: "Отключить" })).toBeVisible();
 
       const eventStatuses = await page.evaluate(async () => {
         const tokenResponse = await fetch("/api/csrf-token", { credentials: "include" });
@@ -96,15 +96,22 @@ test.describe("Adaptive Ecosystem — Personal Moments", () => {
         await page.goto(`${BASE_URL}/dashboard`);
         await page.getByRole("heading", { name: "Ваше адаптивное пространство" }).waitFor({ timeout: 10_000 });
         const removeWidget = page.getByRole("button", { name: "Убрать Планировщик праздника" });
-        if (await removeWidget.count()) await removeWidget.click();
+        if (await removeWidget.count()) {
+          await removeWidget.click();
+          await expect(page.getByRole("link", { name: "Открыть инструмент" })).toHaveCount(0);
+        }
 
         const disable = page.getByRole("button", { name: "Отключить" });
-        if (personalizationEnabled && await disable.count()) await disable.click();
+        if (personalizationEnabled && await disable.count()) {
+          await disable.click();
+          await expect(page.getByRole("button", { name: "Включить персонализацию" })).toBeVisible();
+        }
 
         const clearHistory = page.getByRole("button", { name: "Очистить историю интересов" });
         if (await clearHistory.count()) {
           page.once("dialog", (dialog) => dialog.accept());
           await clearHistory.click();
+          await expect(page.getByRole("button", { name: "Очистить историю интересов" })).toHaveCount(0);
         }
 
         const logout = page.getByRole("button", { name: /Выйти/ }).first();
