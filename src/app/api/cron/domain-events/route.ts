@@ -7,6 +7,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getPool } from "@/lib/postgrest/pool";
 import { verifyCronSecret, cronUnauthorized } from "@/lib/cron-auth";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sendNotification } from "@/lib/notifications";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -68,6 +70,10 @@ export async function POST(request: NextRequest): Promise<Response> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
+      // App-owned side effects are executed here, before optional external
+      // orchestration. PostgreSQL remains the authority for every decision.
+      await processApplicationEvent(event);
+
       const response = await fetch(`${base}/conditera-${event.event_type}`, {
         method: "POST",
         headers: {
@@ -106,6 +112,43 @@ export async function POST(request: NextRequest): Promise<Response> {
     retryScheduled: retried,
     deadLettered: dead,
   }, { headers: { "Cache-Control": "no-store" } });
+}
+
+async function processApplicationEvent(event: DomainEvent): Promise<void> {
+  if (event.event_type !== "inventory.movement_recorded") return;
+
+  const itemId = typeof event.payload.itemId === "string" ? event.payload.itemId : null;
+  if (!itemId) throw new Error("Inventory event has no itemId");
+
+  const { data: item, error } = await supabaseAdmin
+    .from("inventory_items")
+    .select("id,owner_id,name,quantity,unit,min_quantity,is_active")
+    .eq("id", itemId)
+    .maybeSingle();
+
+  if (error) throw new Error(`Inventory item lookup failed: ${error.message}`);
+  if (!item || !item.is_active || !item.owner_id) return;
+
+  const quantity = Number(item.quantity);
+  const minQuantity = Number(item.min_quantity);
+  if (!Number.isFinite(quantity) || !Number.isFinite(minQuantity) || quantity > minQuantity) return;
+
+  await sendNotification({
+    userId: item.owner_id,
+    template: "INVENTORY_LOW_STOCK",
+    vars: {
+      itemName: item.name,
+      quantity,
+      minQuantity,
+      unit: item.unit || "ед.",
+    },
+    metadata: {
+      inventoryItemId: item.id,
+      movementId: event.payload.recordId,
+      orderId: event.payload.orderId,
+    },
+    dedupKey: `inventory-low:${item.id}:${event.id}`,
+  });
 }
 
 async function finish(
