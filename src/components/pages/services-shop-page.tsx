@@ -73,8 +73,7 @@ export function ServicesShopPage() {
         if (shop && !shop.shipsNationwide) {
           const delivers = targetCities.some((targetCity) =>
             shop.city === targetCity ||
-            shop.deliveryCities?.includes(targetCity) ||
-            Boolean(shop.serviceRadiusKm)
+            shop.deliveryCities?.includes(targetCity)
           );
           if (!delivers) return false;
         }
