@@ -180,8 +180,8 @@ BEGIN
     WHERE (status = 'pending' AND available_at <= now())
        OR (status = 'processing' AND locked_at < now() - interval '5 minutes')
     ORDER BY created_at
-    FOR UPDATE SKIP LOCKED
     LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 50), 200))
+    FOR UPDATE SKIP LOCKED
   )
   UPDATE public.domain_event_outbox e
   SET status = 'processing', attempts = e.attempts + 1,
