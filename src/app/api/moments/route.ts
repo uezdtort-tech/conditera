@@ -95,7 +95,7 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
   if (!user) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
 
   const body = await request.json().catch(() => null) as { id?: unknown } | null;
-  if (typeof body?.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id)) {
+  if (typeof body?.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id)) {
     return NextResponse.json({ error: "Укажите корректный идентификатор события" }, { status: 422 });
   }
 
