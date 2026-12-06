@@ -147,8 +147,19 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF NEW.booking_resource_key IS DISTINCT FROM OLD.booking_resource_key
-     OR NEW.booking_resource_keys IS DISTINCT FROM OLD.booking_resource_keys THEN
+  IF cardinality(NEW.booking_resource_keys) > 10
+     OR EXISTS (
+       SELECT 1 FROM unnest(NEW.booking_resource_keys) AS resource_key
+        WHERE resource_key IS NULL OR length(trim(resource_key)) = 0 OR length(trim(resource_key)) > 120
+     ) THEN
+    RAISE EXCEPTION 'service must declare at most ten non-empty resource keys of 120 characters or less'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND (
+       NEW.booking_resource_key IS DISTINCT FROM OLD.booking_resource_key
+       OR NEW.booking_resource_keys IS DISTINCT FROM OLD.booking_resource_keys
+     ) THEN
     IF EXISTS (
       SELECT 1 FROM public.service_bookings
        WHERE service_product_id = OLD.id
@@ -164,7 +175,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_guard_service_product_resource_change ON public.service_products;
 CREATE TRIGGER trg_guard_service_product_resource_change
-  BEFORE UPDATE OF booking_resource_key, booking_resource_keys
+  BEFORE INSERT OR UPDATE OF booking_resource_key, booking_resource_keys
   ON public.service_products
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_service_product_resource_change();
