@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: {} }));
 import { ORDER_TRANSITIONS, isTransitionAllowed } from "./lifecycle";
 import { TEMPLATES } from "@/lib/notifications";
 
