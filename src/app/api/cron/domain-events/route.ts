@@ -1,7 +1,7 @@
 /**
  * POST /api/cron/domain-events
- * Leased at-least-once delivery of committed PostgreSQL domain events to n8n.
- * Business decisions stay in PostgreSQL/application code; n8n receives facts only.
+ * Leased processing of committed PostgreSQL domain events by Conditera.
+ * Optional n8n integrations are queued separately and never gate business work.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
