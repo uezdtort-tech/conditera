@@ -115,13 +115,6 @@ CREATE TRIGGER trg_venue_bookings_set_slot
   FOR EACH ROW
   EXECUTE FUNCTION public.set_venue_booking_slot();
 
-CREATE INDEX IF NOT EXISTS idx_venue_bookings_active_slot
-  ON public.venue_bookings USING gist (
-    venue_id,
-    tsrange(slot_start_at, slot_end_at, '[)')
-  )
-  WHERE status IN ('pending', 'confirmed');
-
 COMMENT ON CONSTRAINT venue_bookings_slot_excl ON public.venue_bookings IS
   'Prevents overlapping pending/confirmed reservations for the same venue under concurrent requests';
 
