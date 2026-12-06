@@ -4,25 +4,33 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => {
   const state = {
     user: null as null | { id: string; roles: string[] },
-    storedValue: "[]",
+    rows: [] as Array<Record<string, unknown>>,
     selectError: null as null | { message: string },
-    upsertError: null as null | { message: string },
-    upsertPayload: null as null | Record<string, unknown>,
+    insertError: null as null | { message: string },
+    inserted: null as null | Record<string, unknown>,
   };
   const from = vi.fn((_table: string) => {
     const query: any = {
       select: vi.fn(() => query),
-      eq: vi.fn(() => query),
-      maybeSingle: vi.fn(async () => ({
-        data: state.selectError ? null : { value: state.storedValue },
-        error: state.selectError,
-      })),
-      upsert: vi.fn((payload: Record<string, unknown>) => {
-        state.upsertPayload = payload;
+      order: vi.fn(() => query),
+      limit: vi.fn(async () => ({ data: state.selectError ? null : state.rows, error: state.selectError })),
+      insert: vi.fn((payload: Record<string, unknown>) => {
+        state.inserted = payload;
         return query;
       }),
-      then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
-        Promise.resolve({ error: state.upsertError }).then(resolve, reject),
+      single: vi.fn(async () => ({
+        data: state.insertError ? null : {
+          id: "run-1",
+          created_at: "2026-12-06T12:00:00.000Z",
+          duration: null,
+          sent: null,
+          notified: null,
+          total_points: null,
+          error_message: null,
+          ...state.inserted,
+        },
+        error: state.insertError,
+      })),
     };
     return query;
   });
@@ -45,14 +53,14 @@ function request(method: "GET" | "POST", body?: unknown, cronSecret?: string) {
   });
 }
 
-describe("cron status endpoint authorization and validation", () => {
+describe("cron status endpoint authorization and durable run logging", () => {
   beforeEach(() => {
     vi.stubEnv("CRON_SECRET", "cron-test-secret");
     mocks.state.user = null;
-    mocks.state.storedValue = "[]";
+    mocks.state.rows = [];
     mocks.state.selectError = null;
-    mocks.state.upsertError = null;
-    mocks.state.upsertPayload = null;
+    mocks.state.insertError = null;
+    mocks.state.inserted = null;
     mocks.from.mockClear();
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -76,22 +84,29 @@ describe("cron status endpoint authorization and validation", () => {
   it("does not silently convert an invalid status into success", async () => {
     const response = await POST(request("POST", { workflow: "backup", status: "garbage" }, "cron-test-secret"));
     expect(response.status).toBe(400);
-    expect(mocks.state.upsertPayload).toBeNull();
+    expect(mocks.state.inserted).toBeNull();
   });
   it("rejects a negative duration", async () => {
     const response = await POST(request("POST", { workflow: "backup", status: "success", duration: -1 }, "cron-test-secret"));
     expect(response.status).toBe(400);
-    expect(mocks.state.upsertPayload).toBeNull();
+    expect(mocks.state.inserted).toBeNull();
   });
-  it("records only an explicitly valid status", async () => {
-    const response = await POST(request("POST", { workflow: "backup", status: "success", duration: 10 }, "cron-test-secret"));
+  it("appends an independent run record", async () => {
+    const response = await POST(request("POST", { workflow: "backup", status: "success", duration: 10, sent: 2 }, "cron-test-secret"));
     expect(response.status).toBe(201);
-    expect(mocks.state.upsertPayload).toMatchObject({ key: "cron_runs", category: "cron" });
-    const saved = JSON.parse(String(mocks.state.upsertPayload?.value));
-    expect(saved[0]).toMatchObject({ workflow: "backup", status: "success", duration: 10 });
+    expect(mocks.from).toHaveBeenCalledWith("cron_run_logs");
+    expect(mocks.state.inserted).toMatchObject({ workflow: "backup", status: "success", duration: 10, sent: 2 });
+    expect(await response.json()).toMatchObject({
+      success: true,
+      run: { id: "run-1", workflow: "backup", status: "success", duration: 10, sent: 2 },
+    });
   });
   it("fails closed when the cron history database is unavailable", async () => {
     mocks.state.selectError = { message: "database unavailable" };
     expect((await GET(request("GET", undefined, "cron-test-secret"))).status).toBe(500);
+  });
+  it("fails closed when a run cannot be persisted", async () => {
+    mocks.state.insertError = { message: "database unavailable" };
+    expect((await POST(request("POST", { workflow: "backup", status: "success" }, "cron-test-secret"))).status).toBe(500);
   });
 });
