@@ -95,6 +95,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     if (error) return NextResponse.json({ error: "Не удалось сохранить настройку персонализации" }, { status: 500 });
+  } else if (body.action === "clear_history") {
+    const { error } = await supabaseAdmin.from("adaptive_events").delete().eq("user_id", user.id);
+    if (error) return NextResponse.json({ error: "Не удалось удалить историю интересов" }, { status: 500 });
   } else if (body.action === "accept_suggestion" || body.action === "remove_widget") {
     if (typeof body.widget !== "string" || !WIDGETS[body.widget] || !WIDGETS[body.widget].roles.includes(role)) {
       return NextResponse.json({ error: "Недопустимый компонент для этой роли" }, { status: 400 });
