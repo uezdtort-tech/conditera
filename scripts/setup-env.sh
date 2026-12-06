@@ -274,7 +274,7 @@ fi
 # но не подтверждает оплату и не списывает деньги. Настройка YooKassa — отдельный
 # этап обновления; установщик не запрашивает и не сохраняет платёжные секреты.
 echo ""
-PAYMENT_MODE_VALUE=$(get_env "PAYMENT_MODE")
+PAYMENT_MODE_VALUE="${EXISTING_VALUES[PAYMENT_MODE]:-STUB}"
 if [ -z "$PAYMENT_MODE_VALUE" ]; then PAYMENT_MODE_VALUE="STUB"; fi
 case "$PAYMENT_MODE_VALUE" in
   STUB|YOOKASSA) ;;
