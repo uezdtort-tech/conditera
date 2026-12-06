@@ -103,7 +103,7 @@ export async function parseUploadRequest(request: Request): Promise<FormData> {
  * Сохранить один файл. Возвращает публичный URL (относительный путь шима).
  * Каталог — <category>/<uuid>.<ext>; category очищается (анти-traversal).
  */
-export async function saveUploadedFile(file: File, category: string): Promise<string> {
+export async function saveUploadedFile(file: File, category: string, ownerId?: string): Promise<string> {
   if (file.size === 0) {
     throw new UploadServiceError(400, "EMPTY_FILE", `Файл ${file.name}: пустой`);
   }
@@ -133,7 +133,11 @@ export async function saveUploadedFile(file: File, category: string): Promise<st
       .replace(/[^a-z0-9-_]/g, "-")
       .slice(0, 40) || "misc";
 
-  const filePath = `${safeCategory}/${randomUUID()}.${ext}`;
+  const safeOwnerId = ownerId?.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+  if (ownerId && (!safeOwnerId || safeOwnerId !== ownerId)) {
+    throw new UploadServiceError(400, "INVALID_OWNER", "Некорректный владелец файла");
+  }
+  const filePath = `${safeOwnerId ? `${safeOwnerId}/` : ""}${safeCategory}/${randomUUID()}.${ext}`;
   const { error } = await supabaseAdmin.storage.from(UPLOAD_BUCKET).upload(filePath, buffer, {
     contentType: sniffed.mime,
     upsert: false,
@@ -147,10 +151,10 @@ export async function saveUploadedFile(file: File, category: string): Promise<st
 }
 
 /** Сохранить несколько файлов (поле files/file), возвращая URL'ы. */
-export async function saveUploadedFiles(files: File[], category: string): Promise<string[]> {
+export async function saveUploadedFiles(files: File[], category: string, ownerId?: string): Promise<string[]> {
   const urls: string[] = [];
   for (const f of files) {
-    urls.push(await saveUploadedFile(f, category));
+    urls.push(await saveUploadedFile(f, category, ownerId));
   }
   return urls;
 }
