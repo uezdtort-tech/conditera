@@ -76,7 +76,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
 
     const { data: existing } = await supabaseAdmin
       .from("service_products")
-      .select("id, provider_id")
+      .select("id, provider_id, booking_resource_key")
       .eq("id", id)
       .maybeSingle();
 
@@ -163,7 +163,25 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       if (key.length > 120) {
         return NextResponse.json({ error: "booking_resource_key не должен превышать 120 символов" }, { status: 422 });
       }
-      updates.booking_resource_key = key || null;
+      const nextKey = key || null;
+      if (nextKey !== (existing.booking_resource_key ?? null)) {
+        const { count, error: bookingLookupError } = await supabaseAdmin
+          .from("service_bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("service_product_id", id)
+          .in("status", ["pending", "confirmed"]);
+        if (bookingLookupError) {
+          console.error("[services/:id] booking resource guard:", bookingLookupError.message);
+          return NextResponse.json({ error: "Не удалось проверить активные бронирования ресурса" }, { status: 503 });
+        }
+        if ((count ?? 0) > 0) {
+          return NextResponse.json({
+            error: "Нельзя менять общий ресурс, пока у услуги есть активные бронирования",
+            code: "BOOKING_RESOURCE_IN_USE",
+          }, { status: 409 });
+        }
+      }
+      updates.booking_resource_key = nextKey;
     }
     if (body.images !== undefined) {
       updates.images = Array.isArray(body.images)
