@@ -5,7 +5,8 @@ import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { MapPin, Navigation, Search, Check, Loader2, X } from "lucide-react";
+import { MapPin, Navigation, Search, Check, Loader2, X, Star, Plus } from "lucide-react";
+import { csrfFetch } from "@/lib/api-client";
 import { toast } from "sonner";
 import type { City, StoredCity } from "@/types/city";
 
@@ -15,6 +16,7 @@ const STORAGE_KEYS = {
   slug: "selected_city_slug",
 };
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+type CityPreference = { city: City; isFavorite: boolean; includeInSearch: boolean };
 
 function readStoredCity(): StoredCity | null {
   try {
@@ -52,6 +54,7 @@ export function LocationPicker() {
   const [loading, setLoading] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [suggestedCity, setSuggestedCity] = useState<City | null>(null);
+  const [cityPreferences, setCityPreferences] = useState<Record<string, CityPreference>>({});
   const [initialized, setInitialized] = useState(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -119,6 +122,26 @@ export function LocationPicker() {
       setInitialized(true);
       void detectAutomatically(true);
     }
+    try {
+      const local = JSON.parse(localStorage.getItem("conditera_city_preferences") || "{}") as Record<string, CityPreference>;
+      setCityPreferences(local);
+    } catch { setCityPreferences({}); }
+    fetch("/api/profile/locations", { cache: "no-store" })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (cancelled || !Array.isArray(payload?.locations)) return;
+        const saved: Record<string, CityPreference> = {};
+        for (const item of payload.locations) {
+          if (item?.city?.id) saved[item.city.id] = {
+            city: item.city,
+            isFavorite: Boolean(item.isFavorite),
+            includeInSearch: Boolean(item.includeInSearch),
+          };
+        }
+        setCityPreferences(saved);
+        try { localStorage.setItem("conditera_city_preferences", JSON.stringify(saved)); } catch { /* storage optional */ }
+      })
+      .catch(() => undefined);
     fetch("/api/cities/major")
       .then((r) => r.ok ? r.json() : Promise.reject())
       .then((payload) => { if (!cancelled) setMajorCities(Array.isArray(payload.data) ? payload.data : []); })
@@ -141,6 +164,39 @@ export function LocationPicker() {
     }, 180);
     return () => { if (debounce.current) clearTimeout(debounce.current); };
   }, [query]);
+
+  const saveCityPreference = useCallback(async (city: City, kind: "favorite" | "search") => {
+    const current = cityPreferences[city.id] ?? { city, isFavorite: false, includeInSearch: false };
+    const next = {
+      city,
+      isFavorite: kind === "favorite" ? !current.isFavorite : current.isFavorite,
+      includeInSearch: kind === "search" ? !current.includeInSearch : current.includeInSearch,
+    };
+    setCityPreferences((previous) => {
+      const updated = { ...previous };
+      if (!next.isFavorite && !next.includeInSearch) delete updated[city.id];
+      else updated[city.id] = next;
+      try { localStorage.setItem("conditera_city_preferences", JSON.stringify(updated)); } catch { /* storage optional */ }
+      return updated;
+    });
+
+    try {
+      const response = await csrfFetch("/api/profile/locations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cityId: city.id,
+          isFavorite: next.isFavorite,
+          includeInSearch: next.includeInSearch,
+        }),
+      });
+      if (!response.ok && response.status !== 401) {
+        toast.error("Не удалось синхронизировать локацию с профилем. Она сохранена на этом устройстве.");
+      }
+    } catch {
+      // Локальная копия остаётся доступна, даже если профиль временно недоступен.
+    }
+  }, [cityPreferences]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("ru-RU");
   const localMatches = normalizedQuery.length >= 2
@@ -193,6 +249,28 @@ export function LocationPicker() {
               Определить автоматически
             </Button>
             <div className="max-h-[42dvh] space-y-1 overflow-y-auto overscroll-contain pb-2">
+              {Object.values(cityPreferences).some((item) => item.isFavorite) && (
+                <>
+                  <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Избранные города</div>
+                  {Object.values(cityPreferences).filter((item) => item.isFavorite).map(({ city }) => (
+                    <div key={city.id} className="flex items-center gap-1 rounded-lg px-1 hover:bg-accent/60">
+                      <button type="button" onClick={() => applyCity(city, "manual")} className="min-h-10 min-w-0 flex-1 truncate px-2 text-left text-sm">{city.name}</button>
+                      <button type="button" onClick={() => void saveCityPreference(city, "favorite")} className="rounded-md p-2 text-amber-500 hover:bg-accent" aria-label={`Убрать ${city.name} из избранного`}><Star className="h-4 w-4 fill-current" /></button>
+                    </div>
+                  ))}
+                </>
+              )}
+              {Object.values(cityPreferences).some((item) => item.includeInSearch) && (
+                <>
+                  <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Локации поиска</div>
+                  {Object.values(cityPreferences).filter((item) => item.includeInSearch).map(({ city }) => (
+                    <div key={city.id} className="flex items-center gap-1 rounded-lg px-1 hover:bg-accent/60">
+                      <span className="min-w-0 flex-1 truncate px-2 text-sm">{city.name}</span>
+                      <button type="button" onClick={() => void saveCityPreference(city, "search")} className="rounded-md p-2 text-primary hover:bg-accent" aria-label={`Убрать ${city.name} из поиска`}><X className="h-4 w-4" /></button>
+                    </div>
+                  ))}
+                </>
+              )}
               {query.trim().length < 2 && recentCities.length > 0 && (
                 <>
                   <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Недавно выбранные</div>
@@ -200,17 +278,32 @@ export function LocationPicker() {
                 </>
               )}
               <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
-              {currentList.map((city) => (
-                <button key={city.id} type="button" onClick={() => applyCity(city, "manual")}
-                  className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-current={userCity === city.name ? "true" : undefined}>
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{city.name}</span>
-                    {city.region && city.region !== city.name && <span className="block truncate text-xs text-muted-foreground">{city.region}</span>}
-                  </span>
-                  {userCity === city.name && <Check className="ml-3 h-4 w-4 shrink-0 text-primary" />}
-                </button>
-              ))}
+              {currentList.map((city) => {
+                const preference = cityPreferences[city.id];
+                return (
+                  <div key={city.id} className="flex items-center gap-1 rounded-lg px-1 hover:bg-accent/60">
+                    <button type="button" onClick={() => applyCity(city, "manual")}
+                      className="flex min-h-11 min-w-0 flex-1 items-center justify-between rounded-lg px-2 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-current={userCity === city.name ? "true" : undefined}>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{city.name}</span>
+                        {city.region && city.region !== city.name && <span className="block truncate text-xs text-muted-foreground">{city.region}</span>}
+                      </span>
+                      {userCity === city.name && <Check className="ml-2 h-4 w-4 shrink-0 text-primary" />}
+                    </button>
+                    <button type="button" onClick={() => void saveCityPreference(city, "favorite")}
+                      className={`rounded-md p-2 hover:bg-accent ${preference?.isFavorite ? "text-amber-500" : "text-muted-foreground"}`}
+                      aria-label={preference?.isFavorite ? `Убрать ${city.name} из избранного` : `Добавить ${city.name} в избранное`}>
+                      <Star className={`h-4 w-4 ${preference?.isFavorite ? "fill-current" : ""}`} />
+                    </button>
+                    <button type="button" onClick={() => void saveCityPreference(city, "search")}
+                      className={`rounded-md p-2 hover:bg-accent ${preference?.includeInSearch ? "text-primary" : "text-muted-foreground"}`}
+                      aria-label={preference?.includeInSearch ? `Убрать ${city.name} из поиска` : `Добавить ${city.name} в поиск`}>
+                      <Plus className={`h-4 w-4 ${preference?.includeInSearch ? "rotate-45" : ""}`} />
+                    </button>
+                  </div>
+                );
+              })}
               {!loading && query.trim().length >= 2 && currentList.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">Город не найден. Попробуйте другое написание.</p>}
               {query.trim().length < 2 && currentList.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">Список городов пока недоступен. Попробуйте поиск.</p>}
             </div>
