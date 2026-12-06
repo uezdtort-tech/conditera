@@ -188,9 +188,14 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
                       <p className="text-sm font-semibold">{suggestion.title}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{suggestion.description}</p>
                       <p className="mt-2 text-[11px] text-primary/80">Предложено, потому что {REASON_LABELS[suggestion.reason] || "этот инструмент может быть полезен"}.</p>
-                      <Button size="sm" variant="outline" className="mt-3" disabled={pending === "accept_suggestion" + suggestion.key} onClick={() => void mutate("accept_suggestion", { widget: suggestion.key })}>
-                        <Plus className="mr-1 h-3.5 w-3.5" /> Добавить
-                      </Button>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" disabled={pending === "accept_suggestion" + suggestion.key} onClick={() => void mutate("accept_suggestion", { widget: suggestion.key })}>
+                          <Plus className="mr-1 h-3.5 w-3.5" /> Добавить
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={pending === "dismiss_suggestion" + suggestion.key} onClick={() => void mutate("dismiss_suggestion", { widget: suggestion.key })}>
+                          Не предлагать
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </div>
