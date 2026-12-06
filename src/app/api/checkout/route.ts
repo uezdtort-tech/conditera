@@ -669,19 +669,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // В production заказ разрешён при PAYMENT_MODE=STUB: он сохраняется
-    // с pending payment, без фиктивного подтверждения и движения денег.
-    // При выключенном STUB отсутствие провайдера блокирует создание заказа.
-    if (!isYookassaConfigured() && process.env.NODE_ENV === "production" && !isLocalE2EPaymentStubEnabled() && !isPaymentStubModeEnabled()) {
-      console.error(
-        "[checkout] payment gateway unavailable and PAYMENT_MODE is not STUB — refusing checkout"
-      );
-      return NextResponse.json(
-        { error: "Платёжный шлюз не настроен (ошибка конфигурации сервера)" },
-        { status: 503 }
-      );
-    }
-
     // 4. Доставка — ЕДИНАЯ формула с клиентом (P1-A5); самовывоз → 0 (P1-A7)
     const deliveryResult =
       deliveryType === "delivery" ? calculateDelivery(subtotal) : { cost: 0 };
