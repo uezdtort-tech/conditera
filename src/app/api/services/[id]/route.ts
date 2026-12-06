@@ -158,6 +158,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     if (body.city !== undefined) {
       updates.city = typeof body.city === "string" && body.city.trim() ? body.city.trim() : null;
     }
+    if (body.booking_resource_key !== undefined) {
+      const key = typeof body.booking_resource_key === "string" ? body.booking_resource_key.trim() : "";
+      if (key.length > 120) {
+        return NextResponse.json({ error: "booking_resource_key не должен превышать 120 символов" }, { status: 422 });
+      }
+      updates.booking_resource_key = key || null;
+    }
     if (body.images !== undefined) {
       updates.images = Array.isArray(body.images)
         ? body.images.filter((i) => typeof i === "string").slice(0, 10)
