@@ -316,18 +316,31 @@ check_optional "TELEGRAM_CHANNEL_ID" "ID канала для уведомлен�
 check_optional "TELEGRAM_OAUTH_REDIRECT" "redirect для Telegram Login"
 echo ""
 
-# ===== YooKassa =====
-echo -e "${BOLD}[YOOKASSA — платежи]${NC}"
-check_optional "YOOKASSA_SHOP_ID" "Shop ID от YooKassa"
-check_optional "YOOKASSA_SECRET_KEY" "Secret Key от YooKassa"
+# ===== Платёжный контур =====
+echo -e "${BOLD}[PAYMENT MODE]${NC}"
+PAYMENT_MODE_VALUE=$(get_env "PAYMENT_MODE")
 if [ "$MODE_LABEL" = "production" ]; then
-  check_required "YOOKASSA_SHOP_ID" "production Shop ID от YooKassa"
-  check_required "YOOKASSA_SECRET_KEY" "production Secret Key от YooKassa"
-  YOOKASSA_SECRET=$(get_env "YOOKASSA_SECRET_KEY")
-  if [[ "$YOOKASSA_SECRET" != live_* ]]; then
-    err "YOOKASSA_SECRET_KEY должен быть production live_ ключом"
+  if [ "$PAYMENT_MODE_VALUE" = "STUB" ]; then
+    warn "PAYMENT_MODE=STUB: сайт и заказы доступны; все платежи остаются pending, реальные списания выключены"
+  elif [ "$PAYMENT_MODE_VALUE" = "YOOKASSA" ]; then
+    check_required "YOOKASSA_SHOP_ID" "production Shop ID от YooKassa"
+    check_required "YOOKASSA_SECRET_KEY" "production Secret Key от YooKassa"
+    YOOKASSA_SECRET=$(get_env "YOOKASSA_SECRET_KEY")
+    if [[ "$YOOKASSA_SECRET" != live_* ]]; then
+      err "YOOKASSA_SECRET_KEY должен быть production live_ ключом"
+    fi
+  else
+    err "PAYMENT_MODE должен быть явно STUB или YOOKASSA"
+  fi
+else
+  if [ -z "$PAYMENT_MODE_VALUE" ]; then
+    warn "PAYMENT_MODE не задан; приложение использует безопасный режим разработки"
+  elif [ "$PAYMENT_MODE_VALUE" != "STUB" ] && [ "$PAYMENT_MODE_VALUE" != "YOOKASSA" ]; then
+    err "PAYMENT_MODE должен быть STUB или YOOKASSA"
   fi
 fi
+check_optional "YOOKASSA_SHOP_ID" "Shop ID (настраивается отдельно при включении YooKassa)"
+check_optional "YOOKASSA_SECRET_KEY" "Secret Key (настраивается отдельно при включении YooKassa)"
 echo ""
 
 # ===== SMTP =====
