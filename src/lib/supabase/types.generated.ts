@@ -926,6 +926,7 @@ export type Database = {
           is_submitted: boolean | null
           created_at: string | null
           updated_at: string | null
+          source_tender_id: string | null
         }
         Insert: {
           id?: string
@@ -946,6 +947,7 @@ export type Database = {
           is_submitted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
+          source_tender_id?: string | null
         }
         Update: {
           id?: string
@@ -4549,6 +4551,7 @@ export type Database = {
           closed_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          source_tender_id?: string | null
         }
         Relationships: [
         ]
@@ -5826,6 +5829,8 @@ export type Database = {
           accepted_at: string | null
           declined_at: string | null
           order_id: string | null
+          valid_until: string | null
+          source_tender_bid_id: string | null
           created_at: string | null
           updated_at: string | null
         }
@@ -5847,6 +5852,8 @@ export type Database = {
           accepted_at?: string | null
           declined_at?: string | null
           order_id?: string | null
+          valid_until?: string | null
+          source_tender_bid_id?: string | null
           created_at?: string | null
           updated_at?: string | null
         }
