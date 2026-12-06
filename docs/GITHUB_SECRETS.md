@@ -96,10 +96,12 @@ echo "IP_HASH_SALT=$(openssl rand -hex 16)"
 2. **Shop ID** → `YOOKASSA_SHOP_ID`
 3. **Secret Key** → `YOOKASSA_SECRET_KEY`
 
-#### DaData (проверка адресов/ИНН)
+#### DaData (адреса и сведения об организациях)
 1. https://dadata.ru/profile/
-2. **API-ключ** → `DADATA_API_KEY`
-3. **Секретный ключ** → `DADATA_SECRET_KEY`
+2. **API-ключ** → `DADATA_API_KEY` (обязателен для подсказок адресов и поиска организаций/ИП)
+3. **Секретный ключ** → `DADATA_SECRET_KEY` (не нужен для бесплатных подсказок; используется только методами стандартизации/очистки, которые не включены в текущий бесплатный сценарий)
+
+Ключи задаются только в серверном окружении. Не использовать префикс `NEXT_PUBLIC_`, не передавать ключи в браузер и не писать их в логи.
 
 #### Sentry (error tracking)
 1. https://sentry.io/ → создать проект `uyezdny-konditer`
