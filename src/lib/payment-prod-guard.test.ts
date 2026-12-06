@@ -46,6 +46,27 @@ describe("P1.1 payment guard: production + stub configuration", () => {
     expect(JSON.stringify(result)).not.toContain("mock_");
   });
 
+  it("production + PAYMENT_MODE=STUB выключает провайдера даже при наличии live-ключей", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PAYMENT_MODE", "STUB");
+    vi.stubEnv("YOOKASSA_SHOP_ID", "real-shop-1");
+    vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
+    vi.stubEnv("E2E_PAYMENT_STUB_ENABLED", "false");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://conditera.ru");
+    vi.resetModules();
+    const mod = await import("@/lib/yookassa");
+    expect(mod.isPaymentStubModeEnabled()).toBe(true);
+    expect(mod.isYookassaConfigured()).toBe(false);
+    const result = await mod.createPayment({
+      amount: 3700,
+      description: "Заказ в режиме обновления",
+      orderId: "pending-order",
+      returnUrl: "https://conditera.ru/checkout/success",
+    });
+    expect(result.success).toBe(false);
+    expect(result.payment).toBeUndefined();
+  });
+
   it("development + stub-конфигурация → mock-платёж ДОПУСТИМ (stub только вне production)", async () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
