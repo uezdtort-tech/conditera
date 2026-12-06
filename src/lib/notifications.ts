@@ -129,7 +129,7 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     category: "orderUpdates",
     title: (v) => `Заказ #${v.orderNumber} подтверждён`,
     body: (v) =>
-      `${v.confectionerName} подтвердил заказ. Дата доставки: ${v.deliveryDate}.`,
+      `${v.confectionerName || "Кондитер"} подтвердил заказ.${v.deliveryDate ? ` Дата доставки: ${v.deliveryDate}.` : ""}`,
     defaultChannels: ["in_app", "push", "email", "sms"],
   },
   ORDER_STATUS_CHANGED: {
@@ -193,7 +193,7 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     category: "paymentUpdates",
     title: (v) => `Платёж ${v.amount} ₽ получен`,
     body: (v) =>
-      `Оплата по заказу #${v.orderNumber} подтверждена. Статус заказа: «Оплачен».`,
+      `Оплата по заказу #${v.orderNumber} подтверждена. Кондитер получил уведомление; после подтверждения заказ перейдёт к производству.`,
     defaultChannels: ["in_app", "push", "email"],
   },
   PAYMENT_PARTIAL: {
