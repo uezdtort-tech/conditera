@@ -58,12 +58,15 @@ if [[ "$BACKUP_DIR" == s3://* ]]; then
   BACKUP_PATH="$TMP_DIR/encrypted"
 fi
 
-for artifact in database.sql.gz.age storage-objects.tar.gz.age manifest.txt.age; do
+for artifact in database.sql.gz.age cluster-globals.sql.gz.age storage-objects.tar.gz.age storage-files.sha256.age manifest.txt.age; do
   [[ -s "$BACKUP_PATH/$artifact" ]] || fail "encrypted backup artifact is missing: $artifact"
 done
 age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$MANIFEST" "$BACKUP_PATH/manifest.txt.age" || fail "cannot decrypt backup manifest"
 age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$TMP_DIR/database.sql.gz" "$BACKUP_PATH/database.sql.gz.age" || fail "cannot decrypt database dump"
+age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$TMP_DIR/cluster-globals.sql.gz" "$BACKUP_PATH/cluster-globals.sql.gz.age" || fail "cannot decrypt PostgreSQL cluster globals"
+cp -- "$BACKUP_PATH/cluster-globals.sql.gz.age" "$TMP_DIR/cluster-globals.sql.gz.age"
 age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$TMP_DIR/storage-objects.tar.gz" "$BACKUP_PATH/storage-objects.tar.gz.age" || fail "cannot decrypt Storage archive"
+age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$TMP_DIR/storage-files.sha256" "$BACKUP_PATH/storage-files.sha256.age" || fail "cannot decrypt Storage file manifest"
 
 manifest_value() {
   local key="$1"
@@ -72,21 +75,42 @@ manifest_value() {
 
 DB_NAME="$(manifest_value database_dump)"
 STORAGE_NAME="$(manifest_value storage_archive)"
+GLOBALS_NAME="$(manifest_value cluster_globals)"
+GLOBALS_ENCRYPTED_NAME="$(manifest_value cluster_globals_encrypted)"
+STORAGE_MANIFEST_NAME="$(manifest_value storage_file_manifest)"
 EXPECTED_DB_SHA="$(manifest_value database_dump_sha256)"
+EXPECTED_GLOBALS_SHA="$(manifest_value cluster_globals_sha256)"
+EXPECTED_GLOBALS_ENCRYPTED_SHA="$(manifest_value cluster_globals_encrypted_sha256)"
 EXPECTED_STORAGE_SHA="$(manifest_value storage_archive_sha256)"
+EXPECTED_STORAGE_MANIFEST_SHA="$(manifest_value storage_file_manifest_sha256)"
+EXPECTED_PG_VERSION="$(manifest_value postgres_server_version)"
 [[ "$DB_NAME" == "database.sql.gz" ]] || fail "unexpected database artifact name in manifest"
+[[ "$GLOBALS_NAME" == "cluster-globals.sql.gz" && "$GLOBALS_ENCRYPTED_NAME" == "cluster-globals.sql.gz.age" ]] || fail "unexpected PostgreSQL cluster-globals artifact names"
 [[ "$STORAGE_NAME" == "storage-objects.tar.gz" ]] || fail "unexpected Storage artifact name in manifest"
+[[ "$STORAGE_MANIFEST_NAME" == "storage-files.sha256" ]] || fail "unexpected Storage file manifest name in manifest"
+[[ "$EXPECTED_PG_VERSION" =~ ^(15|16|17)\. ]] || fail "backup source must be PostgreSQL 15, 16 or 17; newer sources need a separate compatibility plan"
 
 DB_FILE="$TMP_DIR/$DB_NAME"
 STORAGE_FILE="$TMP_DIR/$STORAGE_NAME"
+GLOBALS_FILE="$TMP_DIR/$GLOBALS_NAME"
+STORAGE_MANIFEST_FILE="$TMP_DIR/$STORAGE_MANIFEST_NAME"
 [[ -s "$DB_FILE" ]] || fail "database dump is missing or empty"
+[[ -s "$GLOBALS_FILE" ]] || fail "cluster globals dump is missing or empty"
 [[ -s "$STORAGE_FILE" ]] || fail "Storage archive is missing or empty"
+[[ -f "$STORAGE_MANIFEST_FILE" ]] || fail "Storage per-file manifest is missing"
 
 ACTUAL_DB_SHA="$(sha256sum "$DB_FILE" | awk '{print $1}')"
+ACTUAL_GLOBALS_SHA="$(sha256sum "$GLOBALS_FILE" | awk '{print $1}')"
+ACTUAL_GLOBALS_ENCRYPTED_SHA="$(sha256sum "$TMP_DIR/$GLOBALS_ENCRYPTED_NAME" | awk '{print $1}')"
 ACTUAL_STORAGE_SHA="$(sha256sum "$STORAGE_FILE" | awk '{print $1}')"
+ACTUAL_STORAGE_MANIFEST_SHA="$(sha256sum "$STORAGE_MANIFEST_FILE" | awk '{print $1}')"
 [[ "$ACTUAL_DB_SHA" == "$EXPECTED_DB_SHA" ]] || fail "database dump checksum mismatch"
+[[ "$ACTUAL_GLOBALS_SHA" == "$EXPECTED_GLOBALS_SHA" ]] || fail "PostgreSQL cluster globals checksum mismatch"
+[[ "$ACTUAL_GLOBALS_ENCRYPTED_SHA" == "$EXPECTED_GLOBALS_ENCRYPTED_SHA" ]] || fail "encrypted PostgreSQL cluster globals checksum mismatch"
 [[ "$ACTUAL_STORAGE_SHA" == "$EXPECTED_STORAGE_SHA" ]] || fail "Storage archive checksum mismatch"
+[[ "$ACTUAL_STORAGE_MANIFEST_SHA" == "$EXPECTED_STORAGE_MANIFEST_SHA" ]] || fail "Storage file manifest checksum mismatch"
 gzip -t "$DB_FILE" || fail "database dump gzip integrity check failed"
+gzip -t "$GLOBALS_FILE" || fail "cluster globals gzip integrity check failed"
 tar -tzf "$STORAGE_FILE" >/dev/null || fail "Storage archive cannot be listed"
 
 echo "1/2: restore database dump into a separate PostgreSQL cluster"
@@ -121,4 +145,5 @@ echo "SUPABASE-RUNTIME-RESTORE-VERIFY: PASSED"
 echo "database_schema_and_rows=verified"
 echo "storage_objects=verified"
 echo "storage_files=$SOURCE_FILES"
-echo "IMPORTANT: cluster globals, database roles and ACLs are not part of this backup artifact; restore them from the separately controlled role/bootstrap configuration."
+echo "cluster_globals=encrypted_and_checksum_verified"
+echo "NOTE: apply the verified cluster-globals dump under the restore runbook's role-conflict procedure before production cutover."

@@ -121,15 +121,13 @@ export function showTfaRequiredToast(message: string) {
 
 /**
  * Заголовки для клиентских запросов к Next API routes, требующим аутентификации:
- *   • Authorization: Bearer <access_token> — единый app-JWT (HS256, @/lib/auth).
- *     Источник: sessionStorage `cd_access_token` (кладут POST /api/auth/login,
- *     /api/auth/session, /api/auth/refresh). Fallback — легаси Supabase-сессия
- *     (GoTrue), пока она встречается у старых клиентов.
+ *   • Authorization: Bearer <access_token> — короткоживущий нативный GoTrue JWT.
+ *     Источник: sessionStorage `cd_access_token` (значение обновляется из
+ *     /api/auth/login, /api/auth/session и /api/auth/refresh).
  *   • x-csrf-token — double-submit cookie для мутаций.
  *
- * Браузер в любом случае шлёт httpOnly cookie `cd_session` (credentials: include),
- * поэтому cookie остаётся каноничным каналом для браузера, Bearer — для
- * программных клиентов и восстановленных сессий.
+ * Refresh token хранится в стандартной Supabase SSR-cookie
+ * `sb-conditera-auth-token`; браузерные запросы также отправляют её через credentials: include.
  *
  * Использование:
  *   const headers = await getSessionAuthHeaders(await getCsrfToken());
@@ -167,12 +165,12 @@ export async function getSessionAuthHeaders(
   // json: false — для multipart/form-data (Content-Type выставит браузер с boundary)
   const headers: Record<string, string> =
     opts?.json === false ? {} : { "Content-Type": "application/json" };
-  // 1. Каноничный источник — app-JWT из sessionStorage (единый auth-контракт)
+  // 1. Короткоживущий GoTrue access token из sessionStorage.
   const stored = getStoredAccessToken();
   if (stored) {
     headers["Authorization"] = `Bearer ${stored}`;
   } else {
-    // 2. Легаси-fallback: Supabase GoTrue-сессия (постепенная миграция)
+    // 2. Fallback на нативную Supabase GoTrue-сессию из браузерного SDK.
     try {
       const { data } = await supabaseBrowser.auth.getSession();
       const token = data.session?.access_token;
@@ -187,7 +185,7 @@ export async function getSessionAuthHeaders(
 
 /**
  * Обновление access-токена через POST /api/auth/refresh.
- * Refresh-токен берётся сервером из httpOnly cookie `cd_refresh` (credentials: include).
+ * Refresh-токен читается сервером из стандартной HttpOnly Supabase SSR-cookie (credentials: include).
  * Возвращает новый accessToken и кладёт его в sessionStorage.
  */
 export async function refreshAccessToken(): Promise<string | null> {

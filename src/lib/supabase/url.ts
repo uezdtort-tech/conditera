@@ -11,8 +11,8 @@
  *    (sb-<первый-label-hostname>-auth-token), поэтому браузер и сервер
  *    обязаны использовать ОДНО имя cookie — фиксируем через cookieOptions.name.
  *
- * Прод-поведение не меняется: если NEXT_PUBLIC_SUPABASE_URL указывает на
- * реальный домен (не localhost/127.0.0.1) — используется он как есть.
+ * Production server clients must use SUPABASE_INTERNAL_URL and never fall back
+ * through public Caddy routes; NEXT_PUBLIC_SUPABASE_URL is browser-facing only.
  */
 
 const LOCAL_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/;
@@ -21,12 +21,15 @@ export function isLocalSupabaseUrl(url: string | undefined): boolean {
   return !url || LOCAL_PATTERN.test(url);
 }
 
-/** URL для серверных клиентов (SSR/middleware/admin): env или локальный mini-kong. */
+/** URL для серверных клиентов (SSR/middleware/admin): internal Runtime in production, local fallback only in development. */
 export function resolveSupabaseServerUrl(): string {
   // В Docker серверные запросы идут напрямую в Kong по внутренней сети,
   // браузерные — через публичный URL из NEXT_PUBLIC_SUPABASE_URL.
   const internalUrl = process.env.SUPABASE_INTERNAL_URL;
   if (internalUrl) return internalUrl.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("[supabase-url] SUPABASE_INTERNAL_URL is required in production; public Caddy routes intentionally block direct browser Auth mutations.");
+  }
   const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (envUrl && !LOCAL_PATTERN.test(envUrl)) return envUrl;
   return envUrl || "http://127.0.0.1:3000"; // локальный рантайм: /rest/v1 обслуживает сам Next.js
@@ -42,8 +45,13 @@ export function resolveSupabaseBrowserUrl(): string {
     if (envUrl && !LOCAL_PATTERN.test(envUrl)) return envUrl;
     return window.location.origin;
   }
-  // SSR-контекст (защита от случайного вызова на сервере)
-  return resolveSupabaseServerUrl();
+  // Client components are also evaluated during Next.js prerender/build.
+  // Never resolve the server-only internal Kong URL here: this function is
+  // specifically for the browser SDK, and build workers have no runtime
+  // Docker network. Use the public URL embedded in the client bundle; the
+  // local fallback is only a harmless construction-time value when a build
+  // intentionally omits public Supabase configuration.
+  return envUrl || "http://127.0.0.1:3000";
 }
 
 /**

@@ -13,6 +13,22 @@ import ReactMarkdown from "react-markdown";
 import type { PublishedCmsPage } from "@/hooks/use-published-cms-page";
 
 /** Внешняя ссылка (http/https/protocol-relative). */
+/**
+ * Старые SQL seed-записи CMS содержат буквальные \n вместо переводов строк
+ * (standard_conforming_strings в PostgreSQL включён). Исправляем только
+ * полностью экранированный текст, не трогая обычный Markdown и code examples.
+ */
+function normalizeCmsMarkdown(content: string): string {
+  const hasActualLineBreaks = /[\r\n]/.test(content);
+  const hasEscapedLineBreaks = /\\n|\\r/.test(content);
+  if (!hasEscapedLineBreaks || hasActualLineBreaks) return content;
+
+  return content
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\r");
+}
+
 function isExternalHref(href?: string): boolean {
   return !!href && /^(https?:)?\/\//i.test(href);
 }

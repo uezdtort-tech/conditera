@@ -50,6 +50,7 @@ const VIEW_META: Record<string, SeoMeta> = {
     title: `Карточка товара — ${APP_NAME}`,
     description: "Закажите кондитерское изделие напрямую у частного кондитера с безопасной оплатой через эскроу.",
     path: "/catalog",
+    noindex: true, // URL с query-параметром не является канонической карточкой товара.
   },
   confectioners: {
     title: `Кондитеры России — каталог мастеров — ${APP_NAME}`,

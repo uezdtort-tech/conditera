@@ -94,7 +94,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (orderId) {
       const { data: order, error: orderErr } = await supabaseAdmin
         .from("orders")
-        .select("id, confectioner_id")
+        .select("id, confectioner_id, status")
         .eq("id", orderId)
         .maybeSingle();
       if (orderErr) {
@@ -103,6 +103,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
       if (!order) {
         return NextResponse.json({ error: "Заказ не найден" }, { status: 422 });
+      }
+      if ((order as { status: string }).status !== "PREPARING") {
+        return NextResponse.json({ error: "Привязать партию можно только к заказу на этапе производства" }, { status: 409 });
       }
       // Заказ должен принадлежать кондитеру (или запрос от админа)
       if (
@@ -226,8 +229,49 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Не удалось получить партии" }, { status: 500 });
     }
 
+    const batchRows = (data ?? []) as unknown as BatchRow[];
+    const orderIds = [...new Set(batchRows.map((batch) => batch.order_id).filter((id): id is string => !!id))];
+    let orderNumberById = new Map<string, string | number>();
+    let writeOffAtByBatchId = new Map<string, string>();
+    const batchIds = batchRows.map((batch) => batch.id);
+    if (batchIds.length > 0) {
+      const { data: writeOffRows, error: writeOffRowsErr } = await supabaseAdmin
+        .from("inventory_write_offs")
+        .select("batch_id, created_at")
+        .in("batch_id", batchIds);
+      if (writeOffRowsErr) {
+        console.error("[production/batches] write-off enrichment failed:", writeOffRowsErr.message);
+      } else {
+        writeOffAtByBatchId = new Map(
+          ((writeOffRows ?? []) as Array<{ batch_id: string | null; created_at: string }>)
+            .filter((entry): entry is { batch_id: string; created_at: string } => !!entry.batch_id)
+            .map((entry): [string, string] => [entry.batch_id, entry.created_at])
+        );
+      }
+    }
+    if (orderIds.length > 0) {
+      const { data: orderRows, error: orderRowsErr } = await supabaseAdmin
+        .from("orders")
+        .select("id, number")
+        .in("id", orderIds);
+      if (orderRowsErr) {
+        // Обогащение необязательное: список партий не должен падать из-за номера заказа.
+        console.error("[production/batches] order number enrichment failed:", orderRowsErr.message);
+      } else {
+        orderNumberById = new Map(
+          ((orderRows ?? []) as Array<{ id: string; number: string | number | null }>)
+            .filter((order) => order.number !== null)
+            .map((order): [string, string | number] => [order.id, order.number as string | number])
+        );
+      }
+    }
+
     return NextResponse.json({
-      batches: ((data ?? []) as unknown as BatchRow[]).map(serializeBatch),
+      batches: batchRows.map((batch) => ({
+        ...serializeBatch(batch),
+        order_number: batch.order_id ? orderNumberById.get(batch.order_id) ?? null : null,
+        write_off_at: writeOffAtByBatchId.get(batch.id) ?? null,
+      })),
       total: count ?? (data?.length ?? 0),
       limit,
       offset,

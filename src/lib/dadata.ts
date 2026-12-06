@@ -62,6 +62,80 @@ export interface DaDataParty {
   };
 }
 
+
+export interface DaDataAddressSuggestion {
+  value: string;
+  unrestricted_value: string;
+  data: {
+    postal_code?: string | null;
+    country?: string | null;
+    region?: string | null;
+    city?: string | null;
+    settlement?: string | null;
+    street?: string | null;
+    house?: string | null;
+    flat?: string | null;
+    fias_id?: string | null;
+    fias_level?: string | null;
+    geo_lat?: string | null;
+    geo_lon?: string | null;
+    qc_geo?: string | null;
+    [key: string]: unknown;
+  };
+}
+
+/** Подсказки адресов для доставки. Секретный ключ здесь не нужен: используется только Token. */
+export async function suggestAddresses(query: string, count = 7): Promise<DaDataAddressSuggestion[]> {
+  const apiKey = process.env.DADATA_API_KEY;
+  const normalizedQuery = query.trim();
+  if (!apiKey || normalizedQuery.length < 3) return [];
+
+  try {
+    const resp = await fetch("https://suggestions.dadata.ru/suggestions/api/4_1/rs/suggest/address", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Token ${apiKey}`,
+      },
+      body: JSON.stringify({ query: normalizedQuery, count: Math.min(Math.max(count, 1), 10), locations: [{ country: "Россия" }] }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      console.warn(`[dadata] address suggestions failed with HTTP ${resp.status}`);
+      return [];
+    }
+    const payload = await resp.json() as { suggestions?: Array<DaDataAddressSuggestion> };
+    return Array.isArray(payload.suggestions) ? payload.suggestions.slice(0, 10) : [];
+  } catch (error) {
+    console.warn("[dadata] address suggestions unavailable:", error instanceof Error ? error.name : "unknown error");
+    return [];
+  }
+}
+
+/** Подсказки организаций: возвращаем несколько совпадений, а не только первый результат. */
+async function suggestPartyList(query: string, count = 5): Promise<DaDataParty[]> {
+  const apiKey = process.env.DADATA_API_KEY;
+  if (!apiKey || query.trim().length < 2) return [];
+  try {
+    const resp = await fetch(DADATA_SUGGEST_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Token ${apiKey}` },
+      body: JSON.stringify({ query: query.trim(), count: Math.min(Math.max(count, 1), 10) }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      console.warn(`[dadata] party suggestions failed with HTTP ${resp.status}`);
+      return [];
+    }
+    const payload = await resp.json() as { suggestions?: Array<{ data?: DaDataParty }> };
+    return (payload.suggestions || []).map((item) => item.data).filter((item): item is DaDataParty => Boolean(item?.inn));
+  } catch (error) {
+    console.warn("[dadata] party suggestions unavailable:", error instanceof Error ? error.name : "unknown error");
+    return [];
+  }
+}
+
 export interface VerificationResult {
   success: boolean;
   status: "ACTIVE" | "LIQUIDATING" | "LIQUIDATED" | "REORGANIZING" | "UNKNOWN";
@@ -89,50 +163,8 @@ export interface VerificationResult {
  * Check if DaData API key is configured.
  */
 export function isDaDataConfigured(): boolean {
-  return !!process.env.DADATA_API_KEY;
-}
-
-/**
- * Low-level: call DaData suggest/party API by INN or query.
- */
-async function suggestParty(query: string): Promise<DaDataParty | null> {
-  const apiKey = process.env.DADATA_API_KEY;
-  if (!apiKey) {
-    console.warn("[dadata] DADATA_API_KEY not set — skipping verification");
-    return null;
-  }
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-    "Authorization": `Token ${apiKey}`,
-  };
-  if (process.env.DADATA_SECRET_KEY) {
-    headers["X-Secret"] = process.env.DADATA_SECRET_KEY;
-  }
-
-  try {
-    const resp = await fetch(DADATA_SUGGEST_URL, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query, count: 1 }),
-      signal: AbortSignal.timeout(10000),
-    });
-
-    if (!resp.ok) {
-      console.error(`[dadata] suggest HTTP ${resp.status}: ${await resp.text()}`);
-      return null;
-    }
-
-    const data = await resp.json();
-    if (!data.suggestions || data.suggestions.length === 0) {
-      return null;
-    }
-    return data.suggestions[0].data as DaDataParty;
-  } catch (e) {
-    console.error("[dadata] suggest error:", e);
-    return null;
-  }
+  const key = process.env.DADATA_API_KEY?.trim() || "";
+  return key.length >= 16 && !/^(change_me|your[_-]|placeholder)/i.test(key);
 }
 
 /**
@@ -149,10 +181,6 @@ async function findByIdParty(inn: string): Promise<DaDataParty | null> {
     "Accept": "application/json",
     "Authorization": `Token ${apiKey}`,
   };
-  if (process.env.DADATA_SECRET_KEY) {
-    headers["X-Secret"] = process.env.DADATA_SECRET_KEY;
-  }
-
   try {
     const resp = await fetch(DADATA_FIND_URL, {
       method: "POST",
@@ -162,7 +190,7 @@ async function findByIdParty(inn: string): Promise<DaDataParty | null> {
     });
 
     if (!resp.ok) {
-      console.error(`[dadata] findById HTTP ${resp.status}: ${await resp.text()}`);
+      console.warn(`[dadata] findById request failed with HTTP ${resp.status}`);
       return null;
     }
 
@@ -172,7 +200,7 @@ async function findByIdParty(inn: string): Promise<DaDataParty | null> {
     }
     return data.suggestions[0].data as DaDataParty;
   } catch (e) {
-    console.error("[dadata] findById error:", e);
+    console.error("[dadata] findById request failed:", e instanceof Error ? e.name : "unknown error");
     return null;
   }
 }
@@ -232,14 +260,15 @@ export async function verifyOrganization(inn: string): Promise<VerificationResul
     };
   }
 
-  // Step 2: if DaData not configured — soft allow (dev mode)
+  // Missing provider configuration is never treated as a successful verification.
+  // Registration may continue as pending review; auto-approval and payouts may not.
   if (!isDaDataConfigured()) {
-    console.warn("[dadata] not configured — allowing in dev mode");
+    console.warn("[dadata] API token is not configured; organization verification remains pending");
     return {
-      success: true,
+      success: false,
       status: "UNKNOWN",
-      isAllowed: true,
-      reason: "DaData не настроена — проверка пропущена (dev mode)",
+      isAllowed: false,
+      reason: "DaData не настроена — требуется ручная проверка реквизитов",
     };
   }
 
@@ -250,7 +279,9 @@ export async function verifyOrganization(inn: string): Promise<VerificationResul
       success: false,
       status: "UNKNOWN",
       isAllowed: false,
-      reason: "Организация не найдена в ЕГРЮЛ/ЕГРИП",
+      reason: inn.length === 12
+        ? "ИНН не найден как ИП в ЕГРИП. DaData не подтверждает статус плательщика НПД; для самозанятого нужна отдельная проверка ФНС."
+        : "Организация не найдена в ЕГРЮЛ/ЕГРИП",
     };
   }
 
@@ -317,8 +348,8 @@ export async function recordVerification(
   }
 ): Promise<{ id: string; actionTaken: string }> {
   // Determine action
-  let actionTaken = "approved";
-  if (!result.isAllowed) {
+  let actionTaken = result.status === "UNKNOWN" ? "pending_review" : "approved";
+  if (!result.isAllowed && result.status !== "UNKNOWN") {
     if (options.trigger === "REGISTRATION") {
       actionTaken = "blocked";
     } else if (options.trigger === "CRON_PERIODIC") {
@@ -525,23 +556,18 @@ export async function suggestOrganizations(query: string): Promise<
     return [];
   }
 
-  const party = await suggestParty(query);
-  if (!party) return [];
-
-  // suggestParty returns a single best match; for real autocomplete we'd return multiple
-  return [
-    {
-      inn: party.inn,
-      ogrn: party.ogrn,
-      kpp: party.kpp,
-      name: party.name?.short || party.name?.full || "",
-      fullName: party.name?.full,
-      opfShort: party.opf?.short,
-      status: party.state?.status || "UNKNOWN",
-      managementName: party.management?.name,
-      legalAddress: party.address?.unrestricted_value || party.address?.value,
-    },
-  ];
+  const parties = await suggestPartyList(query, 5);
+  return parties.map((party) => ({
+    inn: party.inn,
+    ogrn: party.ogrn,
+    kpp: party.kpp,
+    name: party.name?.short || party.name?.full || "",
+    fullName: party.name?.full,
+    opfShort: party.opf?.short,
+    status: party.state?.status || "UNKNOWN",
+    managementName: party.management?.name,
+    legalAddress: party.address?.unrestricted_value || party.address?.value,
+  }));
 }
 
 /**

@@ -1,4 +1,6 @@
+@layer theme, base, openui, components, utilities;
 @import "tailwindcss";
+@import "@openuidev/react-ui/layered/styles/index.css";
 /* tw-animate-css removed — not compatible with Turbopack */
 
 @custom-variant dark (&:is(.dark *));
@@ -1345,3 +1347,1035 @@ h3, h4 {
     radial-gradient(at 55% 85%, oklch(0.45 0.07 35 / 0.20) 0px, transparent 50%);
 }
 
+
+
+/* ===== COND уездный кондитер: marketplace editorial system =====
+   Композиция витрины: крупная предметная фотография, спокойная типографика,
+   минимум декоративного UI. Применяется только к публичным marketplace-экранам. */
+.marketplace-home {
+  --marketplace-ink: #302925;
+  --marketplace-berry: #87364a;
+  color: var(--marketplace-ink);
+}
+.marketplace-home .hero-scene {
+  isolation: isolate;
+  background: #f5eee5;
+  border-block: 1px solid rgba(89, 65, 51, .08);
+}
+.marketplace-home .hero-scene .grain-overlay,
+.marketplace-home .hero-scene .decor-ring { display: none; }
+.marketplace-home .hero-scene > .container {
+  max-width: 1440px;
+  padding-top: clamp(2.5rem, 5vw, 5.5rem);
+  padding-bottom: clamp(2.75rem, 5vw, 5.5rem);
+}
+.marketplace-home .hero-scene .grid {
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5rem);
+}
+.marketplace-home .hero-scene h1 {
+  max-width: 11ch;
+  color: #302925;
+  font-size: clamp(2.7rem, 5.1vw, 5.2rem);
+  line-height: .99;
+  letter-spacing: -.055em;
+  font-weight: 600;
+}
+.marketplace-home .hero-scene p {
+  max-width: 34rem;
+  color: #6d625b;
+  font-size: clamp(1rem, 1.25vw, 1.2rem);
+  line-height: 1.65;
+}
+.marketplace-home .marketplace-eyebrow {
+  background: rgba(255,255,255,.72);
+  border: 1px solid rgba(91,67,54,.12);
+  color: #765b50;
+  letter-spacing: .025em;
+}
+.marketplace-home .marketplace-hero-image {
+  max-width: 650px;
+  border-radius: 1.1rem;
+  overflow: hidden;
+  box-shadow: 0 28px 70px rgba(62,43,33,.16);
+}
+.marketplace-home .marketplace-hero-image > div:first-child {
+  opacity: .15;
+}
+.marketplace-home .marketplace-hero-image img {
+  border-radius: 1.1rem;
+  object-fit: cover;
+}
+.marketplace-home .hero-scene .glass-pill {
+  background: rgba(255,255,255,.76);
+  border: 1px solid rgba(91,67,54,.10);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.marketplace-home .hero-scene .btn-primary-gradient {
+  background: #87364a;
+  box-shadow: none;
+  border-radius: .65rem;
+}
+.marketplace-home .hero-scene .btn-3d-light {
+  border-radius: .65rem;
+  box-shadow: none;
+}
+.marketplace-home > section:not(.hero-scene) {
+  scroll-margin-top: 6rem;
+}
+.marketplace-home .container {
+  max-width: 1440px;
+}
+.marketplace-home h2,
+.marketplace-catalog h1,
+.marketplace-product h1,
+.marketplace-maker h1 {
+  color: #302925;
+  letter-spacing: -.035em;
+}
+.marketplace-catalog {
+  max-width: 1480px;
+}
+.marketplace-kicker {
+  color: #87364a;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+.marketplace-catalog-heading h1 {
+  line-height: 1.05;
+}
+.marketplace-catalog-heading > p:last-child {
+  color: #74675f;
+  font-size: .98rem;
+}
+.marketplace-search-panel {
+  background: #f7f1e9;
+  border-radius: .9rem;
+  box-shadow: none;
+}
+.marketplace-catalog [data-slot="card"] {
+  box-shadow: none;
+}
+.marketplace-catalog .grid.lg\:grid-cols-\[260px_1fr\] {
+  align-items: start;
+  gap: 2rem;
+}
+.marketplace-catalog aside [data-slot="card"] {
+  border-radius: .85rem;
+  border-color: #e8dfd5;
+  background: #faf7f2;
+}
+.marketplace-product-card {
+  border-color: #e9e1d8 !important;
+  background: #fffdfa !important;
+  transition: box-shadow .25s ease, transform .25s ease;
+}
+.marketplace-product-card:hover {
+  box-shadow: 0 18px 40px rgba(57,42,33,.10) !important;
+}
+.marketplace-product-photo {
+  background: #f0e9df;
+}
+.marketplace-product-card h3 {
+  color: #302925;
+  letter-spacing: -.02em;
+}
+.marketplace-product-card .font-display.text-xl {
+  color: #87364a;
+  letter-spacing: -.035em;
+}
+.marketplace-maker-card {
+  background: #fffdfa !important;
+  border-color: #e9e1d8 !important;
+}
+.marketplace-maker-cover {
+  background-color: #eee5da;
+}
+.marketplace-maker-cover img {
+  opacity: .92 !important;
+}
+.marketplace-maker-card h3 {
+  color: #302925;
+  font-size: 1.05rem;
+  letter-spacing: -.02em;
+}
+.marketplace-product,
+.marketplace-maker-content {
+  max-width: 1440px;
+}
+.marketplace-product-layout {
+  align-items: start;
+}
+.marketplace-product-layout > :first-child {
+  position: sticky;
+  top: 6rem;
+}
+.marketplace-product .rounded-2xl {
+  border-radius: 1rem;
+}
+.marketplace-maker-hero {
+  background-color: #e8ddd0;
+}
+.marketplace-maker-hero > img,
+.marketplace-maker-hero img {
+  filter: saturate(.94);
+}
+.marketplace-maker-content {
+  position: relative;
+  padding-bottom: 4rem;
+}
+.marketplace-maker-content > div:first-child {
+  max-width: 1440px;
+}
+.marketplace-maker-content .relative.-mt-16 {
+  margin-top: -5rem;
+}
+.marketplace-maker-content h1 {
+  font-size: clamp(2rem, 3vw, 3.25rem);
+  line-height: 1.05;
+}
+.marketplace-maker-content [data-slot="avatar"] {
+  box-shadow: 0 8px 28px rgba(45,34,27,.16);
+}
+@media (max-width: 1023px) {
+  .marketplace-product-layout > :first-child { position: static; }
+}
+@media (max-width: 767px) {
+  .marketplace-home { gap: 3.5rem; }
+  .marketplace-home .hero-scene > .container {
+    padding-top: 2rem;
+    padding-bottom: 2.5rem;
+  }
+  .marketplace-home .hero-scene .grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+  .marketplace-home .hero-scene h1 {
+    max-width: 12ch;
+    margin-inline: auto;
+    font-size: clamp(2.45rem, 10vw, 3.5rem);
+  }
+  .marketplace-home .hero-scene p {
+    margin-inline: auto;
+    font-size: 1rem;
+  }
+  .marketplace-home .marketplace-hero-image {
+    width: 100%;
+    max-width: 520px;
+    aspect-ratio: 1.12 / 1;
+  }
+  .marketplace-home .hero-scene .flex.flex-wrap.gap-3 {
+    gap: .55rem;
+  }
+  .marketplace-home .hero-scene .flex.flex-wrap.gap-3 > button {
+    min-height: 44px;
+  }
+  .marketplace-catalog {
+    padding-top: 1.5rem;
+  }
+  .marketplace-product {
+    padding-top: 1.5rem;
+  }
+  .marketplace-maker-hero {
+    height: 17rem;
+  }
+  .marketplace-maker-content .relative.-mt-16 {
+    margin-top: -3.25rem;
+  }
+}
+
+
+/* Navigation and conversion hierarchy for the public marketplace */
+.marketplace-header {
+  background: rgba(255,253,249,.94) !important;
+  border-bottom: 1px solid #e9e0d6 !important;
+  box-shadow: 0 3px 18px rgba(48,41,37,.035);
+  backdrop-filter: blur(14px) saturate(115%) !important;
+}
+.marketplace-header .marketplace-header-main {
+  max-width: 1480px;
+  margin-inline: auto;
+}
+.marketplace-header .logo-text {
+  color: #302925;
+  font-family: var(--font-display, Georgia, serif);
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+.marketplace-header img[alt="Уездный кондитер"] {
+  border-radius: .75rem !important;
+  box-shadow: none !important;
+}
+.marketplace-header .marketplace-primary-nav {
+  border-top: 1px solid rgba(89,65,51,.07);
+}
+.marketplace-header .marketplace-primary-nav > * {
+  flex-shrink: 0;
+}
+.marketplace-header .marketplace-primary-nav button {
+  border-radius: .5rem;
+  font-weight: 550;
+}
+.marketplace-header .marketplace-primary-nav button:hover {
+  background: #f4ece4;
+}
+.marketplace-header .btn-primary-gradient {
+  border-radius: .6rem;
+  box-shadow: none;
+}
+.marketplace-home .marketplace-hero-actions {
+  max-width: 42rem;
+  align-items: center;
+}
+.marketplace-home .marketplace-hero-actions > button:first-child {
+  min-height: 3.1rem;
+  padding-inline: 1.5rem;
+  font-size: .95rem;
+  font-weight: 650;
+}
+.marketplace-home .marketplace-hero-actions > button:not(:first-child) {
+  background: rgba(255,255,255,.62);
+  border: 1px solid rgba(91,67,54,.16);
+  color: #51443c;
+}
+.marketplace-home .marketplace-trust-points {
+  gap: .55rem;
+}
+.marketplace-home .marketplace-trust-points > div {
+  padding: .5rem .75rem;
+  font-size: .78rem;
+  color: #62564e;
+}
+.marketplace-catalog .marketplace-product-card {
+  min-width: 0;
+}
+.marketplace-catalog .marketplace-product-card [data-slot="badge"] {
+  font-size: .65rem;
+  font-weight: 600;
+  padding: .22rem .45rem;
+  box-shadow: none;
+}
+.marketplace-catalog .marketplace-product-card button[aria-label="В избранное"],
+.marketplace-catalog .marketplace-product-card button[aria-label="Убрать из избранного"] {
+  width: 2.25rem;
+  height: 2.25rem;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.marketplace-catalog .marketplace-product-card img {
+  transition: transform .45s cubic-bezier(.2,.7,.2,1);
+}
+.marketplace-catalog .marketplace-product-card:hover img {
+  transform: scale(1.035);
+}
+.marketplace-maker .marketplace-maker-hero {
+  border-bottom: 1px solid rgba(74,54,42,.12);
+}
+.marketplace-maker .marketplace-maker-content > .relative.-mt-16 > .flex {
+  align-items: flex-end;
+}
+.marketplace-maker .marketplace-maker-content [role="tablist"] {
+  display: flex;
+  gap: .35rem;
+  width: 100%;
+  height: auto;
+  padding: .4rem;
+  border: 1px solid #e9e0d6;
+  border-radius: .8rem;
+  background: #f7f1e9;
+  overflow-x: auto;
+}
+.marketplace-maker .marketplace-maker-content [role="tab"] {
+  flex: 0 0 auto;
+  border-radius: .55rem;
+  padding: .65rem .9rem;
+  color: #71645b;
+}
+.marketplace-maker .marketplace-maker-content [role="tab"][data-state="active"] {
+  background: #fffdfa;
+  color: #87364a;
+  box-shadow: 0 1px 3px rgba(48,41,37,.08);
+}
+.marketplace-product .marketplace-product-layout h1 {
+  font-size: clamp(2rem, 3.2vw, 3.25rem);
+  line-height: 1.04;
+  letter-spacing: -.045em;
+}
+.marketplace-product .marketplace-product-layout [data-slot="card"] {
+  border-color: #e9e0d6;
+  border-radius: .9rem;
+  box-shadow: none;
+}
+@media (max-width: 767px) {
+  .marketplace-header .marketplace-header-main {
+    height: 3.8rem;
+  }
+  .marketplace-header img[alt="Уездный кондитер"] {
+    width: 2.55rem;
+    height: 2.55rem;
+  }
+  .marketplace-home .marketplace-hero-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .marketplace-home .marketplace-hero-actions > button:first-child {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .marketplace-home .marketplace-hero-actions > button:not(:first-child) {
+    min-width: 0;
+    padding-inline: .55rem;
+    font-size: .78rem;
+  }
+  .marketplace-home .marketplace-trust-points {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+  .marketplace-home .marketplace-trust-points > div {
+    justify-content: flex-start;
+  }
+  .marketplace-maker .marketplace-maker-content [role="tablist"] {
+    margin-inline: -1rem;
+    width: calc(100% + 2rem);
+    border-radius: 0;
+    border-inline: 0;
+  }
+}
+
+
+/* Product detail: the order decision is visually clear and stays attached to the item */
+.marketplace-product-info {
+  max-width: 39rem;
+}
+.marketplace-product-info > div:first-child {
+  min-height: 1.5rem;
+}
+.marketplace-product-info h1 {
+  margin-bottom: .65rem;
+}
+.marketplace-product-info > p {
+  max-width: 38rem;
+  color: #71655d;
+  font-size: .98rem;
+  line-height: 1.7;
+}
+.marketplace-product-price {
+  background: #f7f0e8 !important;
+  border: 1px solid #e8dbcf !important;
+  border-radius: .9rem !important;
+}
+.marketplace-product-price label {
+  color: #594b42;
+}
+.marketplace-product-price .font-display.text-2xl {
+  color: #87364a;
+  font-size: clamp(1.7rem, 3vw, 2.15rem);
+  letter-spacing: -.04em;
+}
+.marketplace-product-actions > div:first-child button:first-child {
+  min-height: 3.25rem;
+  border-radius: .65rem;
+  background: #87364a;
+  font-weight: 650;
+  box-shadow: none;
+}
+.marketplace-product-actions > div:first-child button:not(:first-child) {
+  min-width: 3.25rem;
+  border-radius: .65rem;
+}
+.marketplace-product-actions > p {
+  padding: .5rem .75rem;
+  border-radius: .5rem;
+  background: #f7f1e9;
+}
+.marketplace-maker-identity {
+  gap: 1.25rem;
+}
+.marketplace-maker-title h1 {
+  max-width: 18ch;
+}
+.marketplace-maker-meta {
+  row-gap: .55rem;
+}
+.marketplace-maker .marketplace-maker-content > .relative.-mt-16 {
+  margin-bottom: 2rem;
+}
+.marketplace-maker .marketplace-maker-content [role="tabpanel"] {
+  padding-top: .5rem;
+}
+.marketplace-maker .marketplace-maker-content [role="tabpanel"] > .grid > [data-slot="card"] {
+  border-radius: .85rem;
+  border-color: #e9e0d6;
+  box-shadow: none;
+}
+.marketplace-catalog .marketplace-product-card-body {
+  padding: 1rem 1.1rem 1.15rem;
+}
+.marketplace-catalog .marketplace-product-card-body .text-muted-foreground {
+  color: #81746b;
+}
+@media (max-width: 767px) {
+  .marketplace-product-info {
+    max-width: none;
+  }
+  .marketplace-product-price {
+    padding: 1rem !important;
+  }
+  .marketplace-maker-identity {
+    align-items: flex-start;
+  }
+  .marketplace-maker-title h1 {
+    font-size: 1.8rem;
+  }
+}
+
+
+/* Home hero: one dominant action, secondary paths remain available but quiet */
+.marketplace-home .marketplace-ai-search {
+  max-width: 39rem;
+  padding: .8rem;
+  border: 1px solid rgba(91,67,54,.13);
+  border-radius: .85rem;
+  background: rgba(255,253,249,.78);
+  box-shadow: 0 10px 28px rgba(62,43,33,.055);
+}
+.marketplace-home .marketplace-ai-search form {
+  max-width: none;
+  gap: .55rem;
+}
+.marketplace-home .marketplace-ai-search input {
+  min-height: 3.1rem;
+  border-color: #e5d9ce;
+  border-radius: .55rem;
+  background: #fffdfa;
+  color: #302925;
+  box-shadow: none;
+}
+.marketplace-home .marketplace-ai-search form button {
+  min-height: 3.1rem;
+  border-radius: .55rem;
+  background: #87364a;
+  box-shadow: none;
+}
+.marketplace-home .marketplace-ai-search form + div button {
+  border-color: transparent;
+  background: rgba(135,54,74,.06);
+  color: #76505a;
+}
+.marketplace-home .marketplace-hero-actions {
+  gap: .75rem 1rem;
+}
+.marketplace-home .marketplace-hero-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  width: 100%;
+}
+.marketplace-home .marketplace-hero-secondary-actions button {
+  min-height: 2.4rem;
+  padding-inline: .5rem;
+  border: 0 !important;
+  background: transparent !important;
+  color: #6b5b51 !important;
+  box-shadow: none !important;
+  font-size: .82rem;
+}
+.marketplace-home .marketplace-hero-secondary-actions button:hover {
+  color: #87364a !important;
+  background: rgba(135,54,74,.06) !important;
+}
+.marketplace-home .marketplace-secondary-action {
+  min-height: 3.1rem;
+  border-color: rgba(91,67,54,.18);
+  border-radius: .6rem;
+  background: rgba(255,255,255,.72);
+  color: #51443c;
+  box-shadow: none;
+}
+@media (max-width: 767px) {
+  .marketplace-home .marketplace-ai-search {
+    padding: .55rem;
+    border-radius: .75rem;
+  }
+  .marketplace-home .marketplace-ai-search form {
+    flex-direction: column;
+  }
+  .marketplace-home .marketplace-ai-search form button {
+    width: 100%;
+  }
+  .marketplace-home .marketplace-hero-secondary-actions {
+    justify-content: center;
+  }
+}
+
+
+/* Preserve legibility when the user explicitly selects dark appearance */
+.dark .marketplace-header {
+  background: rgba(37,31,29,.94) !important;
+  border-bottom-color: rgba(255,255,255,.09) !important;
+}
+.dark .marketplace-header .logo-text,
+.dark .marketplace-home h1,
+.dark .marketplace-catalog h1,
+.dark .marketplace-product h1,
+.dark .marketplace-maker h1 {
+  color: #f5eee7;
+}
+.dark .marketplace-header .marketplace-primary-nav button:hover {
+  background: rgba(255,255,255,.08);
+}
+.dark .marketplace-home .hero-scene {
+  background: #28211f;
+  border-color: rgba(255,255,255,.08);
+}
+.dark .marketplace-home .hero-scene p,
+.dark .marketplace-home .marketplace-trust-points > div,
+.dark .marketplace-home .marketplace-hero-secondary-actions button {
+  color: #d3c5bb !important;
+}
+.dark .marketplace-home .marketplace-eyebrow,
+.dark .marketplace-home .hero-scene .glass-pill,
+.dark .marketplace-home .marketplace-ai-search,
+.dark .marketplace-home .marketplace-secondary-action {
+  background: rgba(255,250,244,.07);
+  border-color: rgba(255,255,255,.12);
+  color: #f1e7de;
+}
+.dark .marketplace-home .marketplace-ai-search input {
+  background: #211b19;
+  border-color: #51433c;
+  color: #f5eee7;
+}
+.dark .marketplace-catalog .marketplace-search-panel,
+.dark .marketplace-catalog aside [data-slot="card"],
+.dark .marketplace-product-price {
+  background: #2b2320 !important;
+  border-color: #51423a !important;
+}
+.dark .marketplace-product-card,
+.dark .marketplace-maker-card {
+  background: #28211f !important;
+  border-color: #4a3c35 !important;
+}
+.dark .marketplace-product-card h3,
+.dark .marketplace-maker-card h3 {
+  color: #f5eee7;
+}
+.dark .marketplace-product-info > p,
+.dark .marketplace-product-price label {
+  color: #c9bcb2;
+}
+.dark .marketplace-maker .marketplace-maker-content [role="tablist"] {
+  background: #2b2320;
+  border-color: #51423a;
+}
+.dark .marketplace-maker .marketplace-maker-content [role="tab"][data-state="active"] {
+  background: #3a2d29;
+  color: #f1d8df;
+}
+
+
+/* Final composition overrides for the refreshed public storefront markup */
+.marketplace-home-hero {
+  background: #fbf8f2;
+  color: #302925;
+}
+.marketplace-home-hero > .container {
+  position: relative;
+  z-index: 1;
+}
+.marketplace-home .marketplace-hero-image {
+  width: 100%;
+  max-width: 680px;
+  aspect-ratio: 5 / 4;
+}
+.marketplace-home .marketplace-hero-image > img {
+  display: block;
+  border-radius: 1rem;
+  box-shadow: 0 22px 55px rgba(48, 36, 29, .13);
+}
+.marketplace-home .marketplace-hero-image > div {
+  border-radius: .8rem;
+}
+.marketplace-home .marketplace-trust-points > div {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: .35rem 0;
+  box-shadow: none;
+}
+.marketplace-catalog .marketplace-search-panel {
+  background: #fffdfa;
+  border-color: #e9e0d6;
+  box-shadow: 0 8px 26px rgba(48, 41, 37, .045);
+}
+.marketplace-maker .marketplace-maker-identity {
+  position: relative;
+  align-items: flex-start;
+  border-color: #e9e0d6;
+  box-shadow: 0 12px 34px rgba(48, 41, 37, .07);
+}
+.marketplace-maker .marketplace-maker-identity [data-slot="avatar"] {
+  margin-top: -.1rem;
+}
+.marketplace-maker .marketplace-maker-content > .relative.-mt-14 {
+  margin-top: -3.5rem;
+}
+@media (max-width: 767px) {
+  .marketplace-home-hero > .container {
+    padding-top: 2rem;
+    padding-bottom: 2.75rem;
+  }
+  .marketplace-home-hero .grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+  .marketplace-home-hero h1 {
+    max-width: 13ch;
+    margin-inline: auto;
+    font-size: clamp(2.35rem, 10vw, 3.35rem);
+  }
+  .marketplace-home-hero p {
+    margin-inline: auto;
+    font-size: 1rem;
+  }
+  .marketplace-home .marketplace-hero-image {
+    max-width: none;
+    aspect-ratio: 5 / 4;
+  }
+  .marketplace-home .marketplace-trust-points {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: .15rem;
+  }
+  .marketplace-maker .marketplace-maker-content > .relative.-mt-14 {
+    margin-top: -2rem;
+  }
+  .marketplace-maker .marketplace-maker-identity {
+    flex-direction: column;
+    padding: 1rem;
+  }
+}
+
+
+/* Product page: editorial gallery and a clearly dominant purchase panel */
+.marketplace-product .marketplace-product-layout {
+  align-items: start;
+}
+.marketplace-product .marketplace-product-gallery {
+  min-width: 0;
+}
+.marketplace-product .marketplace-product-gallery > *:first-child {
+  border-radius: 1rem;
+}
+.marketplace-product .marketplace-product-info {
+  max-width: 42rem;
+}
+.marketplace-product .marketplace-product-info > div:first-child {
+  gap: .45rem;
+}
+.marketplace-product .marketplace-product-price {
+  border: 1px solid rgba(135,54,74,.2);
+  border-radius: 1rem;
+  background: #fbf3f2;
+  box-shadow: 0 12px 30px rgba(72,43,43,.055);
+}
+.marketplace-product .marketplace-product-actions button:first-child {
+  min-height: 3.25rem;
+  border-radius: .7rem;
+}
+.marketplace-product .marketplace-product-info > p {
+  max-width: 58ch;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+.marketplace-maker .marketplace-maker-content [role="tabpanel"] {
+  min-width: 0;
+}
+.marketplace-maker .marketplace-maker-content [role="tabpanel"] > .grid {
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .marketplace-product .marketplace-product-gallery {
+    position: sticky;
+    top: 6.5rem;
+  }
+}
+@media (max-width: 767px) {
+  .marketplace-product .marketplace-product-info h1 {
+    font-size: clamp(1.9rem, 8vw, 2.5rem);
+  }
+  .marketplace-product .marketplace-product-price {
+    padding: 1rem;
+  }
+  .marketplace-product .marketplace-product-price .font-display {
+    font-size: 1.85rem;
+  }
+}
+
+
+/* Homepage maker discovery: real storefront cards first, invitation cards second */
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) {
+  min-height: 17rem;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 1.5rem;
+  text-align: left;
+  border: 1px solid #e9e0d6;
+  border-radius: 1rem;
+  background: #fffdfa;
+  box-shadow: 0 8px 26px rgba(48,41,37,.045);
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .bg-pattern,
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .decor-ring {
+  display: none;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .relative.z-10 {
+  width: 100%;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) .relative.z-10 > div:first-child {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0 0 .75rem;
+  border-radius: .75rem;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) h3 {
+  font-size: 1.2rem;
+  letter-spacing: -.02em;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) p {
+  max-width: 28ch;
+  font-size: .875rem;
+  margin-inline: 0;
+}
+.marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2):hover {
+  transform: translateY(-2px);
+  border-color: #c9a7a5;
+  box-shadow: 0 14px 34px rgba(48,41,37,.08);
+}
+@media (max-width: 639px) {
+  .marketplace-home .marketplace-maker-invites > div:nth-last-child(-n+2) {
+    min-height: 14rem;
+  }
+}
+
+
+/* Пользовательские палитры Conditera: режим свет/тёмный задаётся отдельно. */
+:root[data-palette="pistachio"] {
+  --background: oklch(0.982 0.012 132);
+  --foreground: oklch(0.25 0.035 145);
+  --card: oklch(0.998 0.006 130);
+  --card-foreground: oklch(0.25 0.035 145);
+  --popover: oklch(0.998 0.006 130);
+  --popover-foreground: oklch(0.25 0.035 145);
+  --primary: oklch(0.47 0.13 145);
+  --primary-foreground: oklch(0.99 0.01 130);
+  --secondary: oklch(0.93 0.035 130);
+  --secondary-foreground: oklch(0.31 0.05 145);
+  --muted: oklch(0.95 0.02 130);
+  --muted-foreground: oklch(0.48 0.035 145);
+  --accent: oklch(0.91 0.055 130);
+  --accent-foreground: oklch(0.30 0.07 145);
+  --border: oklch(0.88 0.025 130);
+  --input: oklch(0.90 0.025 130);
+  --ring: oklch(0.52 0.13 145);
+  --sidebar: oklch(0.965 0.018 130);
+  --sidebar-foreground: oklch(0.25 0.035 145);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 1.05rem;
+  --palette-font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  --shadow-sm: 0 2px 7px oklch(0.36 0.08 145 / 0.09);
+  --shadow-md: 0 7px 20px oklch(0.36 0.08 145 / 0.12);
+  --shadow-lg: 0 14px 36px oklch(0.36 0.08 145 / 0.15);
+}
+.dark[data-palette="pistachio"] {
+  --background: oklch(0.18 0.025 145);
+  --foreground: oklch(0.93 0.025 130);
+  --card: oklch(0.22 0.03 145);
+  --card-foreground: oklch(0.93 0.025 130);
+  --popover: oklch(0.22 0.03 145);
+  --popover-foreground: oklch(0.93 0.025 130);
+  --primary: oklch(0.72 0.13 145);
+  --primary-foreground: oklch(0.18 0.03 145);
+  --secondary: oklch(0.29 0.04 145);
+  --secondary-foreground: oklch(0.92 0.025 130);
+  --muted: oklch(0.26 0.03 145);
+  --muted-foreground: oklch(0.72 0.035 140);
+  --accent: oklch(0.31 0.05 145);
+  --accent-foreground: oklch(0.94 0.02 130);
+  --border: oklch(0.34 0.035 145);
+  --input: oklch(0.31 0.03 145);
+  --ring: oklch(0.72 0.13 145);
+  --sidebar: oklch(0.20 0.025 145);
+}
+:root[data-palette="lavender"] {
+  --background: oklch(0.982 0.012 300);
+  --foreground: oklch(0.25 0.035 300);
+  --card: oklch(0.998 0.004 300);
+  --card-foreground: oklch(0.25 0.035 300);
+  --popover: oklch(0.998 0.004 300);
+  --popover-foreground: oklch(0.25 0.035 300);
+  --primary: oklch(0.49 0.16 305);
+  --primary-foreground: oklch(0.99 0.01 300);
+  --secondary: oklch(0.94 0.03 300);
+  --secondary-foreground: oklch(0.31 0.05 300);
+  --muted: oklch(0.96 0.02 300);
+  --muted-foreground: oklch(0.48 0.035 300);
+  --accent: oklch(0.92 0.05 305);
+  --accent-foreground: oklch(0.31 0.07 305);
+  --border: oklch(0.89 0.025 300);
+  --input: oklch(0.91 0.025 300);
+  --ring: oklch(0.54 0.15 305);
+  --sidebar: oklch(0.97 0.018 300);
+  --sidebar-foreground: oklch(0.25 0.035 300);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 1.15rem;
+  --palette-font-family: Georgia, "Times New Roman", serif;
+  --shadow-sm: 0 2px 8px oklch(0.35 0.10 305 / 0.10);
+  --shadow-md: 0 8px 22px oklch(0.35 0.10 305 / 0.13);
+  --shadow-lg: 0 16px 40px oklch(0.35 0.10 305 / 0.16);
+}
+.dark[data-palette="lavender"] {
+  --background: oklch(0.18 0.025 300);
+  --foreground: oklch(0.94 0.02 300);
+  --card: oklch(0.23 0.03 300);
+  --card-foreground: oklch(0.94 0.02 300);
+  --popover: oklch(0.23 0.03 300);
+  --popover-foreground: oklch(0.94 0.02 300);
+  --primary: oklch(0.74 0.14 305);
+  --primary-foreground: oklch(0.18 0.025 300);
+  --secondary: oklch(0.30 0.04 300);
+  --secondary-foreground: oklch(0.93 0.02 300);
+  --muted: oklch(0.26 0.03 300);
+  --muted-foreground: oklch(0.72 0.035 300);
+  --accent: oklch(0.32 0.05 305);
+  --accent-foreground: oklch(0.94 0.02 300);
+  --border: oklch(0.35 0.035 300);
+  --input: oklch(0.31 0.03 300);
+  --ring: oklch(0.74 0.14 305);
+  --sidebar: oklch(0.20 0.025 300);
+}
+:root[data-palette="citrus"] {
+  --background: oklch(0.986 0.018 95);
+  --foreground: oklch(0.27 0.045 75);
+  --card: oklch(0.999 0.008 95);
+  --card-foreground: oklch(0.27 0.045 75);
+  --popover: oklch(0.999 0.008 95);
+  --popover-foreground: oklch(0.27 0.045 75);
+  --primary: oklch(0.56 0.16 65);
+  --primary-foreground: oklch(0.99 0.01 95);
+  --secondary: oklch(0.95 0.045 95);
+  --secondary-foreground: oklch(0.34 0.06 70);
+  --muted: oklch(0.96 0.03 95);
+  --muted-foreground: oklch(0.50 0.04 75);
+  --accent: oklch(0.92 0.07 95);
+  --accent-foreground: oklch(0.34 0.08 65);
+  --border: oklch(0.90 0.035 95);
+  --input: oklch(0.92 0.035 95);
+  --ring: oklch(0.59 0.15 65);
+  --sidebar: oklch(0.973 0.025 95);
+  --sidebar-foreground: oklch(0.27 0.045 75);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 0.7rem;
+  --palette-font-family: "Arial", "Helvetica Neue", sans-serif;
+  --shadow-sm: 0 2px 6px oklch(0.42 0.10 75 / 0.08);
+  --shadow-md: 0 7px 18px oklch(0.42 0.10 75 / 0.11);
+  --shadow-lg: 0 13px 32px oklch(0.42 0.10 75 / 0.14);
+}
+.dark[data-palette="citrus"] {
+  --background: oklch(0.19 0.025 75);
+  --foreground: oklch(0.95 0.025 95);
+  --card: oklch(0.24 0.03 75);
+  --card-foreground: oklch(0.95 0.025 95);
+  --popover: oklch(0.24 0.03 75);
+  --popover-foreground: oklch(0.95 0.025 95);
+  --primary: oklch(0.78 0.15 80);
+  --primary-foreground: oklch(0.20 0.03 75);
+  --secondary: oklch(0.31 0.04 75);
+  --secondary-foreground: oklch(0.94 0.02 95);
+  --muted: oklch(0.27 0.03 75);
+  --muted-foreground: oklch(0.73 0.035 85);
+  --accent: oklch(0.34 0.06 80);
+  --accent-foreground: oklch(0.95 0.02 95);
+  --border: oklch(0.36 0.035 75);
+  --input: oklch(0.32 0.03 75);
+  --ring: oklch(0.78 0.15 80);
+  --sidebar: oklch(0.21 0.025 75);
+}
+:root[data-palette="ocean"] {
+  --background: oklch(0.982 0.012 225);
+  --foreground: oklch(0.24 0.035 235);
+  --card: oklch(0.998 0.005 225);
+  --card-foreground: oklch(0.24 0.035 235);
+  --popover: oklch(0.998 0.005 225);
+  --popover-foreground: oklch(0.24 0.035 235);
+  --primary: oklch(0.48 0.14 235);
+  --primary-foreground: oklch(0.99 0.01 225);
+  --secondary: oklch(0.94 0.03 225);
+  --secondary-foreground: oklch(0.30 0.05 235);
+  --muted: oklch(0.96 0.02 225);
+  --muted-foreground: oklch(0.47 0.035 235);
+  --accent: oklch(0.92 0.05 225);
+  --accent-foreground: oklch(0.29 0.07 235);
+  --border: oklch(0.89 0.025 225);
+  --input: oklch(0.91 0.025 225);
+  --ring: oklch(0.53 0.14 235);
+  --sidebar: oklch(0.97 0.018 225);
+  --sidebar-foreground: oklch(0.24 0.035 235);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 0.95rem;
+  --palette-font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+  --shadow-sm: 0 2px 7px oklch(0.34 0.08 235 / 0.09);
+  --shadow-md: 0 8px 20px oklch(0.34 0.08 235 / 0.12);
+  --shadow-lg: 0 15px 38px oklch(0.34 0.08 235 / 0.15);
+}
+.dark[data-palette="ocean"] {
+  --background: oklch(0.17 0.025 235);
+  --foreground: oklch(0.93 0.02 225);
+  --card: oklch(0.22 0.03 235);
+  --card-foreground: oklch(0.93 0.02 225);
+  --popover: oklch(0.22 0.03 235);
+  --popover-foreground: oklch(0.93 0.02 225);
+  --primary: oklch(0.72 0.13 225);
+  --primary-foreground: oklch(0.17 0.025 235);
+  --secondary: oklch(0.29 0.04 235);
+  --secondary-foreground: oklch(0.93 0.02 225);
+  --muted: oklch(0.25 0.03 235);
+  --muted-foreground: oklch(0.70 0.035 225);
+  --accent: oklch(0.31 0.05 225);
+  --accent-foreground: oklch(0.94 0.02 225);
+  --border: oklch(0.34 0.035 235);
+  --input: oklch(0.30 0.03 235);
+  --ring: oklch(0.72 0.13 225);
+  --sidebar: oklch(0.19 0.025 235);
+}
+html[data-palette] body {
+  font-family: var(--palette-font-family, "Geist", "Segoe UI", sans-serif);
+}

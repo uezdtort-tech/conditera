@@ -27,6 +27,11 @@ export async function GET(request: NextRequest) {
     searchParams.forEach((value, key) => {
       rawParams[key] = value;
     });
+    // City cookie is the SSR-compatible default; explicit query wins.
+    if (!rawParams.city) {
+      const cookieCity = request.cookies.get("selected_city_name")?.value;
+      if (cookieCity) rawParams.city = cookieCity;
+    }
 
     const parse = searchSchema.safeParse(rawParams);
     if (!parse.success) {

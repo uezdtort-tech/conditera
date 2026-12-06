@@ -215,7 +215,8 @@
    ```
 
 3. **Проверить активные workflows:**
-   - Открыть `https://conditera.ru/n8n/` (basic auth: admin / `N8N_ADMIN_PASSWORD`)
+   - Caddy проксирует публичный путь `https://conditera.ru/n8n/` в n8n. n8n 2.x использует owner account, а не устаревшие `N8N_BASIC_AUTH_*` переменные. В single-runtime Compose должны быть переданы `N8N_ADMIN_EMAIL`, `N8N_ADMIN_PASSWORD` и `N8N_ENCRYPTION_KEY`; entrypoint создаёт owner account при первой инициализации и затем сохраняет его в volume.
+   - Порт 5678 не опубликован на host, поэтому `http://127.0.0.1:5678` не является рабочим способом доступа. Не считайте UI приватным только из-за отсутствия host port mapping; входите через публичный HTTPS route с owner credentials.
    - Раздел `Executions` → последние ошибки
    - Если workflow упал — перезапустить вручную
 

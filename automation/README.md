@@ -1,39 +1,41 @@
-# Автоматизация «Уездный кондитер» — n8n
+# Автоматизация Conditera — n8n 2.x
 
-Локальный n8n развёрнут в песочнице (`/home/z/n8n`, порт **5678**, SQLite).
-Эндпоинты приложения и секреты те же, что у продовых cron-задач.
+## Production-доступ и безопасность
 
-## Workflow'и (импортированы и активны)
+n8n работает как сервис единого Supabase Runtime Compose. Caddy проксирует UI/API по публичному HTTPS-маршруту `https://conditera.ru/n8n/`; это **не локальный-only сервис**. Порт 5678 не публикуется на host. Не документировать `127.0.0.1:5678` как рабочий способ доступа.
 
-| Файл | Workflow | Триггер | Действие |
-|---|---|---|---|
-| `n8n-cron-auto-approve.json` | Cron: auto-approve | Каждые 30 мин | `GET /api/cron/auto-approve` — авто-подтверждение кондитеров (DaData) |
-| `n8n-cron-daily-digest.json` | Ежедневный дайджест | Cron `0 9 * * *` (Europe/Moscow) | `GET /api/cron/weekly-digest` → запись прогона в `/api/cron/status` |
-| `n8n-webhook-order-telegram.json` | Новый заказ → Telegram | Webhook `POST /webhook/new-order` | `POST api.telegram.org/bot<token>/sendMessage` в канал/чат |
+n8n 2.x использует owner account. Устаревшие `N8N_BASIC_AUTH_*` переменные не являются защитой UI. В single-runtime Compose должны быть переданы:
 
-## Переменные окружения n8n (`/home/z/n8n/.env-n8n`, не в репо)
+- `N8N_ADMIN_EMAIL` — адрес первичного owner account;
+- `N8N_ADMIN_PASSWORD` — уникальный production-пароль;
+- `N8N_ENCRYPTION_KEY` — постоянный ключ шифрования credentials;
+- `APP_URL=http://web:3000` — внутренний адрес приложения для workflow HTTP nodes;
+- `CRON_SECRET` — секрет для разрешённых cron endpoints.
 
-- `N8N_ENCRYPTION_KEY` — шифрование кредов (уже сгенерирован)
-- `CONDITERA_CRON_SECRET` — общий секрет с `.env.local` приложения (заполнен)
-- `CONDITERA_TG_BOT_TOKEN` — токен бота Telegram (**пустой** — заполните, и
-  уведомления о заказах пойдут в канал `@conditera` автоматически)
-- `CONDITERA_TG_CHAT_ID` — получатель (`@conditera`)
+`scripts/n8n-entrypoint.mjs` выполняет bootstrap owner account при первой инициализации volume. После создания owner account пароль хранится в самом n8n; изменение env-переменной не является процедурой ротации существующего owner password.
 
-## Как добавить новый cron-workflow
+## Production allowlist workflows
 
-1. Скопируйте JSON любого файла, поменяйте `id`, `name`, URL эндпоинта.
-2. Импорт: `N8N_USER_FOLDER=/home/z/n8n node node_modules/n8n/bin/n8n import:workflow --input=файл.json`
-   (выполнять из `/home/z/n8n`).
-3. Активация: `... update:workflow --id=<id> --active=true` и рестарт n8n
-   (`pkill -f "n8n start"` → демон `start-n8n.sh`).
+JSON-файлы в `n8n-workflows/` — исходники. Наличие файла или поля `active: true` само по себе не доказывает импорт/активацию. В production entrypoint разрешён только проверенный workflow резервного копирования; остальные workflows остаются отключёнными, пока их API/auth/credentials не согласованы.
+
+| Файл | Статус | Причина |
+|---|---|---|
+| `04-backup.json` | Разрешён production allowlist | Cron использует внутренний `APP_URL` и явный `X-Cron-Secret` header; credential mode не задаётся |
+| `07-crm-integration.json` | Отключён | Нет подтверждённого внешнего CRM endpoint и production credential; не включать placeholder webhook |
+| `09-delivery-management.json` | Отключён | Courier API требует действующую GoTrue-сессию с ролью `COURIER`; статический `N8N_SERVICE_TOKEN`/`N8N_COURIER_TOKEN` не является такой сессией. Не включать workflow до реализации безопасного service-to-service grant/refresh contract |
+| Остальные workflow JSON | Черновики | Требуют отдельной проверки endpoint, прав, идемпотентности и production secrets |
 
 ## Конвенции
 
-- Мутации/cron требуют заголовок `X-Cron-Secret` (см. `src/lib/cron-auth.ts`).
-- История прогонов: `POST /api/cron/status` → видна в админ-дашборде.
-- Тест webhook: `curl -X POST -d '{"order_number":"T-1","total":"1500","customer_name":"Тест"}' http://localhost:5678/webhook/new-order`
+- Все cron HTTP nodes используют только `APP_URL=http://web:3000`, не пользовательский URL и не публичный домен.
+- Мутации cron требуют `X-Cron-Secret`; проверка выполняется в `src/lib/cron-auth.ts`.
+- Не добавлять n8n credentials, API tokens, webhook secrets или реальные данные пользователей в JSON и Git.
+- Перед добавлением workflow обновить production allowlist и verifier, затем подтвердить импорт и фактическую активацию на runtime.
+- История cron-прогонов записывается через `/api/cron/status` в отдельную append-only таблицу `public.cron_run_logs` (миграция `0154_durable_cron_run_logs.sql`) и отображается в админ-дашборде. Каждая запись — отдельная строка; параллельные запуски не перезаписывают общий JSON-массив. Доступ к таблице закрыт для `anon` и `authenticated`, запись и чтение выполняются серверной ролью. API возвращает последние 50 запусков.
 
 ## Доступ к UI
 
-- Локально: http://localhost:5678
-- Владелец: `admin@conditera.local` / `N8n-Adm1n-Pass!2026` (сменить в UI)
+- Открывать только через `https://conditera.ru/n8n/`.
+- Использовать owner credentials из защищённого хранилища; не использовать общие/дефолтные пароли.
+- Поскольку route публично проксируется, владелец обязан поддерживать сильный пароль, MFA если доступно в установленной версии n8n, обновления n8n и мониторинг неуспешных входов.
+- Не пытаться открыть `http://127.0.0.1:5678`: порт не опубликован на host.

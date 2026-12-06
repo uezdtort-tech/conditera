@@ -13,6 +13,7 @@
 import { describe, it, expect } from "vitest";
 import {
   isQuantityCompliant,
+  hasDuplicateProductLines,
   ACTION_TRANSITIONS,
   ACTION_TARGET,
   notificationForAction,
@@ -45,6 +46,24 @@ describe("isQuantityCompliant (MOQ + кратность)", () => {
 
   it("деградирует отсутствующие minOrderQty/orderStep к 1", () => {
     expect(isQuantityCompliant(3, 0, 0)).toBe(true);
+  });
+});
+
+
+describe("hasDuplicateProductLines — целостность закупочного резерва", () => {
+  it("отклоняет повтор одной позиции поставщика в одном заказе", () => {
+    expect(hasDuplicateProductLines([
+      { productId: "product-a" },
+      { productId: "product-a" },
+    ])).toBe(true);
+  });
+
+  it("разрешает разные товары и пустой список", () => {
+    expect(hasDuplicateProductLines([
+      { productId: "product-a" },
+      { productId: "product-b" },
+    ])).toBe(false);
+    expect(hasDuplicateProductLines([])).toBe(false);
   });
 });
 

@@ -449,7 +449,7 @@ export function ProductPage() {
   // показываем только реальные счётчики из БД и честное пустое состояние
 
   return (
-    <div className="container mx-auto px-4 py-6 lg:py-10">
+    <div className="marketplace-product container mx-auto px-4 py-8 lg:py-12">
       {/* Breadcrumbs */}
       <Breadcrumbs
         items={[
@@ -462,9 +462,9 @@ export function ProductPage() {
       {/* Sticky add to cart */}
       <StickyAddToCart product={product} finalPrice={finalPrice} onAddToCart={handleAddToCart} />
 
-      <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
+      <div className="marketplace-product-layout grid lg:grid-cols-[1.08fr_.92fr] gap-7 lg:gap-12 xl:gap-16 items-start">
         {/* Галерея (approved-медиа 0052 + legacy-фото) / 3D-AR превью */}
-        <div className="space-y-3 min-w-0">
+        <div className="marketplace-product-gallery space-y-3 min-w-0">
           {product.modelUrl && product.arEnabled ? (
             <>
               <div className="aspect-square rounded-2xl overflow-hidden bg-gradient-to-br from-purple-50 via-pink-50 to-amber-50 dark:from-purple-950/40 dark:via-pink-950/40 dark:to-amber-950/40">
@@ -506,7 +506,7 @@ export function ProductPage() {
         </div>
 
         {/* Info */}
-        <div className="space-y-5 min-w-0">
+        <div className="marketplace-product-info space-y-5 min-w-0 lg:pt-2">
           <div className="flex flex-wrap gap-2">
             {product.isHit && (
               <Badge className="bg-primary text-primary-foreground">Хит продаж</Badge>
@@ -531,7 +531,7 @@ export function ProductPage() {
           </div>
 
           <div>
-            <h1 className="font-display text-2xl lg:text-3xl font-bold mb-2">
+            <h1 className="font-display text-3xl lg:text-4xl font-bold mb-3 tracking-tight">
               {product.title}
             </h1>
             <div className="flex items-center gap-3 text-sm">
@@ -874,7 +874,7 @@ export function ProductPage() {
           )}
 
           {/* Quantity & price */}
-          <Card className="p-4 bg-primary/5 border-primary/20">
+          <Card className="marketplace-product-price p-5 sm:p-6 bg-primary/5 border-primary/20">
             <div className="flex items-center justify-between mb-3">
               <Label className="font-medium">Количество</Label>
               <div className="flex items-center gap-2 border border-border rounded-md bg-background">
@@ -898,7 +898,7 @@ export function ProductPage() {
             <div className="flex items-end justify-between">
               <div>
                 <div className="text-sm text-muted-foreground">Итого:</div>
-                <div className="font-display text-2xl font-bold text-primary">
+                <div className="font-display text-3xl sm:text-4xl font-bold text-primary tracking-tight">
                   {formatCurrency(finalPrice * quantity)}
                 </div>
                 {/* PR-4: зачёркнутая old_price — только реальная скидка (old_price > price) */}
@@ -926,14 +926,14 @@ export function ProductPage() {
           </Card>
 
           {/* Actions */}
-          <div className="space-y-1.5">
+          <div className="marketplace-product-actions space-y-2">
             <div className="flex gap-2">
               <Button
                 size="lg"
                 onClick={handleAddToCart}
                 disabled={unavailable}
                 aria-disabled={unavailable}
-                className="flex-1 bg-primary"
+                className="flex-1 min-h-12 bg-primary text-base font-semibold"
               >
                 <ShoppingCart className="h-5 w-5 mr-2" />
                 В корзину

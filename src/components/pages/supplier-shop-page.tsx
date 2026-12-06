@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AddressSuggestInput } from "@/components/shared/address-suggest-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -507,8 +508,8 @@ export function SupplierShopPage() {
             {deliveryMethod === "delivery" && (
               <div className="space-y-1">
                 <Label htmlFor="poAddr">Адрес доставки *</Label>
-                <Input id="poAddr" value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)} />
+                <AddressSuggestInput id="poAddr" value={deliveryAddress}
+                  onChange={setDeliveryAddress} placeholder="Адрес доставки поставки" />
               </div>
             )}
             <div className="space-y-1">

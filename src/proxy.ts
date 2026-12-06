@@ -19,7 +19,7 @@
  */
 import { NextResponse, NextRequest } from "next/server";
 import { jwtVerify } from "jose";
-import { SESSION_COOKIE } from "@/lib/session-cookies";
+import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/url";
 import {
   UPLOAD_GUARD_PATHS,
   canUploadToPath,
@@ -31,10 +31,12 @@ import {
 // Эти endpoints должны валидировать webhook signature / API key / IP allowlist
 // самостоятельно в своей реализации.
 const CSRF_EXEMPT_PATHS = [
-  "/api/auth/login",
-  "/api/auth/register",
+  // Password login, registration and 2FA verification are CSRF-protected because
+  // they establish browser sessions. Supabase refresh remains native SDK traffic.
+  // Supabase GoTrue protocol endpoints handle their own token/refresh semantics;
+  // browser refresh uses the native SDK and cannot attach Conditera's CSRF header.
+  "/auth/v1/",
   "/api/auth/refresh",
-  "/api/auth/2fa/login-verify",
   "/api/auth/oauth",
   "/api/csrf-token",
   "/api/payment/webhook",
@@ -58,22 +60,104 @@ const CSRF_EXEMPT_PATHS = [
 const CSRF_EXEMPT_EXACT_GET = new Set(["/api/search"]);
 
 /**
- * ZV33-8d FIX B (D2): роли из app-JWT cookie cd_session (HS256, jose —
+ * Роли из нативной GoTrue-cookie (HS256, jose —
  * edge-safe; СЕРВЕРНЫЕ модули с node-only зависимостями типа bcryptjs не
  * импортируем). Возвращает null, если токена нет/невалиден — это
  * «не аутентифицирован» для гварда загрузок.
  */
 async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+  let token = bearer || "";
+  if (!token) {
+    const cookieValues = new Map(request.cookies.getAll().map(({ name, value }) => [name, value]));
+    const base = cookieValues.get(SUPABASE_COOKIE_NAME);
+    const hasChunks = cookieValues.has(`${SUPABASE_COOKIE_NAME}.0`);
+    if (base === undefined && !hasChunks) return null;
+    const chunks: string[] = [];
+    for (let index = 0; cookieValues.has(`${SUPABASE_COOKIE_NAME}.${index}`); index += 1) {
+      chunks.push(cookieValues.get(`${SUPABASE_COOKIE_NAME}.${index}`) || "");
+    }
+    let raw = chunks.length ? chunks.join("") : (base || "");
+    try {
+      raw = decodeURIComponent(raw);
+      if (raw.startsWith("base64-")) {
+        let encoded = raw.slice(7).replace(/-/g, "+").replace(/_/g, "/");
+        encoded += "=".repeat((4 - encoded.length % 4) % 4);
+        const binary = atob(encoded);
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+        raw = new TextDecoder().decode(bytes);
+      }
+      const session = JSON.parse(raw) as { access_token?: string };
+      token = typeof session.access_token === "string" ? session.access_token : "";
+    } catch {
+      return null;
+    }
+  }
   if (!token) return null;
+
   const secret = process.env.JWT_SECRET?.trim();
-  if (!secret) return null;
+  const supabaseUrl = process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!secret || !supabaseUrl || !serviceKey) return null;
+
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
       algorithms: ["HS256"],
     });
-    const roles = (payload as { roles?: unknown }).roles;
-    return Array.isArray(roles) ? roles.map(String) : null;
+    const userId = typeof payload.sub === "string" ? payload.sub : "";
+    const sessionId = typeof payload.session_id === "string" ? payload.session_id : "";
+    if (!userId || !sessionId) return null;
+
+    // The Edge proxy cannot import the Node-only admin client. Use the
+    // service-role REST boundary to enforce the same GoTrue session registry
+    // and current profile/role state before allowing protected uploads.
+    const headers = {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      Accept: "application/json",
+    };
+    const activeQuery = new URLSearchParams({
+      select: "id",
+      id: `eq.${sessionId}`,
+      user_id: `eq.${userId}`,
+      revoked_at: "is.null",
+      expires_at: `gt.${new Date().toISOString()}`,
+      limit: "1",
+    });
+    const activeResponse = await fetch(`${supabaseUrl}/rest/v1/user_sessions?${activeQuery}`, {
+      headers,
+      cache: "no-store",
+    });
+    if (!activeResponse.ok) return null;
+    const activeRows = await activeResponse.json() as Array<{ id: string }>;
+    if (!Array.isArray(activeRows) || activeRows.length !== 1) return null;
+
+    const profileQuery = new URLSearchParams({
+      select: "id,is_blocked,deleted_at",
+      id: `eq.${userId}`,
+      limit: "1",
+    });
+    const profileResponse = await fetch(`${supabaseUrl}/rest/v1/profiles?${profileQuery}`, {
+      headers,
+      cache: "no-store",
+    });
+    if (!profileResponse.ok) return null;
+    const profiles = await profileResponse.json() as Array<{ id: string; is_blocked: boolean | null; deleted_at: string | null }>;
+    if (!Array.isArray(profiles) || profiles.length !== 1 || profiles[0].is_blocked || profiles[0].deleted_at) return null;
+
+    const rolesQuery = new URLSearchParams({
+      select: "role",
+      user_id: `eq.${userId}`,
+      is_active: "eq.true",
+    });
+    const rolesResponse = await fetch(`${supabaseUrl}/rest/v1/user_roles?${rolesQuery}`, {
+      headers,
+      cache: "no-store",
+    });
+    if (!rolesResponse.ok) return null;
+    const roleRows = await rolesResponse.json() as Array<{ role: string }>;
+    if (!Array.isArray(roleRows)) return null;
+    return roleRows.map((row) => row.role).filter((role): role is string => typeof role === "string");
   } catch {
     return null;
   }
@@ -84,7 +168,7 @@ async function getSessionRoles(request: NextRequest): Promise<string[] | null> {
  * Реализован В MIDDLEWARE, потому что оба upload-роута — защищённые файлы
  * (red-line, src/lib/redline-paths.test.ts) и менять их нельзя. Матч — ТОЧНЫЕ
  * пути (роуты без вложенных сегментов); matcher в config покрывает /api/*.
- *   • нет/битый cd_session → 401 {"error":"UNAUTHORIZED"};
+ *   • нет/битый GoTrue cookie → 401 {"error":"UNAUTHORIZED"};
  *   • роли без права → 403 {"error":"FORBIDDEN"}
  *     (политика по путям — см. upload-role-guard.ts: services/upload — только
  *     менеджер-роли; /api/upload — + CUSTOMER: фото отзывов/тикетов).
@@ -211,11 +295,10 @@ export async function proxy(request: NextRequest) {
   // используют явный Authorization header и не подвержены CSRF.
   const hasBearerAuth =
     request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") ?? false;
-  const hasAppCookieAuth = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
   const hasSupabaseCookieAuth = request.cookies
     .getAll()
     .some(({ name, value }) => /^sb-[A-Za-z0-9_-]+-auth-token(?:\.\d+)?$/.test(name) && Boolean(value));
-  const requiresCsrf = (hasAppCookieAuth || hasSupabaseCookieAuth) && !hasBearerAuth;
+  const requiresCsrf = hasSupabaseCookieAuth && !hasBearerAuth;
 
   if (
     pathname.startsWith("/api/") &&

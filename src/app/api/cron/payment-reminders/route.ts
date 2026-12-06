@@ -45,6 +45,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     });
   }
 
+  const startedAt = Date.now();
   try {
     // 1-24 часа назад
     const hourAgoIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -87,26 +88,38 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // Записать статус в cron-status (non-blocking)
+    // Record the actual outcome: a partially failed batch must never look successful.
     try {
-      await fetch(`${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/api/cron/status`, {
-        method: "POST",
-        headers: {
-          "X-Cron-Secret": process.env.CRON_SECRET || "",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          workflow: "payment-reminders",
-          status: "success",
-          duration: 0,
-          sent: results.sent,
-        }),
-      });
-    } catch {
-      // cron-status недоступен — не критично
+      const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
+      const cronSecret = process.env.CRON_SECRET;
+      if (baseUrl && cronSecret) {
+        const logResponse = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/cron/status`, {
+          method: "POST",
+          headers: {
+            "X-Cron-Secret": cronSecret,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            workflow: "payment-reminders",
+            status: results.errors > 0 ? "failed" : "success",
+            duration: Date.now() - startedAt,
+            sent: results.sent,
+            errorMessage: results.errors > 0
+              ? `${results.errors} из ${results.total} напоминаний не отправлено`
+              : undefined,
+          }),
+        });
+        if (!logResponse.ok) {
+          console.error("[cron/payment-reminders] run log rejected:", logResponse.status);
+        }
+      } else {
+        console.error("[cron/payment-reminders] run log skipped: app URL or CRON_SECRET is not configured");
+      }
+    } catch (logError) {
+      console.error("[cron/payment-reminders] failed to write run log:", logError instanceof Error ? logError.message : String(logError));
     }
 
-    return NextResponse.json(results);
+    return NextResponse.json({ ...results, duration: Date.now() - startedAt });
   } catch (error: any) {
     console.error("GET /api/cron/payment-reminders error:", error?.message);
     return NextResponse.json(

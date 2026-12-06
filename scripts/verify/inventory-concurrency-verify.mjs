@@ -32,7 +32,9 @@ const STEP = 1;
 const REASON = "acc-u11-acceptance-synthetic";
 
 function resolveDbUrl() {
+  if (process.env.PGURL) return process.env.PGURL;
   if (process.env.ACC_DATABASE_URL) return process.env.ACC_DATABASE_URL;
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
   const envPath = path.join(process.cwd(), ".env.local");
   const env = fs.readFileSync(envPath, "utf8");
   const m = env.match(/^DATABASE_URL=(.*)$/m);

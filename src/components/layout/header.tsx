@@ -259,9 +259,9 @@ export function Header() {
     <>
       <TopPromoBar onNavigate={navigate} />
 
-      <header className="header-glass sticky top-0 z-40 w-full [backdrop-filter:blur(18px)_saturate(1.7)]!">
+      <header className="marketplace-header header-glass sticky top-0 z-40 w-full [backdrop-filter:blur(18px)_saturate(1.7)]!">
         <div className="container mx-auto px-3 sm:px-4">
-          <div className="flex h-16 items-center justify-between gap-1 sm:gap-3">
+          <div className="marketplace-header-main flex h-[4.5rem] items-center justify-between gap-1 sm:gap-3">
             {/* Logo */}
             <button onClick={() => navigate("home")} className="flex items-center gap-2 shrink-0 group" aria-label="Уездный кондитер — на главную">
               <img src={brand.logoUrl ?? "/logo.png"} alt="Уездный кондитер" className="h-12 w-12 rounded-full object-cover shadow-md group-hover:scale-105 transition-transform" />
@@ -271,27 +271,27 @@ export function Header() {
             </button>
 
             {/* Location picker — desktop */}
-            <div className="hidden md:block">
+            <div className="shrink-0">
               <LocationPicker />
             </div>
 
             {/* Global search — рядом с локацией */}
-            <div className="hidden md:block flex-1 max-w-md">
+            <div className="hidden lg:block flex-1 max-w-md">
               <GlobalSearch />
             </div>
 
             {/* Mobile search trigger */}
-            <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(true)} className="md:hidden h-11 w-11" aria-label="Поиск">
+            <Button variant="ghost" size="icon" onClick={() => setMobileSearchOpen(true)} className="lg:hidden h-11 w-11" aria-label="Поиск">
               <Search className="h-4 w-4" />
             </Button>
 
             {/* Visual search (по фото) */}
-            <VisualSearchButton compact />
+            <div className="hidden sm:block"><VisualSearchButton compact /></div>
 
             {/* Actions */}
             <div className="flex items-center gap-0.5 sm:gap-2 ml-auto">
               {/* Конструктор */}
-              <Button variant="default" size="sm" onClick={() => navigate("cake-builder")} className="btn-primary-gradient hidden md:flex">
+              <Button variant="default" size="sm" onClick={() => navigate("cake-builder")} className="btn-primary-gradient hidden lg:flex">
                 <Cake className="h-4 w-4 mr-1.5" />Конструктор
               </Button>
 
@@ -302,7 +302,7 @@ export function Header() {
               </Button>
 
               {/* Chat */}
-              <Button variant="ghost" size="icon" onClick={() => setChatOpen(true)} className="h-9 w-9 hidden sm:flex" aria-label="Чат">
+              <Button variant="ghost" size="icon" onClick={() => setChatOpen(true)} className="h-9 w-9 hidden lg:flex" aria-label="Чат">
                 <MessageCircle className="h-4 w-4" />
               </Button>
 
@@ -318,7 +318,7 @@ export function Header() {
               {/* Auth */}
               {isAuthenticated && user ? (
                 <>
-                  <div className="hidden sm:block">
+                  <div className="hidden lg:block">
                     <ThemeToggle />
                   </div>
                   <DropdownMenu>
@@ -378,10 +378,10 @@ export function Header() {
                 </>
               ) : (
                 <>
-                  <div className="hidden sm:block">
+                  <div className="hidden lg:block">
                     <ThemeToggle />
                   </div>
-                  <Button size="sm" onClick={() => setAuthModalOpen(true)} className="btn-primary-gradient hidden sm:flex">
+                  <Button size="sm" onClick={() => setAuthModalOpen(true)} className="btn-primary-gradient hidden lg:flex">
                     <UserIcon className="h-4 w-4 mr-1.5" />Войти
                   </Button>
                 </>
@@ -522,7 +522,7 @@ export function Header() {
         {/* ===== ВТОРАЯ СТРОКА — навигационное под-меню (десктоп) ===== */}
         <div className="hidden lg:block border-t border-border/60">
           <div className="container mx-auto px-4">
-            <nav className="flex items-center gap-0.5 h-11 overflow-x-auto">
+            <nav className="marketplace-primary-nav flex items-center gap-1 h-12 overflow-x-auto">
               {/* Каталог — мега-меню */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

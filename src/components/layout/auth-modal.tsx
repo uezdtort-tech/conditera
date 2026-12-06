@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OrganizationSuggestInput } from "@/components/shared/organization-suggest-input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -60,7 +61,7 @@ const DEMO_ACCOUNTS: {
     role: "CUSTOMER",
     label: "Покупатель (физлицо)",
     email: "customer@demo.ru",
-    password: "demo123",
+    password: "Demo123!",
     icon: User,
     description: "Анна Соколова — Москва, уровень Gold, 1240 бонусов",
     color: "bg-amber-100 text-amber-800",
@@ -69,7 +70,7 @@ const DEMO_ACCOUNTS: {
     role: "CONFECTIONER",
     label: "Кондитер",
     email: "confectioner@demo.ru",
-    password: "demo123",
+    password: "Demo123!",
     icon: Cake,
     description: "Мария Уездная — Тула, мастер, тариф Premium",
     color: "bg-rose-100 text-rose-800",
@@ -78,7 +79,7 @@ const DEMO_ACCOUNTS: {
     role: "SUPPLIER",
     label: "Поставщик",
     email: "supplier@demo.ru",
-    password: "demo123",
+    password: "Demo123!",
     icon: Store,
     description: "Андрей Поляков — Москва, мука и крупы",
     color: "bg-emerald-100 text-emerald-800",
@@ -87,7 +88,7 @@ const DEMO_ACCOUNTS: {
     role: "COURIER",
     label: "Курьер",
     email: "courier@demo.ru",
-    password: "demo123",
+    password: "Demo123!",
     icon: Truck,
     description: "Иван Курьеров — Москва, 12 доставок сегодня",
     color: "bg-blue-100 text-blue-800",
@@ -96,7 +97,7 @@ const DEMO_ACCOUNTS: {
     role: "ADMIN",
     label: "Администратор",
     email: "admin@demo.ru",
-    password: "admin123",
+    password: "Demo123!",
     icon: ShieldCheck,
     description: "Полный доступ к управлению платформой",
     color: "bg-purple-100 text-purple-800",
@@ -152,12 +153,12 @@ export function AuthModal() {
   const [password, setPassword] = useState("");
   const [tfaTempToken, setTfaTempToken] = useState<string | null>(null);
   const [tfaCode, setTfaCode] = useState("");
-  const [tfaBackupCode, setTfaBackupCode] = useState("");
   const [tfaSubmitting, setTfaSubmitting] = useState(false);
   const [loginMethod, setLoginMethod] = useState<"email" | "phone">("email");
   const [phone, setPhone] = useState("");
   // Регистрация
   const oauthLaunchRef = useRef(false);
+  const oauthTfaLoadRef = useRef(false);
   const [oauthStarting, setOauthStarting] = useState(false);
   const [oauthConsentPd, setOauthConsentPd] = useState(false);
   const [oauthConsentTerms, setOauthConsentTerms] = useState(false);
@@ -184,29 +185,35 @@ export function AuthModal() {
   const [legalAddress, setLegalAddress] = useState("");
   const [ceoName, setCeoName] = useState("");
 
-  // OAuth callback передаёт 2FA challenge через HttpOnly-cookie.
-  // Забираем одноразовый токен с серверного endpoint, не помещая его в URL.
+  // OAuth callback передаёт 2FA challenge только через HttpOnly-cookie.
+  // Одноразово забираем короткоживущий challenge в форме входа.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("twoFactor") !== "1") return;
-    let active = true;
+    if (typeof window === "undefined" || oauthTfaLoadRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("twoFactor") !== "1") return;
+    oauthTfaLoadRef.current = true;
+
     fetch("/api/auth/2fa/oauth-challenge", {
       method: "GET",
-      credentials: "same-origin",
+      credentials: "include",
       cache: "no-store",
     })
       .then(async (response) => {
-        const data = (await response.json().catch(() => ({}))) as { tfaTempToken?: string; error?: string };
+        const data = (await response.json()) as { tfaTempToken?: string; error?: string };
         if (!response.ok || !data.tfaTempToken) {
-          throw new Error(data.error || "OAuth challenge отсутствует или истёк");
+          throw new Error(data.error || "Не удалось получить подтверждение второго фактора.");
         }
-        if (active) setTfaTempToken(data.tfaTempToken);
+        setTfaTempToken(data.tfaTempToken);
+        setTfaCode("");
+        toast.info("Требуется подтверждение 2FA", {
+          description: "Введите код из приложения-аутентификатора или одноразовый backup-код.",
+        });
       })
       .catch((error) => {
-        if (active) toast.error("Не удалось продолжить проверку 2FA", {
-          description: error instanceof Error ? error.message : "Запустите вход заново.",
+        toast.error("Не удалось продолжить OAuth-вход", {
+          description: error instanceof Error ? error.message : "Повторите вход через соцсеть.",
         });
       });
-    return () => { active = false; };
   }, []);
 
   // Согласия не должны сохраняться между разными открытиями окна авторизации.
@@ -217,7 +224,6 @@ export function AuthModal() {
       setOauthConsentOffer(false);
       setTfaTempToken(null);
       setTfaCode("");
-      setTfaBackupCode("");
       oauthLaunchRef.current = false;
       setOauthStarting(false);
     }
@@ -227,9 +233,8 @@ export function AuthModal() {
     e.preventDefault();
     const loginValue = loginMethod === "email" ? email : phone;
     try {
-      // Единый поток входа: POST /api/auth/login — сервер проверяет пароль,
-      // получает нативную GoTrue-сессию и ставит стандартную SSR-cookie, которую
-      // понимают ВСЕ API через getUserFromRequest() (единый auth-контракт).
+      // Единый поток входа: POST /api/auth/login проверяет пароль через GoTrue
+      // и сохраняет нативную Supabase SSR-cookie; API принимают GoTrue Bearer/cookie.
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -249,15 +254,14 @@ export function AuthModal() {
         return;
       }
 
-      // 2FA-gate: пароль верный, нужен второй шаг (код из приложения)
+      // 2FA-gate: сохраняем короткоживущий challenge только в состоянии формы.
       if (data.tfaRequired) {
         if (!data.tfaTempToken) {
-          toast.error("Не удалось начать проверку 2FA. Повторите вход.");
+          toast.error("Ошибка входа", { description: "Сервер не выдал токен второго фактора." });
           return;
         }
         setTfaTempToken(data.tfaTempToken);
         setTfaCode("");
-        setTfaBackupCode("");
         toast.info("Требуется подтверждение 2FA", {
           description: data.message || "Введите код из приложения-аутентификатора.",
         });
@@ -276,6 +280,11 @@ export function AuthModal() {
       // Маппим API-ответ в store-модель User и ставим как единого пользователя
       const storeUser = mapApiUserToStoreUser(data.user);
       setSupabaseUser(storeUser);
+      setAuthModalOpen(false);
+      // On the shared home-page modal, recreate the browser Supabase client
+      // after the GoTrue SSR cookie is written so browser-side RLS queries
+      // do not continue with the pre-login anonymous client.
+      if (window.location.pathname !== "/login") window.location.reload();
 
       toast.success("Добро пожаловать!", {
         description: `Вы вошли как ${storeUser.name}`,
@@ -292,51 +301,56 @@ export function AuthModal() {
 
   const handleTfaVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tfaTempToken || (!tfaCode.trim() && !tfaBackupCode.trim())) {
-      toast.error("Введите код из приложения или резервный код");
+    if (!tfaTempToken || tfaSubmitting) return;
+    const value = tfaCode.trim().toUpperCase();
+    const isTotp = /^\d{6}$/.test(value);
+    const isBackup = /^[A-F0-9]{4}-[A-F0-9]{4}$/.test(value);
+    if (!isTotp && !isBackup) {
+      toast.error("Введите 6-значный код приложения или backup-код XXXX-XXXX.");
       return;
     }
+
     setTfaSubmitting(true);
     try {
-      const res = await fetch("/api/auth/2fa/login-verify", {
+      const response = await fetch("/api/auth/2fa/login-verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
         body: JSON.stringify({
           tfaTempToken,
-          ...(tfaCode.trim() ? { code: tfaCode.trim() } : { backupCode: tfaBackupCode.trim() }),
+          ...(isTotp ? { code: value } : { backupCode: value }),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await response.json()) as {
         user?: ApiUser;
         accessToken?: string;
         error?: string;
         warning?: string;
       };
-      if (!res.ok || !data.user) {
-        toast.error("Проверка 2FA не пройдена", { description: data.error || "Проверьте код и попробуйте ещё раз." });
+      if (!response.ok || data.error || !data.user || !data.accessToken) {
+        toast.error("Не удалось подтвердить 2FA", {
+          description: data.error || "Проверьте код и попробуйте ещё раз.",
+        });
         return;
       }
+
       setStoredAccessToken(data.accessToken);
-      setSupabaseUser(mapApiUserToStoreUser(data.user));
+      const storeUser = mapApiUserToStoreUser(data.user);
+      setSupabaseUser(storeUser);
+      setAuthModalOpen(false);
+      if (window.location.pathname !== "/login") window.location.reload();
       setTfaTempToken(null);
       setTfaCode("");
-      setTfaBackupCode("");
       setPassword("");
-      toast.success("Добро пожаловать!", { description: "Второй фактор подтверждён." });
-      if (data.warning) toast.warning(data.warning);
+      toast.success("Добро пожаловать!", {
+        description: data.warning || `Вы вошли как ${storeUser.name}`,
+      });
     } catch {
-      toast.error("Сервис авторизации недоступен. Повторите попытку.");
+      toast.error("Не удалось подтвердить 2FA", {
+        description: "Сервер недоступен. Попробуйте ещё раз.",
+      });
     } finally {
       setTfaSubmitting(false);
     }
-  };
-
-  const cancelTfa = () => {
-    setTfaTempToken(null);
-    setTfaCode("");
-    setTfaBackupCode("");
-    setPassword("");
   };
 
   // OAuth: серверный flow для Yandex ID, VK ID и Google.
@@ -366,11 +380,27 @@ export function AuthModal() {
         ? "/dashboard"
         : currentPath;
       const returnTo = queryReturnTo || fallbackReturnTo;
-      const params = new URLSearchParams({ returnTo });
-      if (oauthConsentPd) params.set("consentPd", "1");
-      if (oauthConsentTerms) params.set("consentTerms", "1");
-      if (oauthConsentOffer) params.set("consentOffer", "1");
-      window.location.href = window.location.origin + "/api/auth/oauth/" + provider + "?" + params.toString();
+      const csrf = await getCsrfToken();
+      if (!csrf) throw new Error("Не удалось получить CSRF-токен. Обновите страницу и повторите попытку.");
+      const startResponse = await fetch("/api/auth/oauth/" + provider, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrf,
+        },
+        body: JSON.stringify({
+          returnTo,
+          consentPd: oauthConsentPd,
+          consentTerms: oauthConsentTerms,
+          consentOffer: oauthConsentOffer,
+        }),
+      });
+      const startData = await startResponse.json() as { authorizationUrl?: string; error?: string };
+      if (!startResponse.ok || !startData.authorizationUrl) {
+        throw new Error(startData.error || "Не удалось запустить OAuth-вход");
+      }
+      window.location.assign(startData.authorizationUrl);
     } catch {
       oauthLaunchRef.current = false;
       setOauthStarting(false);
@@ -415,8 +445,8 @@ export function AuthModal() {
 
     setRegistering(true);
     try {
-      // Единый поток регистрации: POST /api/auth/register (реальный API —
-      // уникальность email/телефона, чёрный список и роли проверяет сервер).
+      // Единый поток регистрации: POST /api/auth/register создаёт пользователя
+      // через GoTrue; уникальность email/телефона, чёрный список и роли проверяет сервер.
       // CSRF — double-submit cookie (см. getCsrfToken в api-client).
       const csrf = await getCsrfToken();
       const res = await fetch("/api/auth/register", {
@@ -444,7 +474,6 @@ export function AuthModal() {
         user?: ApiUser;
         accessToken?: string;
         refreshToken?: string;
-        needsConfirmation?: boolean;
         error?: string;
       };
 
@@ -454,20 +483,8 @@ export function AuthModal() {
         return;
       }
 
-      // Подтверждение email обязательно: до него GoTrue не выдаёт сессию.
-      if (data.needsConfirmation) {
-        setAuthModalOpen(false);
-        toast.success("Регистрация почти завершена", {
-          description: "Проверьте почту и подтвердите адрес по ссылке из письма. После этого можно войти.",
-        });
-        setRegisterName("");
-        setRegisterEmail("");
-        setRegisterPhone("");
-        setRegisterPassword("");
-        return;
-      }
-
-      // Совместимость с окружениями, где подтверждение email отключено.
+      // Регистрация не создаёт сессию. UI пробует GoTrue-вход сразу;
+      // если email ещё не подтверждён, пользователь входит после перехода по письму.
       const loginRes = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -517,7 +534,8 @@ export function AuthModal() {
   };
 
   const quickLogin = async (account: (typeof DEMO_ACCOUNTS)[number]) => {
-    // Demo-аккаунты проходят тот же GoTrue login flow, без локального app-JWT fallback.
+    // Единый поток: demo-кнопка => реальный POST /api/auth/login
+    // (dev-fallback на сервере выпускает настоящую JWT-сессию)
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -528,6 +546,7 @@ export function AuthModal() {
         user?: ApiUser;
         accessToken?: string;
         tfaRequired?: boolean;
+        tfaTempToken?: string;
         error?: string;
       };
       if (!res.ok || data.error || !data.user) {
@@ -535,12 +554,19 @@ export function AuthModal() {
         return;
       }
       if (data.tfaRequired) {
-        toast.info("Требуется 2FA", { description: "Введите код из приложения-аутентификатора." });
+        if (!data.tfaTempToken) {
+          toast.error("Сервер не выдал токен второго фактора.");
+          return;
+        }
+        setTfaTempToken(data.tfaTempToken);
+        setTfaCode("");
+        toast.info("Требуется подтверждение 2FA", { description: "Введите код из приложения-аутентификатора." });
         return;
       }
       setStoredAccessToken(data.accessToken);
       const storeUser = mapApiUserToStoreUser(data.user, account.role);
       setSupabaseUser(storeUser);
+      setAuthModalOpen(false);
       toast.success(`Вход выполнен как ${account.label}`, {
         description: account.description,
       });
@@ -550,6 +576,7 @@ export function AuthModal() {
   };
 
   const legalTypeNeedsKpp = LEGAL_TYPES[legalType]?.needsKpp;
+  const legalTypeNeedsOgrn = (LEGAL_TYPES[legalType]?.ogrnLength ?? 0) > 0;
 
   return (
     <Dialog open={authModalOpen} onOpenChange={setAuthModalOpen}>
@@ -599,45 +626,21 @@ export function AuthModal() {
               </button>
             </div>
 
-            {tfaTempToken ? (
-              <form onSubmit={handleTfaVerify} className="space-y-3 rounded-lg border p-4">
-                <div>
-                  <h3 className="font-semibold">Подтверждение входа</h3>
-                  <p className="text-sm text-muted-foreground">Введите шестизначный код из приложения-аутентификатора или одноразовый резервный код</p>
+            <form onSubmit={tfaTempToken ? handleTfaVerify : handleLogin} className="space-y-3">
+              {tfaTempToken ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">Пароль подтверждён. Для завершения входа введите код из приложения-аутентификатора или одноразовый backup-код.</div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-tfa-code">Код подтверждения</Label>
+                    <Input id="login-tfa-code" value={tfaCode} onChange={(event) => setTfaCode(event.target.value)} placeholder="123456 или ABCD-1234" autoComplete="one-time-code" autoFocus required />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" className="flex-1" disabled={tfaSubmitting} onClick={() => { setTfaTempToken(null); setTfaCode(""); }}>Назад</Button>
+                    <Button type="submit" className="flex-1" disabled={tfaSubmitting}>{tfaSubmitting ? "Проверка..." : "Подтвердить"}</Button>
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-tfa-code">Код из приложения</Label>
-                  <Input
-                    id="login-tfa-code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    placeholder="000000"
-                    value={tfaCode}
-                    onChange={(e) => { setTfaCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setTfaBackupCode(""); }}
-                    disabled={tfaSubmitting}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-tfa-backup">Или резервный код</Label>
-                  <Input
-                    id="login-tfa-backup"
-                    autoComplete="off"
-                    placeholder="XXXX-XXXX"
-                    value={tfaBackupCode}
-                    onChange={(e) => { setTfaBackupCode(e.target.value.toUpperCase().slice(0, 9)); setTfaCode(""); }}
-                    disabled={tfaSubmitting}
-                  />
-                </div>
-                <Button type="submit" className="w-full" disabled={tfaSubmitting || (!tfaCode && !tfaBackupCode)}>
-                  {tfaSubmitting ? "Проверяем…" : "Подтвердить и войти"}
-                </Button>
-                <Button type="button" variant="ghost" className="w-full" onClick={cancelTfa} disabled={tfaSubmitting}>
-                  Вернуться ко входу
-                </Button>
-              </form>
-            ) : (
-            <form onSubmit={handleLogin} className="space-y-3">
+              ) : (
+                <>
               {loginMethod === "email" ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="login-email">Email</Label>
@@ -677,8 +680,9 @@ export function AuthModal() {
               <Button type="submit" className="w-full">
                 Войти
               </Button>
+                </>
+              )}
             </form>
-            )}
 
             {/* Divider */}
             <div className="relative">
@@ -788,8 +792,8 @@ export function AuthModal() {
                   >
                     <Building2 className="h-4 w-4 shrink-0" />
                     <div className="text-left">
-                      <div className="font-medium">Юрлицо</div>
-                      <div className="text-[10px] text-muted-foreground">ООО, ИП, ПАО — B2B</div>
+                      <div className="font-medium">Бизнес-аккаунт</div>
+                      <div className="text-[10px] text-muted-foreground">Самозанятый, ИП, ООО, ПАО</div>
                     </div>
                   </button>
                 </div>
@@ -1008,14 +1012,14 @@ export function AuthModal() {
                 <div className="p-3 border border-primary/30 rounded-lg bg-primary/5 space-y-3">
                   <div className="flex items-center gap-2">
                     <Building2 className="h-4 w-4 text-primary" />
-                    <span className="text-sm font-semibold">Реквизиты организации</span>
+                    <span className="text-sm font-semibold">Данные бизнеса и налогообложения</span>
                     <Badge variant="outline" className="text-[10px] ml-auto">
                       Для счетов и чеков
                     </Badge>
                   </div>
 
                   <div>
-                    <Label>Тип организации</Label>
+                    <Label>Форма деятельности</Label>
                     <Select value={legalType} onValueChange={setLegalType}>
                       <SelectTrigger className="mt-1">
                         <SelectValue />
@@ -1031,9 +1035,9 @@ export function AuthModal() {
                   </div>
 
                   <div>
-                    <Label>Название организации *</Label>
+                    <Label>{legalType === "SELF_EMPLOYED" ? "ФИО самозанятого *" : "Название организации *"}</Label>
                     <Input
-                      placeholder="ООО «Ромашка»"
+                      placeholder={legalType === "SELF_EMPLOYED" ? "Иванов Иван Иванович" : "ООО «Ромашка»"}
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       required
@@ -1043,12 +1047,19 @@ export function AuthModal() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label>ИНН *</Label>
-                      <Input
-                        placeholder={legalTypeNeedsKpp ? "10 цифр" : "12 цифр"}
+                      <OrganizationSuggestInput
                         value={inn}
-                        onChange={(e) => setInn(e.target.value.replace(/\D/g, ""))}
+                        onChange={setInn}
                         maxLength={legalTypeNeedsKpp ? 10 : 12}
-                        required
+                        placeholder={legalTypeNeedsKpp ? "10 цифр ИНН ООО" : legalType === "SELF_EMPLOYED" ? "12 цифр ИНН самозанятого" : "12 цифр ИНН ИП"}
+                        onSelect={(item) => {
+                          setInn(item.inn);
+                          if (item.name || item.fullName) setCompanyName(item.name || item.fullName || "");
+                          setOgrn(item.ogrn || "");
+                          setKpp(item.kpp || "");
+                          setLegalAddress(item.legalAddress || "");
+                          if (item.managementName) setCeoName(item.managementName);
+                        }}
                       />
                     </div>
                     {legalTypeNeedsKpp && (
@@ -1062,19 +1073,21 @@ export function AuthModal() {
                         />
                       </div>
                     )}
-                    <div>
-                      <Label>ОГРН / ОГРНИП</Label>
-                      <Input
-                        placeholder={legalTypeNeedsKpp ? "13 цифр" : "15 цифр"}
-                        value={ogrn}
-                        onChange={(e) => setOgrn(e.target.value.replace(/\D/g, ""))}
-                        maxLength={legalTypeNeedsKpp ? 13 : 15}
-                      />
-                    </div>
+                    {legalTypeNeedsOgrn && (
+                      <div>
+                        <Label>ОГРН / ОГРНИП</Label>
+                        <Input
+                          placeholder={legalTypeNeedsKpp ? "13 цифр" : "15 цифр"}
+                          value={ogrn}
+                          onChange={(e) => setOgrn(e.target.value.replace(/\D/g, ""))}
+                          maxLength={legalTypeNeedsKpp ? 13 : 15}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div>
-                    <Label>Юридический адрес *</Label>
+                    <Label>{legalType === "SELF_EMPLOYED" ? "Адрес для регистрации / связи *" : "Юридический адрес *"}</Label>
                     <Input
                       placeholder="125009, г. Москва, ул. Тверская, д. 16"
                       value={legalAddress}
@@ -1083,14 +1096,20 @@ export function AuthModal() {
                     />
                   </div>
 
-                  <div>
+                  {legalType !== "SELF_EMPLOYED" && <div>
                     <Label>ФИО руководителя</Label>
                     <Input
                       placeholder="Иванов Иван Иванович"
                       value={ceoName}
                       onChange={(e) => setCeoName(e.target.value)}
                     />
-                  </div>
+                  </div>}
+
+                  {legalType === "SELF_EMPLOYED" && (
+                    <p className="text-xs text-muted-foreground rounded-md bg-muted/50 p-2">
+                      DaData проверяет формат ИНН и наличие записи об ИП в ЕГРИП, но не подтверждает действующий статус плательщика НПД. До отдельной проверки ФНС профиль самозанятого останется на ручной проверке.
+                    </p>
+                  )}
 
                   <p className="text-xs text-muted-foreground flex items-start gap-1.5">
                     <AlertCircle className="h-3 w-3 shrink-0 mt-0.5" />

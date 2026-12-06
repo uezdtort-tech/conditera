@@ -39,7 +39,9 @@ export default function LoginClient({ returnTo = "/dashboard", oauthError }: { r
     // Первый рендер до открытия — ещё не считаем «закрытием»
     if (!openedRef.current) return;
     redirectDoneRef.current = true;
-    window.location.href = isAuthenticated ? returnTo : "/";
+    // Recreate the browser Supabase client so it reads the newly written GoTrue
+    // SSR cookie before any client-side RLS query runs.
+    window.location.assign(isAuthenticated ? returnTo : "/");
   }, [authModalOpen, isAuthenticated, returnTo]);
 
   return (

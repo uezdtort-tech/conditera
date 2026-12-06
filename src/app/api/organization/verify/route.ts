@@ -9,6 +9,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
 import { verifyOrganization, recordVerification } from "@/lib/dadata";
 
 export async function POST(req: NextRequest) {
@@ -16,6 +17,14 @@ export async function POST(req: NextRequest) {
     const payload = await getUserFromRequest(req);
     if (!payload) {
       return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
+    }
+
+    const limit = await rateLimit({ key: `dadata-verify:${payload.userId}`, limit: 10, windowMs: 60_000 });
+    if (!limit.success) {
+      return NextResponse.json({ error: "Слишком много проверок ИНН. Попробуйте позже." }, {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSec) },
+      });
     }
 
     const body = await req.json();

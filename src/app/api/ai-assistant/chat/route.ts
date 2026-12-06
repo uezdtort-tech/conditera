@@ -30,6 +30,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getUserFromRequest } from "@/lib/auth";
+import { inferAdaptiveAssistantTopic } from "@/lib/adaptive/assistant-topic";
+import { getPool } from "@/lib/postgrest/pool";
 import type { user_role, AIAssistantConversation, AIAssistantLog } from "@/lib/supabase/types";
 
 export const runtime = "nodejs";
@@ -44,6 +46,30 @@ const VALID_REQUEST_TYPES = [
   "other",
 ] as const;
 type RequestType = (typeof VALID_REQUEST_TYPES)[number];
+
+async function recordAdaptiveAssistantTopic(userId: string, message: string): Promise<void> {
+  const topic = inferAdaptiveAssistantTopic(message);
+  if (!topic) return;
+
+  try {
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("adaptive_profiles")
+      .select("personalization_enabled")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (profileError || !profile?.personalization_enabled) return;
+
+    const { error } = await supabaseAdmin.from("adaptive_events").insert({
+      user_id: userId,
+      event_type: "assistant_topic",
+      context_key: topic,
+    });
+    if (error) console.warn("[adaptive/assistant-topic] signal was not saved:", error.message);
+  } catch (error) {
+    // Адаптивная аналитика не должна ломать или задерживать основной ответ помощника.
+    console.warn("[adaptive/assistant-topic] signal tracking failed:", error instanceof Error ? error.message : "unknown");
+  }
+}
 
 interface ChatRequestBody {
   message: string;
@@ -108,8 +134,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // Определить role_context — по умолчанию роль пользователя (CUSTOMER, CONFECTIONER, ...)
-    const roleContext: user_role = body.role_context ?? "CUSTOMER";
+    // Роль контекста должна принадлежать самому пользователю.
+    const allowedRoleContexts = (Array.isArray(user.roles) ? user.roles : []) as user_role[];
+    if (allowedRoleContexts.length === 0) {
+      return NextResponse.json({ error: "У аккаунта не назначена роль для AI-помощника" }, { status: 403 });
+    }
+    if (body.role_context && !allowedRoleContexts.includes(body.role_context as user_role)) {
+      return NextResponse.json({ error: "Нельзя использовать контекст чужой роли" }, { status: 403 });
+    }
+    let roleContext: user_role =
+      (body.role_context as user_role | undefined) ??
+      (allowedRoleContexts.includes("CUSTOMER") ? "CUSTOMER" : allowedRoleContexts[0]);
 
     // Получить или создать conversation
     let conversationId = body.conversation_id ?? null;
@@ -117,7 +152,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // Проверить, что conversation принадлежит пользователю
       const { data: conv, error: convErr } = await supabaseAdmin
         .from("ai_assistant_conversations")
-        .select("id, user_id, is_archived")
+        .select("id, user_id, is_archived, role_context")
         .eq("id", conversationId)
         .maybeSingle();
 
@@ -133,6 +168,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           { status: 403 }
         );
       }
+      const storedRoleContext = conv.role_context as user_role;
+      if (!allowedRoleContexts.includes(storedRoleContext)) {
+        return NextResponse.json(
+          { error: "Для этой роли больше нет доступа к диалогу" },
+          { status: 403 }
+        );
+      }
+      if (body.role_context && body.role_context !== storedRoleContext) {
+        return NextResponse.json(
+          { error: "Контекст роли диалога нельзя изменить после его создания" },
+          { status: 409 }
+        );
+      }
+      roleContext = storedRoleContext;
       if (conv.is_archived) {
         // Unarchive при новом сообщении
         await supabaseAdmin
@@ -167,8 +216,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       conversationId = newConv.id;
     }
 
-    // Вызвать AI-провайдер
-    const aiResult = await callAiProvider(body.message, roleContext, requestType, body.metadata);
+    // Поднять предыдущие реплики этого диалога; чужие conversation уже отсечены выше.
+    const { data: previousLogs, error: historyError } = await supabaseAdmin
+      .from("ai_assistant_logs")
+      .select("input_text, output_text")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .limit(4);
+    if (historyError) {
+      console.warn("[ai-assistant/chat] history load failed:", historyError.message);
+    }
+    const history = (previousLogs ?? []).reverse().flatMap((row) => [
+      { role: "user" as const, content: String(row.input_text ?? "").slice(0, 2500) },
+      { role: "assistant" as const, content: String(row.output_text ?? "").slice(0, 2500) },
+    ]).filter((entry) => entry.content.length > 0);
+
+    // Вызвать AI-провайдер с историей, а не как независимый одноразовый запрос.
+    const aiResult = await callAiProvider(body.message, roleContext, requestType, body.metadata, history);
+
+    // Записываем только нормализованную тему, никогда не исходный текст сообщения.
+    if (!aiResult.errorCode) await recordAdaptiveAssistantTopic(user.id, body.message);
 
     const latencyMs = Date.now() - startTime;
 
@@ -197,15 +264,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // Не fail-ить запрос если лог не сохранился
     }
 
-    // Обновить счётчик сообщений в conversation (асинхронно)
-    supabaseAdmin
-      .from("ai_assistant_conversations")
-      .update({
-        message_count: 2, // упрощённо: 1 (входящее) + 1 (ответ)
-        last_message_at: new Date().toISOString(),
-      })
-      .eq("id", conversationId)
-      .then(() => { /* fire-and-forget */ });
+    // Атомарно прибавить входящее сообщение и ответ модели.
+    try {
+      await getPool().query(
+        `UPDATE public.ai_assistant_conversations
+         SET message_count = COALESCE(message_count, 0) + 2,
+             last_message_at = now()
+         WHERE id = $1::uuid`,
+        [conversationId]
+      );
+    } catch (countError) {
+      console.warn("[ai-assistant/chat] conversation counter update failed:", (countError as Error).message);
+    }
 
     // Если был error от AI-провайдера — вернуть 502
     if (aiResult.errorCode) {
@@ -262,7 +332,8 @@ async function callAiProvider(
   message: string,
   roleContext: user_role,
   requestType: RequestType,
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>,
+  history: Array<{ role: "user" | "assistant"; content: string }> = []
 ): Promise<{
   text: string;
   model: string;
@@ -275,6 +346,7 @@ async function callAiProvider(
     const { chatComplete } = await import("@/lib/llm");
     const result = await chatComplete([
       { role: "system", content: buildSystemPrompt(roleContext) },
+      ...history,
       { role: "user", content: message },
     ]);
     if (result) {
@@ -285,7 +357,14 @@ async function callAiProvider(
         outputTokens: result.outputTokens,
       };
     }
-    return fallbackResponse(message, roleContext);
+    return {
+      text: "AI-помощник временно недоступен: провайдер не настроен или не вернул ответ. Попробуйте позже либо задайте вопрос мастеру.",
+      model: "unavailable",
+      inputTokens: null,
+      outputTokens: null,
+      errorCode: "AI_PROVIDER_UNAVAILABLE",
+      errorMessage: "No configured AI provider returned a response",
+    };
   } catch (err: any) {
     console.warn("[ai-assistant/chat] LLM error:", err?.message);
     return {
@@ -297,41 +376,6 @@ async function callAiProvider(
       errorMessage: err?.message || "Неизвестная ошибка AI-провайдера",
     };
   }
-}
-
-/**
- * Fallback если SDK не установлен или не работает.
- * Возвращает заранее заготовленный ответ в зависимости от типа запроса.
- */
-function fallbackResponse(message: string, roleContext: user_role): {
-  text: string;
-  model: string;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  errorCode?: string;
-  errorMessage?: string;
-} {
-  const lowerMessage = message.toLowerCase();
-  let text = "";
-
-  if (lowerMessage.includes("свадьб") || lowerMessage.includes("wedding")) {
-    text = "Для свадьбы на 50 человек рекомендую многоярусный торт 3-4 кг с белым бисквитом, начинкой mascarpone+малина и покрытием из мастики. Ориентировочная цена: 8000-15000 ₽.";
-  } else if (lowerMessage.includes("день рожден") || lowerMessage.includes("birthday")) {
-    text = "Для дня рождения подойдёт торт 1.5-2.5 кг с любимой начинкой именинника. Рекомендую шоколадный бисквит с ганашем — это классика, которая нравится большинству.";
-  } else if (lowerMessage.includes("корпорат") || lowerMessage.includes("corporate")) {
-    text = "Для корпоратива на 30+ человек рекомендую капкейки или тарты — удобнее порционно. Если нужен большой торт — берите 4+ кг.";
-  } else if (lowerMessage.includes("прогноз") || lowerMessage.includes("forecast")) {
-    text = "Прогноз продаж: на основе исторических данных ожидается рост 12-15% к следующему месяцу. Рекомендую заранее увеличить запас ингредиентов.";
-  } else {
-    text = "Я AI-ассистент платформы «Уездный кондитер». Могу помочь подобрать торт, рассчитать цену, спланировать заказ. Опишите подробнее, что вы ищете?";
-  }
-
-  return {
-    text,
-    model: "fallback-rule-based",
-    inputTokens: Math.ceil(message.length / 4),
-    outputTokens: Math.ceil(text.length / 4),
-  };
 }
 
 /**

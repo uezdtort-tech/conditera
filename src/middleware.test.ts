@@ -29,7 +29,7 @@ function makeRequest(opts: {
   if (opts.csrfCookie !== null && opts.csrfCookie !== undefined) {
     req.cookies.set('csrf_token', opts.csrfCookie)
   }
-  if (opts.sessionCookie) req.cookies.set('cd_session', opts.sessionCookie)
+  if (opts.sessionCookie) req.cookies.set('sb-conditera-auth-token', opts.sessionCookie)
   return req
 }
 

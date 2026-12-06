@@ -3,6 +3,7 @@
  *
  * Покрывает фактическое использование supabase-js storage в проекте:
  *   • upload(path, file, {contentType})      → PUT/POST /storage/v1/object/{bucket}/{path}
+ *     принимает как raw binary, так и multipart/form-data от supabase-js (Node File).
  *   • getPublicUrl(path)                     → GET /storage/v1/object/public/{bucket}/{path}
  *   • remove(paths)                          → DELETE /storage/v1/object/{bucket}/{path}
  * Файлы лежат в <project>/upload/storage/{bucket}/{path}; метаданные — в
@@ -14,6 +15,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { getPool } from "@/lib/postgrest/pool";
 import { resolveClaims } from "@/lib/postgrest/jwt";
+import { isLocalSupabaseShimAllowed } from "@/lib/supabase/local-shim";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,6 +58,17 @@ async function objectRow(bucket: string, objectPath: string, size: number, mime:
 }
 
 async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
+  // Production Storage API is routed by Caddy to the real single-container
+  // Supabase runtime at /api/storage/v1. This local filesystem shim must not
+  // be reachable at /storage/v1 in production: it does not implement the full
+  // Supabase Storage RLS/signing contract and would otherwise be a policy bypass.
+  if (!isLocalSupabaseShimAllowed()) {
+    return NextResponse.json(
+      { code: "NOT_FOUND", message: "Storage endpoint not found" },
+      { status: 404 }
+    );
+  }
+
   const { path: rawPath } = await ctx.params;
   const segments = (rawPath ?? []).map((s) => {
     try {
@@ -73,6 +86,51 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
     const rest = segments.slice(1);
     const isPublicRead = rest[0]?.toLowerCase() === "public";
     const bucketAndPath = isPublicRead ? rest.slice(1) : rest;
+
+    // supabase-js Storage v2 remove() sends DELETE /object/{bucket}
+    // with JSON body { prefixes: ["path/to/object", ...] }, not a path suffix.
+    // Keep the path-suffix variant below for existing direct shim callers.
+    if (req.method === "DELETE" && bucketAndPath.length === 1) {
+      const claims = await resolveClaims(req);
+      if (claims.role === "anon") {
+        return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required to delete" }, { status: 401 });
+      }
+      const bucket = bucketAndPath[0];
+      const body = await req.json().catch(() => null) as { prefixes?: unknown } | null;
+      if (!Array.isArray(body?.prefixes) || body.prefixes.length === 0 || body.prefixes.length > 100) {
+        return NextResponse.json({ code: "BAD_REQUEST", message: "Expected prefixes array (1..100)" }, { status: 400 });
+      }
+
+      const removed: Array<{ name: string }> = [];
+      for (const prefix of body.prefixes) {
+        if (typeof prefix !== "string" || prefix.length === 0 || prefix.length > 1024) {
+          return NextResponse.json({ code: "BAD_PATH", message: "Invalid object prefix" }, { status: 400 });
+        }
+        const objectParts = prefix.split("/");
+        let absPath: string;
+        try {
+          absPath = path.join(/* turbopackIgnore: true */ UPLOAD_ROOT, safeJoin([bucket, ...objectParts]));
+        } catch {
+          return NextResponse.json({ code: "BAD_PATH", message: "Unsafe object path" }, { status: 400 });
+        }
+        try {
+          await fs.unlink(/* turbopackIgnore: true */ absPath);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+        }
+        try {
+          await getPool().query(
+            "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2",
+            [bucket, prefix],
+          );
+        } catch {
+          // Local object metadata is best-effort; the file deletion is authoritative.
+        }
+        removed.push({ name: prefix });
+      }
+      return NextResponse.json(removed, { status: 200 });
+    }
+
     if (bucketAndPath.length < 2) {
       return NextResponse.json({ code: "BAD_PATH", message: "Expected /object/{bucket}/{path}" }, { status: 400 });
     }
@@ -82,7 +140,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
     let absPath: string;
     try {
       objectPath = objectParts.join("/");
-      absPath = path.join(UPLOAD_ROOT, safeJoin([bucket, ...objectParts]));
+      absPath = path.join(/* turbopackIgnore: true */ UPLOAD_ROOT, safeJoin([bucket, ...objectParts]));
     } catch {
       return NextResponse.json({ code: "BAD_PATH", message: "Unsafe object path" }, { status: 400 });
     }
@@ -94,12 +152,71 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
           return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required for non-public objects" }, { status: 401 });
         }
       }
-      const data = await fs.readFile(absPath);
+      let data: Buffer;
+      try {
+        data = await fs.readFile(/* turbopackIgnore: true */ absPath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+          return NextResponse.json({ code: "NOT_FOUND", message: "Object not found" }, { status: 404 });
+        }
+        throw error;
+      }
       const ext = path.extname(absPath).toLowerCase();
       const mime = MIME[ext] || "application/octet-stream";
-      return new NextResponse(isPublicRead || req.method === "GET" ? new Uint8Array(data) : null, {
+      const baseHeaders = {
+        "Content-Type": mime,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=3600",
+      };
+
+      if (req.method === "GET") {
+        const rangeHeader = req.headers.get("range");
+        if (rangeHeader) {
+          const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+          if (!match || rangeHeader.includes(",")) {
+            return new NextResponse(null, {
+              status: 416,
+              headers: { ...baseHeaders, "Content-Range": `bytes */${data.length}` },
+            });
+          }
+          const [, startRaw, endRaw] = match;
+          let start: number;
+          let end: number;
+          if (startRaw === "") {
+            const suffixLength = Number.parseInt(endRaw, 10);
+            if (!Number.isFinite(suffixLength) || suffixLength <= 0 || data.length === 0) {
+              return new NextResponse(null, {
+                status: 416,
+                headers: { ...baseHeaders, "Content-Range": `bytes */${data.length}` },
+              });
+            }
+            start = Math.max(0, data.length - suffixLength);
+            end = data.length - 1;
+          } else {
+            start = Number.parseInt(startRaw, 10);
+            end = endRaw === "" ? data.length - 1 : Math.min(Number.parseInt(endRaw, 10), data.length - 1);
+          }
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= data.length || start > end) {
+            return new NextResponse(null, {
+              status: 416,
+              headers: { ...baseHeaders, "Content-Range": `bytes */${data.length}` },
+            });
+          }
+          const partial = data.subarray(start, end + 1);
+          return new NextResponse(new Uint8Array(partial), {
+            status: 206,
+            headers: {
+              ...baseHeaders,
+              "Content-Length": String(partial.length),
+              "Content-Range": `bytes ${start}-${end}/${data.length}`,
+            },
+          });
+        }
+      }
+
+      return new NextResponse(req.method === "GET" ? new Uint8Array(data) : null, {
         status: 200,
-        headers: { "Content-Type": mime, "Content-Length": String(data.length), "Cache-Control": "public, max-age=3600" },
+        headers: { ...baseHeaders, "Content-Length": String(data.length) },
       });
     }
 
@@ -108,11 +225,36 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       if (claims.role === "anon") {
         return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required to upload" }, { status: 401 });
       }
-      const buf = Buffer.from(await req.arrayBuffer());
-      await fs.mkdir(path.dirname(absPath), { recursive: true });
-      await fs.writeFile(absPath, buf);
       const ext = path.extname(absPath).toLowerCase();
-      const mime = req.headers.get("content-type")?.split(";")[0] || MIME[ext] || "application/octet-stream";
+      const requestContentType = req.headers.get("content-type") || "";
+      let buf: Buffer;
+      let mime: string;
+
+      if (/^multipart\/form-data(?:;|$)/i.test(requestContentType)) {
+        // supabase-js sends Node File uploads as multipart with cacheControl
+        // metadata and the binary part under an empty field name. Persist only
+        // the file bytes; writing the whole envelope corrupts the stored image.
+        const form = await req.formData();
+        const filePart =
+          form.get("") ??
+          form.get("file") ??
+          Array.from(form.values()).find((part) => typeof part !== "string");
+        if (!filePart || typeof filePart === "string") {
+          return NextResponse.json(
+            { code: "BAD_MULTIPART", message: "Multipart upload is missing a file part" },
+            { status: 400 }
+          );
+        }
+        buf = Buffer.from(await filePart.arrayBuffer());
+        mime = filePart.type || MIME[ext] || "application/octet-stream";
+      } else {
+        // Browser/raw binary clients send the file bytes directly.
+        buf = Buffer.from(await req.arrayBuffer());
+        mime = requestContentType.split(";")[0] || MIME[ext] || "application/octet-stream";
+      }
+
+      await fs.mkdir(/* turbopackIgnore: true */ path.dirname(absPath), { recursive: true });
+      await fs.writeFile(/* turbopackIgnore: true */ absPath, buf);
       await objectRow(bucket, objectPath, buf.length, mime);
       return NextResponse.json({ Key: `${bucket}/${objectPath}`, Id: `${bucket}/${objectPath}`, path: objectPath, fullPath: `${bucket}/${objectPath}` }, { status: 200 });
     }
@@ -123,7 +265,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
         return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required to delete" }, { status: 401 });
       }
       try {
-        await fs.unlink(absPath);
+        await fs.unlink(/* turbopackIgnore: true */ absPath);
       } catch {
         /* уже нет — ок для идемпотентности */
       }

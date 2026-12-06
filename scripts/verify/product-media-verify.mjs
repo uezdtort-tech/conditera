@@ -82,9 +82,9 @@ function buildMinimalMp4(size = 1024) {
 
 /** CSRF double-submit: cookie csrf_token + заголовок x-csrf-token (одинаковое значение). */
 let CSRF = null;
-/** Случайный x-real-ip на прогон: анти-фрод логина лимитирует 20/час на IP,
- * что ломает многократные регрессионные прогоны с локальной машины. */
-const RUN_IP = `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
+/** Общая тестовая идентичность устройства для последовательных verifier-скриптов.
+ * Не меняем IP между сценариями: защита аккаунта должна видеть тот же девайс. */
+const RUN_IP = process.env.VERIFY_TEST_IP || "10.250.250.250";
 async function ensureCsrf() {
   if (CSRF) return CSRF;
   const res = await fetch(`${BASE}/api/csrf-token`, { headers: { "x-real-ip": RUN_IP } });
@@ -124,6 +124,8 @@ function shouldCheckCsrf(method) {
   return ["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase());
 }
 
+const sessionTokens = [];
+
 async function login(email) {
   await ensureCsrf();
   const res = await api("POST", "/api/auth/login", {
@@ -132,12 +134,15 @@ async function login(email) {
   if (res.status !== 200 || !res.json?.accessToken) {
     throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.json).slice(0, 200)}`);
   }
-  return res.json.accessToken;
+  const token = res.json.accessToken;
+  sessionTokens.push(token);
+  return token;
 }
 
 // ---------------------------------------------------------------------------
 
-const client = new Client({ connectionString: "postgresql://postgres@127.0.0.1:54329/conditera" });
+const PG_URL = process.env.PGURL || process.env.PG_URL || "postgresql://postgres@127.0.0.1:54330/conditera";
+const client = new Client({ connectionString: PG_URL });
 const createdProducts = []; // {id, storageRoot}
 
 async function main() {
@@ -168,6 +173,18 @@ async function main() {
   assert("товар создан, id получен", Boolean(productId));
   createdProducts.push({ id: productId, storageRoot: null });
 
+  // Публикуемый товар с положительным productionTimeHours обязан ссылаться
+  // на реальный рецепт. Берём детерминированный рецепт владельца из seed-данных.
+  const ownerRecipe = await client.query(
+    `SELECT id::text AS id FROM public.recipes
+      WHERE author_id = $1::uuid
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [OWNER_USER_ID]
+  );
+  assert("рецепт владельца доступен для публикации", ownerRecipe.rowCount === 1);
+  const recipeId = ownerRecipe.rows[0]?.id;
+
   // ─────────────────────────────────────────────────────────────────────────
   section("Фотографии: 1 → PASS, 10 → PASS, 11 → REJECT");
   const photoIds = [];
@@ -197,16 +214,21 @@ async function main() {
     }
   }
   {
-    const root = "storage"; // storage_path в БД относителен корня storage
-    createdProducts[0].storageRoot = root;
-    const { execSync } = await import("node:child_process");
-    let files = 0;
-    try {
-      files = execSync(`ls -1 "${root}/products/${productId}/pending/photos" | wc -l`).toString().trim() * 1;
-    } catch {
-      files = -1;
+    const { rows } = await client.query(
+      `SELECT storage_path FROM product_media
+       WHERE product_id = $1 AND media_type = 'photo' AND status = 'pending'`,
+      [productId]
+    );
+    let accessible = 0;
+    for (const row of rows) {
+      const object = await api("GET", `/storage/v1/object/product_media/${row.storage_path}`, { token: owner });
+      if (object.status === 200) accessible += 1;
     }
-    assert("orphan-файлов нет: в pending/photos ровно 10 файлов", files === MAX_PHOTOS, `got ${files}`);
+    assert(
+      "все 10 pending-фото физически доступны через Supabase Storage",
+      rows.length === MAX_PHOTOS && accessible === MAX_PHOTOS,
+      `db=${rows.length}, storage=${accessible}`
+    );
   }
 
   section("Видео: 1 → PASS, 3 → PASS, 4 → REJECT");
@@ -300,6 +322,7 @@ async function main() {
       minOrderQty: 2,
       customOrderAvailable: true,
       isAvailable: true,
+      recipeId,
       productionTimeHours: 48,
     };
     const patch = await api("PATCH", `/api/products/${productId}`, { token: owner, body: { ...card, status: "published" } });
@@ -388,17 +411,16 @@ async function main() {
     });
     assert("reorder → 200", reorder.status === 200, `got ${reorder.status}`);
 
-    // Удаление: файл должен исчезнуть с диска
+    // Удаление: объект должен исчезнуть из того же Storage API, через который загружен.
     const list2 = await api("GET", `/api/products/${productId}/media`, { token: owner });
     const victim = (list2.json?.videos ?? [])[0];
-    const root = createdProducts[0].storageRoot || "storage";
-    const victimRel = String(victim.storage_path || "").replace(`products/${productId}/`, "");
-    const victimAbs = `${root}/products/${productId}/${victimRel}`;
-    const { existsSync } = await import("node:fs");
-    assert("файл удаляемого видео существует на диске", existsSync(victimAbs), victimAbs);
+    const victimPath = String(victim.storage_path || "");
+    const objectBeforeDelete = await api("GET", `/storage/v1/object/product_media/${victimPath}`, { token: owner });
+    assert("Storage-объект видео доступен до удаления", objectBeforeDelete.status === 200, `got ${objectBeforeDelete.status}`);
     const del = await api("DELETE", `/api/products/${productId}/media/${victim.id}`, { token: owner });
     assert("DELETE видео владельцем → 200", del.status === 200, `got ${del.status} ${JSON.stringify(del.json).slice(0, 120)}`);
-    assert("файл удалён с диска", !existsSync(victimAbs), victimAbs);
+    const objectAfterDelete = await api("GET", `/storage/v1/object/product_media/${victimPath}`, { token: owner });
+    assert("Storage-объект удалён вместе с записью", objectAfterDelete.status === 404, `got ${objectAfterDelete.status}`);
     const afterDel = await api("GET", `/api/products/${productId}/media`, { token: owner });
     assert("после удаления videos = 2 (слот освободился)", afterDel.json?.counts?.videos?.pending === 2, JSON.stringify(afterDel.json?.counts?.videos));
 
@@ -419,20 +441,33 @@ async function main() {
 }
 
 async function cleanup() {
-  // Тестовые товары: строки БД (product_media каскадом) + файлы с диска
+  // Тестовые товары: строки БД (product_media каскадом) + объекты Storage API
   try {
+    // Освобождаем демо-аккаунты после сценария: следующий E2E-контур
+    // не должен принимать оставшийся тестовый сеанс за передачу аккаунта.
+    for (const token of sessionTokens) {
+      const logout = await api("POST", "/api/auth/logout", { token }).catch(() => null);
+      if (logout && logout.status !== 200) {
+        console.warn("[verify] test session cleanup returned", logout.status);
+      }
+    }
     const ids = createdProducts.map((p) => p.id).filter(Boolean);
     if (ids.length > 0) {
-      await client.query(`DELETE FROM products WHERE id = ANY($1)`, [ids]);
-      const { rmSync } = await import("node:fs");
-      for (const id of ids) {
-        try {
-          rmSync(`storage/products/${id}`, { recursive: true, force: true });
-          rmSync(`${createdProducts[0]?.storageRoot || "storage"}/products/${id}`, { recursive: true, force: true });
-        } catch {
-          /* noop */
+      const { rows: mediaRows } = await client.query(
+        `SELECT storage_path FROM product_media WHERE product_id = ANY($1)`,
+        [ids],
+      );
+      const prefixes = mediaRows.map((row) => row.storage_path).filter(Boolean);
+      if (prefixes.length > 0) {
+        const storageCleanup = await api("DELETE", "/storage/v1/object/product_media", {
+          token: admin,
+          body: { prefixes },
+        });
+        if (storageCleanup.status !== 200) {
+          console.warn("[verify] Storage object cleanup returned", storageCleanup.status);
         }
       }
+      await client.query(`DELETE FROM products WHERE id = ANY($1)`, [ids]);
       console.log(`\n  cleanup: удалено тестовых товаров: ${ids.length}`);
     }
   } catch (err) {

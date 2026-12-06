@@ -1,6 +1,9 @@
 "use client";
 
 import { useAppStore } from "@/lib/store";
+import { AdaptiveWorkspace } from "@/components/dashboard/adaptive-workspace";
+import type { Confectioner } from "@/lib/types";
+import { useConfectioners, type ConfectionerPublic } from "@/lib/supabase/use-marketplace";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -110,6 +113,7 @@ import {
   ConfectionerRemindersTab,
 } from "@/components/dashboard/confectioner-extra-tabs";
 import { ConfectionerPaymentTab } from "@/components/dashboard/confectioner-payment-tab";
+import { ConfectionerNpdVerification } from "@/components/dashboard/confectioner-npd-verification";
 import { ConfectionerInquiriesTab } from "@/components/dashboard/confectioner-inquiries-tab";
 import { ConfectionerChannelTab } from "@/components/dashboard/confectioner-channel-tab";
 import { ConfectionerTastingTab } from "@/components/dashboard/confectioner-tasting-tab";
@@ -145,6 +149,7 @@ import { useRealInventory } from "@/lib/use-real-inventory";
 import { ConfectionerTodayTab } from "@/components/dashboard/confectioner-today-tab";
 import { ConfectionerScaleSettings } from "@/components/dashboard/confectioner-scale-settings";
 import { OrderBreakdownDialog } from "@/components/dashboard/order-breakdown-dialog";
+import { OrderWorkspaceDialog } from "@/components/dashboard/order-workspace-dialog";
 import { OrderTimeline } from "@/components/dashboard/order-timeline";
 import { OrderTimelineEvents } from "@/components/dashboard/order-timeline-events";
 import { ConfectionerChatTab } from "@/components/dashboard/confectioner-chat-tab";
@@ -153,11 +158,49 @@ import { ConfectionerProcurement } from "@/components/dashboard/confectioner-pro
 import { serverLogout } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 
+function mapDashboardConfectioner(c: ConfectionerPublic) {
+  return {
+    id: c.id,
+    userId: c.userId,
+    businessName: c.businessName,
+    slug: c.slug,
+    description: c.description,
+    avatar: c.avatar,
+    cover: c.cover || undefined,
+    location: (c.location as any) || {
+      country: "Россия", region: "", city: c.city, district: "", street: "",
+      house: "", apartment: "", postalCode: "", lat: 0, lng: 0,
+    },
+    city: c.city,
+    rating: c.rating,
+    reviewsCount: c.reviewsCount,
+    ordersCount: c.ordersCount,
+    verified: c.verified,
+    trustLevel: (c.trustLevel || "NEW") as any,
+    tariff: (["START", "PROFI", "PREMIUM"].includes(c.tariff) ? c.tariff : "START") as Confectioner["tariff"],
+    legalInfo: {
+      status: "NPD" as const,
+      npdRegisteredAt: c.joinedAt,
+      documentsVerified: c.verified,
+      verifiedAt: c.verified ? c.joinedAt : undefined,
+    },
+    taxMode: "NPD" as const,
+    specialization: c.specialization || [],
+    portfolioImages: c.portfolioImages || [],
+    followersCount: c.followersCount,
+    responseTime: c.responseTime,
+    joinedAt: c.joinedAt,
+    selfPickup: c.selfPickup,
+    deliveryOptions: (c.deliveryOptions || ["own"]) as any,
+  } as Confectioner;
+}
+
 export function ConfectionerDashboard() {
   const router = useRouter();
   const navigate = useAppStore((s) => s.navigate);
   const user = useAppStore((s) => s.user);
   const confectioners = useAppStore((s) => s.confectioners);
+  const { data: liveConfectioners, isLoading: confectionersLoading } = useConfectioners({ sort: "rating", limit: 100 });
   const orders = useAppStore((s) => s.orders);
   const allProducts = useAppStore((s) => s.products);
   // Этап 10 §D1: store-заявки удалены — реальные приходят из useRealInquiries() ниже
@@ -206,6 +249,7 @@ export function ConfectionerDashboard() {
   const [showTariffDialog, setShowTariffDialog] = useState(false);
   // Разбор заказа (OrderBreakdownDialog): id заказа или null
   const [breakdownOrderId, setBreakdownOrderId] = useState<string | null>(null);
+  const [workspaceOrderId, setWorkspaceOrderId] = useState<string | null>(null);
   // Реальные заказы (GET /api/orders — скоуп кондитера решает сервер: user_id ИЛИ confectioner_id).
   // Fallback на store-заказы (mock) только если API недоступен (isStale=true).
   const {
@@ -251,7 +295,24 @@ export function ConfectionerDashboard() {
     );
   }
 
-  const confectioner = confectioners.find((c) => c.userId === user.id) || confectioners[0];
+  const confectioner =
+    confectioners.find((c) => c.userId === user.id) ||
+    liveConfectioners?.map(mapDashboardConfectioner).find((c) => c.userId === user.id) ||
+    null;
+
+  // Никогда не подменяем профиль текущего пользователя первым элементом общего
+  // списка: это раскрывает чужие данные и привязывает заказы к чужому кабинету.
+  if (!confectioner && confectionersLoading) {
+    return <div className="container mx-auto px-4 py-20 text-center" role="status">Загружаем профиль кондитера…</div>;
+  }
+  if (!confectioner) {
+    return (
+      <div className="container mx-auto px-4 py-20 text-center">
+        <h2 className="font-display text-2xl font-bold mb-2">Профиль кондитера не найден</h2>
+        <p className="text-muted-foreground">Завершите регистрацию профиля кондитера, чтобы открыть рабочий кабинет.</p>
+      </div>
+    );
+  }
   const storeMyOrders = orders.filter((o) => o.confectionerId === confectioner.id);
   // API-заказы уже скоупнуты ролью на сервере; фильтр по store-id ('c0' vs uuid) не нужен
   const myOrders = ordersStale ? storeMyOrders : apiOrders || storeMyOrders;
@@ -313,6 +374,7 @@ export function ConfectionerDashboard() {
   return (
     <div className="min-h-screen bg-muted/30">
       <div className="container mx-auto px-4 py-6">
+        <AdaptiveWorkspace role="CONFECTIONER" />
         <button
           onClick={() => navigate("home")}
           className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1 mb-4"
@@ -394,6 +456,7 @@ export function ConfectionerDashboard() {
               <ConfectionerTodayTab
                 onNavigateTab={setActiveTab}
                 onOpenBreakdown={(id) => setBreakdownOrderId(id)}
+                onOpenWorkspace={(id) => setWorkspaceOrderId(id)}
               />
             )}
 
@@ -584,6 +647,8 @@ export function ConfectionerDashboard() {
                       <Card
                         key={order.id}
                         id={`order-card-${order.id}`}
+                        data-testid="confectioner-order-card"
+                        data-order-id={order.id}
                         className={`p-4 ${highlightOrderId === order.id ? "ring-2 ring-primary" : ""}`}
                       >
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
@@ -628,6 +693,7 @@ export function ConfectionerDashboard() {
                           {order.status === "PENDING" && (
                             <Button
                               size="sm"
+                              data-testid="order-action-confirm"
                               disabled={updateOrderStatusApi.isPending}
                               onClick={() => updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" })}
                             >
@@ -676,27 +742,33 @@ export function ConfectionerDashboard() {
                           {order.status === "CONFIRMED" && (
                             <Button
                               size="sm"
-                              disabled={updateOrderStatusApi.isPending}
-                              onClick={() => updateOrderStatusApi.mutate({ orderId: order.id, status: "PREPARING" })}
+                              data-testid="open-order-workspace"
+                              onClick={() => setWorkspaceOrderId(order.id)}
                             >
-                              Начать готовку
+                              <ClipboardList className="h-4 w-4 mr-1" />
+                              Начать производство
                             </Button>
                           )}
                           {order.status === "PREPARING" && (
                             <Button
                               size="sm"
-                              disabled={updateOrderStatusApi.isPending}
-                              onClick={() => updateOrderStatusApi.mutate({ orderId: order.id, status: "READY" })}
+                              data-testid="open-order-workspace"
+                              onClick={() => setWorkspaceOrderId(order.id)}
                             >
-                              <Check className="h-4 w-4 mr-1" />
-                              Готово
+                              <ClipboardList className="h-4 w-4 mr-1" />
+                              Открыть чек-лист готовности
                             </Button>
                           )}
                           {order.status === "READY" && (
-                            <Badge variant="outline" className="text-[10px] bg-cyan-50 text-cyan-700 border-cyan-200 h-8 flex items-center">
-                              <Truck className="h-3 w-3 mr-1" />
-                              Готов к передаче курьеру (перевод в "В доставке" — курьер/админ)
-                            </Badge>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              data-testid="open-order-workspace"
+                              onClick={() => setWorkspaceOrderId(order.id)}
+                            >
+                              <Truck className="h-4 w-4 mr-1" />
+                              Передать заказ
+                            </Button>
                           )}
                           <Button
                             size="sm"
@@ -791,6 +863,7 @@ export function ConfectionerDashboard() {
             {activeTab === "tax" && (
               <div className="space-y-4">
                 <h1 className="font-display text-2xl font-bold">Налоги и отчётность</h1>
+                <ConfectionerNpdVerification />
 
                 {/* Юридический статус */}
                 <Card className="p-4">
@@ -1312,6 +1385,16 @@ export function ConfectionerDashboard() {
             onOpenChange={(o) => {
               if (!o) setBreakdownOrderId(null);
             }}
+          />
+
+          <OrderWorkspaceDialog
+            orderId={workspaceOrderId}
+            open={!!workspaceOrderId}
+            onOpenChange={(open) => {
+              if (!open) setWorkspaceOrderId(null);
+            }}
+            defaultTab="production"
+            hideCompleteAction
           />
 
           {/* Диалог смены тарифа */}

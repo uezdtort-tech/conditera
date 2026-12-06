@@ -21,10 +21,19 @@ const createBookingSchema = z.object({
   bookingDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "bookingDate в формате YYYY-MM-DD"),
-  startTime: z.string().max(32).optional(),
-  endTime: z.string().max(32).optional(),
+  startTime: z.union([z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время начала должно быть в формате HH:MM"), z.literal(""), z.null()]).optional(),
+  endTime: z.union([z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время окончания должно быть в формате HH:MM"), z.literal(""), z.null()]).optional(),
   address: z.string().max(500).optional(),
   comment: z.string().max(2000).optional(),
+}).superRefine((value, ctx) => {
+  const hasStart = Boolean(value.startTime);
+  const hasEnd = Boolean(value.endTime);
+  if (hasStart !== hasEnd) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [hasStart ? "endTime" : "startTime"], message: "Укажите время начала и окончания вместе" });
+  }
+  if (hasStart && hasEnd && value.startTime === value.endTime) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endTime"], message: "Продолжительность бронирования должна быть больше нуля" });
+  }
 });
 
 /** GET — брони текущего пользователя (mine) и входящие к нему как провайдеру (incoming). */
@@ -40,7 +49,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const selectList =
       "id, service_product_id, user_id, provider_id, booking_date, start_time, " +
-      "end_time, address, comment, status, price, order_id, created_at, updated_at";
+      "end_time, slot_start_at, slot_end_at, resource_keys, address, comment, status, price, order_id, created_at, updated_at";
 
     let mineQuery = supabaseAdmin
       .from("service_bookings")
@@ -106,7 +115,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Услуга должна существовать и быть активной
     const { data: service, error: serviceErr } = await supabaseAdmin
       .from("service_products")
-      .select("id, provider_id, price, title, is_active")
+      .select("id, provider_id, booking_resource_key, price, title, is_active")
       .eq("id", serviceProductId)
       .maybeSingle();
 
@@ -117,6 +126,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!service || service.is_active === false) {
       return NextResponse.json({ error: "Услуга не найдена" }, { status: 404 });
     }
+    if (!service.provider_id) {
+      return NextResponse.json({ error: "У услуги не назначен исполнитель" }, { status: 409 });
+    }
+    if (service.provider_id === user.id) {
+      return NextResponse.json({ error: "Нельзя забронировать собственную услугу" }, { status: 403 });
+    }
 
     const { data: booking, error: insertErr } = await supabaseAdmin
       .from("service_bookings")
@@ -125,8 +140,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         user_id: user.id,
         provider_id: service.provider_id,
         booking_date: bookingDate,
-        start_time: startTime ?? null,
-        end_time: endTime ?? null,
+        start_time: startTime || null,
+        end_time: endTime || null,
         address: address ?? null,
         comment: comment ?? null,
         // price храним как в service_products (копейки), snapshot на момент брони
@@ -137,6 +152,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .single();
 
     if (insertErr || !booking) {
+      if (insertErr?.code === "40P01") {
+        return NextResponse.json({
+          error: "Ресурс одновременно бронируется другим клиентом. Обновите расписание и повторите попытку.",
+          code: "BOOKING_RESOURCE_BUSY_RETRY",
+        }, { status: 409 });
+      }
+      if (insertErr?.code === "23P01") {
+        return NextResponse.json({
+          error: "Этот исполнитель или игровой ресурс уже занят на выбранное время",
+          code: "BOOKING_SLOT_UNAVAILABLE",
+        }, { status: 409 });
+      }
+      if (insertErr?.code === "23514") {
+        return NextResponse.json({
+          error: "Некорректный временной интервал бронирования",
+          code: "INVALID_BOOKING_SLOT",
+        }, { status: 400 });
+      }
       console.error("[services/bookings] insert error:", insertErr?.message);
       return NextResponse.json({ error: "Не удалось создать бронь" }, { status: 500 });
     }

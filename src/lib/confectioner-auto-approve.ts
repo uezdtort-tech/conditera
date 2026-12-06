@@ -1,14 +1,14 @@
 /**
- * Auto-approve кондитеров с подтверждённой организацией через DaData.
+ * Автоматическое подтверждение профиля по официальным источникам.
  *
  * Логика:
- *  - Если кондитер зарегистрирован как ИП или ООО (не физлицо)
- *  - И его ИНН указан в legalInfo.inn
- *  - И DaData подтверждает, что организация ACTIVE
- *  - И у кондитера заполнен профиль (название, описание, аватар, 3+ портфолио)
- *  → автоматически подтверждаем verificationStatus = "approved"
+ *  - НПД: действующий статус подтверждает только ФНС по 12-значному ИНН.
+ *  - ИП/ООО: действующий статус реестра подтверждает DaData.
+ *  - Физлица без НПД и любые неопределённые ответы остаются на ручной модерации.
+ *  - Для всех автоматических подтверждений профиль должен быть заполнен
+ *    (название, описание, аватар, город, не менее 3 фото портфолио).
  *
- * В остальных случаях — оставляем pending для ручной модерации.
+ * Недоступность провайдера никогда не превращается в автоматическое одобрение.
  *
  * Триггеры:
  *  - При регистрации кондитера (если сразу заполнен профиль)
@@ -23,16 +23,21 @@
  */
 
 import { supabaseAdmin } from "./supabase/admin";
+import { rateLimit } from "./rate-limit";
+import { checkNpdStatus, FnsNpdError } from "./fns-npd";
 
 export interface AutoApproveResult {
   autoApproved: boolean;
   reason?: string;
   confectionerId: string;
   verificationStatus: string;
+  /** True only for infrastructure/provider failures, not ordinary manual-review cases. */
+  technicalError?: boolean;
 }
 
 interface ConfectionerRow {
   id: string;
+  userId: string;
   businessName: string | null;
   description: string | null;
   avatar: string | null;
@@ -73,7 +78,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
   const { data: confRow, error } = await supabaseAdmin
     .from("confectioners")
     .select(`
-      id, businessName, description, avatar, city,
+      id, userId, businessName, description, avatar, city,
       legalInfo, taxMode, portfolioImages, verificationStatus
     `)
     .eq("id", confectionerId)
@@ -84,6 +89,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     return {
       autoApproved: false,
       reason: `Ошибка БД: ${error.message}`,
+      technicalError: true,
       confectionerId,
       verificationStatus: "pending",
     };
@@ -133,8 +139,68 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     }
   }
 
-  // Проверка юр.статуса — авто-approve только для ИП и ООО
+  // Разбираем юридические данные до выбора провайдера: taxMode=NPD может
+  // быть задан раньше заполнения legalInfo, поэтому отсутствие объекта не должно
+  // приводить к обращению к неинициализированной переменной или к автоодобрению.
   const legal = coerceLegalInfo(confRow.legalInfo);
+
+  // Самозанятые подтверждаются исключительно ФНС, а не DaData.
+  // NPD — отдельный legalStatus/taxMode; PHYSICAL без НПД остаётся на ручной модерации.
+  const isNpd = legal?.status === "NPD" || confRow.taxMode === "NPD" || legal?.type === "SELF_EMPLOYED";
+  if (isNpd) {
+    const npdInn = legal?.inn;
+    if (!npdInn) {
+      return { autoApproved: false, reason: "Для подтверждения НПД укажите 12-значный ИНН", confectionerId, verificationStatus };
+    }
+
+    const providerLimit = await rateLimit({ key: "fns-npd:provider-outbound", limit: 2, windowMs: 60_000 });
+    if (!providerLimit.success) {
+      return { autoApproved: false, reason: "Лимит обращений к ФНС на эту минуту исчерпан; проверка будет повторена позже", confectionerId, verificationStatus };
+    }
+
+    try {
+      const npd = await checkNpdStatus(npdInn);
+      const { error: auditError } = await supabaseAdmin.from("npd_status_checks").insert({
+        user_id: confRow.userId,
+        inn: npd.inn,
+        request_date: npd.requestDate,
+        status: npd.status,
+        message: npd.message,
+        checked_at: npd.checkedAt,
+      });
+      if (auditError) console.warn("[auto-approve] NPD audit insert unavailable:", auditError.message);
+
+      if (!npd.status) {
+        return { autoApproved: false, reason: npd.message || "ФНС не подтвердила действующий статус НПД", confectionerId, verificationStatus };
+      }
+
+      const { error: updateErr } = await supabaseAdmin.from("confectioners").update({
+        verified: true,
+        verificationStatus: "approved",
+        verifiedBy: "system_fns_npd",
+        verifiedAt: npd.checkedAt,
+        rejectionReason: null,
+      }).eq("id", confectionerId);
+      if (updateErr) {
+        return { autoApproved: false, reason: "ФНС подтвердила НПД, но не удалось обновить профиль", technicalError: true, confectionerId, verificationStatus };
+      }
+
+      try {
+        const { sendConfectionerVerificationEmail } = await import("./email-confectioner");
+        await sendConfectionerVerificationEmail(confectionerId, "approved");
+      } catch (e) {
+        console.warn("[auto-approve] NPD approval email failed:", e instanceof Error ? e.message : String(e));
+      }
+
+      console.info(`[auto-approve] Confectioner ${confRow.businessName} approved via FNS NPD status`);
+      return { autoApproved: true, reason: "Статус НПД подтверждён ФНС", confectionerId, verificationStatus: "approved" };
+    } catch (e) {
+      const message = e instanceof FnsNpdError ? e.message : (e instanceof Error ? e.message : String(e));
+      return { autoApproved: false, reason: `Проверка НПД через ФНС не завершена: ${message}`, technicalError: true, confectionerId, verificationStatus };
+    }
+  }
+
+  // Проверка юр.статуса — авто-approve только для ИП и ООО
   if (!legal) {
     return {
       autoApproved: false,
@@ -145,10 +211,12 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
   }
 
   // Физлица не могут быть авто-подтверждены
-  if (legal.status === "PHYSICAL" || confRow.taxMode === "SELF_EMPLOYED") {
+  if (legal.status === "PHYSICAL" || legal.type === "SELF_EMPLOYED" || confRow.taxMode === "SELF_EMPLOYED") {
     return {
       autoApproved: false,
-      reason: "Физлица требуют ручной модерации",
+      reason: legal.type === "SELF_EMPLOYED" || confRow.taxMode === "SELF_EMPLOYED"
+        ? "Для самозанятых требуется отдельное подтверждение статуса НПД через ФНС"
+        : "Физлица требуют ручной модерации",
       confectionerId,
       verificationStatus,
     };
@@ -204,6 +272,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
       return {
         autoApproved: false,
         reason: `Ошибка при обновлении: ${updateErr.message}`,
+        technicalError: true,
         confectionerId,
         verificationStatus,
       };
@@ -234,6 +303,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     return {
       autoApproved: false,
       reason: `Ошибка DaData: ${msg}`,
+      technicalError: true,
       confectionerId,
       verificationStatus,
     };
@@ -260,7 +330,7 @@ export async function autoApproveAllPending(): Promise<{
 
   if (error) {
     console.error("[auto-approve] list pending failed:", error.message);
-    return { checked: 0, autoApproved: 0, failed: 0, details: [] };
+    return { checked: 0, autoApproved: 0, failed: 1, details: [] };
   }
 
   const pendingConfectioners = pendingRows || [];
@@ -274,6 +344,9 @@ export async function autoApproveAllPending(): Promise<{
       details.push(result);
       if (result.autoApproved) {
         autoApproved++;
+      }
+      if (result.technicalError) {
+        failed++;
       }
     } catch (e) {
       failed++;

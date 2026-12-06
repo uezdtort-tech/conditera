@@ -407,15 +407,27 @@ export async function moderateContent(
       content_type: contentType,
       content_id: contentId,
       author_id: authorId,
+      auto_status: autoStatus,
+      auto_reason: reasons.join("; ") || null,
+      flagged_keywords: matchedRules,
+      manual_status: manualStatus,
+      // Dedicated columns are indexed for moderation queue search and ops
+      // verification; content_snapshot remains the canonical full payload.
       author_name: input.authorName || null,
       title: title || null,
       content,
       images,
-      auto_status: autoStatus,
-      auto_reason: reasons.join("; ") || null,
       auto_score: maxScore,
       violations,
-      manual_status: manualStatus,
+      content_snapshot: {
+        title: title || null,
+        content,
+        images,
+        author_name: input.authorName || null,
+        auto_score: maxScore,
+        violations,
+        matched_rules: matchedRules,
+      },
       created_at: new Date().toISOString(),
     })
     .select("id")

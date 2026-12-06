@@ -5,7 +5,7 @@
 -- Цель: локальный/самостоятельный PostgreSQL без Docker и Supabase-стека:
 --   * схемы auth / storage / extensions (на них ссылаются миграции и RLS);
 --   * роли anon / authenticated / service_role (NOLOGIN; service_role BYPASSRLS);
---   * стаб auth.users (только те поля, которые использует код и seed_vitrine.sql);
+--   * Supabase-совместимая auth.users (минимальные поля для локального seed и GoTrue);
 --   * SQL-функции auth.uid() / auth.role() / auth.jwt() — из request.jwt.claims,
 --     которые выставляет PostgREST-шим (src/app/rest/v1/...);
 --   * стабы storage.buckets / storage.objects + storage.foldername();
@@ -50,17 +50,22 @@ GRANT ALL ON SCHEMA auth, storage TO service_role;
 -- updated_at) + поля, которые читает/пишет GoTrue-совместимый код.
 CREATE TABLE IF NOT EXISTS auth.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  instance_id text,
+  instance_id uuid DEFAULT '00000000-0000-0000-0000-000000000000'::uuid,
   aud text DEFAULT 'authenticated'::text,
   role text DEFAULT 'authenticated'::text,
   email text UNIQUE,
   encrypted_password text,
   email_confirmed_at timestamptz DEFAULT now(),
+  confirmed_at timestamptz GENERATED ALWAYS AS (email_confirmed_at) STORED,
   invited_at timestamptz,
   confirmation_token text,
   recovery_token text,
   email_change text,
+  email_change_token text,
   email_change_token_new text,
+  email_change_token_current text,
+  phone_change text,
+  phone_change_token text,
   action_token text,
   reauthentication_token text,
   phone text,
@@ -69,6 +74,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
   raw_app_meta_data jsonb DEFAULT '{}'::jsonb,
   raw_user_meta_data jsonb DEFAULT '{}'::jsonb,
   is_sso_user boolean DEFAULT false,
+  is_super_admin boolean DEFAULT false,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now(),
   deleted_at timestamptz
@@ -81,17 +87,37 @@ CREATE TABLE IF NOT EXISTS auth.users (
 -- с «column "email_confirmed_at" of relation "users" does not exist».
 -- ADD COLUMN IF NOT EXISTS идемпотентно доуплотняет схему до контракта,
 -- который использует код и seed_vitrine.sql (совпадает с блоком CREATE выше).
-ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid DEFAULT '00000000-0000-0000-0000-000000000000'::uuid;
+
+-- GoTrue сравнивает instance_id как UUID. Старый shim-тип text несовместим
+-- с реальными Auth-запросами, поэтому нормализуем только валидные UUID-значения.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'auth' AND table_name = 'users'
+       AND column_name = 'instance_id' AND data_type <> 'uuid'
+  ) THEN
+    ALTER TABLE auth.users
+      ALTER COLUMN instance_id TYPE uuid
+      USING NULLIF(instance_id::text, '')::uuid;
+  END IF;
+END$$;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS aud text DEFAULT 'authenticated'::text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS role text DEFAULT 'authenticated'::text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS encrypted_password text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz DEFAULT now();
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmed_at timestamptz GENERATED ALWAYS AS (email_confirmed_at) STORED;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS invited_at timestamptz;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS confirmation_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS recovery_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change_token_new text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_change_token_current text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS phone_change text;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS phone_change_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS action_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS reauthentication_token text;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS phone text;
@@ -100,9 +126,48 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS last_sign_in_at timestamptz;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb DEFAULT '{}'::jsonb;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_user_meta_data jsonb DEFAULT '{}'::jsonb;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS is_sso_user boolean DEFAULT false;
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS is_super_admin boolean DEFAULT false;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
+-- GoTrue scans these token/change fields into non-null Go strings. Older
+-- compatibility bootstraps created them nullable, so existing demo/system
+-- users could make admin password migration fail with "converting NULL to
+-- string is unsupported". Normalize old rows and preserve GoTrue defaults.
+UPDATE auth.users SET
+  confirmation_token = COALESCE(confirmation_token, ''),
+  recovery_token = COALESCE(recovery_token, ''),
+  email_change = COALESCE(email_change, ''),
+  email_change_token = COALESCE(email_change_token, ''),
+  email_change_token_new = COALESCE(email_change_token_new, ''),
+  email_change_token_current = COALESCE(email_change_token_current, ''),
+  phone_change = COALESCE(phone_change, ''),
+  phone_change_token = COALESCE(phone_change_token, ''),
+  action_token = COALESCE(action_token, ''),
+  reauthentication_token = COALESCE(reauthentication_token, '');
+
+ALTER TABLE auth.users
+  ALTER COLUMN confirmation_token SET DEFAULT '',
+  ALTER COLUMN confirmation_token SET NOT NULL,
+  ALTER COLUMN recovery_token SET DEFAULT '',
+  ALTER COLUMN recovery_token SET NOT NULL,
+  ALTER COLUMN email_change SET DEFAULT '',
+  ALTER COLUMN email_change SET NOT NULL,
+  ALTER COLUMN email_change_token SET DEFAULT '',
+  ALTER COLUMN email_change_token SET NOT NULL,
+  ALTER COLUMN email_change_token_new SET DEFAULT '',
+  ALTER COLUMN email_change_token_new SET NOT NULL,
+  ALTER COLUMN email_change_token_current SET DEFAULT '',
+  ALTER COLUMN email_change_token_current SET NOT NULL,
+  ALTER COLUMN phone_change SET DEFAULT '',
+  ALTER COLUMN phone_change SET NOT NULL,
+  ALTER COLUMN phone_change_token SET DEFAULT '',
+  ALTER COLUMN phone_change_token SET NOT NULL,
+  ALTER COLUMN action_token SET DEFAULT '',
+  ALTER COLUMN action_token SET NOT NULL,
+  ALTER COLUMN reauthentication_token SET DEFAULT '',
+  ALTER COLUMN reauthentication_token SET NOT NULL;
 
 -- ===== 4. JWT-функции (источник — request.jwt.claims, выставляет шим) =====
 -- auth.uid(): uuid текущего пользователя или NULL (аноним/нет claims).

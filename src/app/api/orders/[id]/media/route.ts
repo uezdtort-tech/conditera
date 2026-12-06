@@ -166,7 +166,22 @@ export async function GET(
         { status: 404 }
       );
     }
-    if (!(await canOperateOrder(order, user.id))) {
+    // Фото готового изделия — часть заказа и доказательство исполнения:
+    // покупатель-владелец имеет право просматривать материалы своего заказа.
+    // SUPPORT получает доступ только к спору, назначенному именно ему.
+    let canView = order.user_id === user.id || await canOperateOrder(order, user.id);
+    let assignedDisputeIds: string[] = [];
+    if (!canView && user.roles.includes("SUPPORT")) {
+      const assignedDisputes = await getPool().query<{ id: string }>(
+        `SELECT id::text
+         FROM public.order_disputes
+         WHERE order_id = $1::uuid AND assigned_to = $2::uuid`,
+        [id, user.id],
+      );
+      assignedDisputeIds = assignedDisputes.rows.map((row) => row.id);
+      canView = assignedDisputeIds.length > 0;
+    }
+    if (!canView) {
       return NextResponse.json(
         { error: "FORBIDDEN", message: "Нет доступа" },
         { status: 403 }
@@ -186,8 +201,20 @@ export async function GET(
       `SELECT id::text, kind, mime_type, file_size, width, height, uploaded_at
        FROM public.order_media
        WHERE order_id = $1::uuid AND status = 'approved'
+         AND (
+           cardinality($2::uuid[]) = 0
+           OR (
+             kind = 'dispute_evidence'
+             AND EXISTS (
+               SELECT 1
+               FROM public.order_dispute_evidence evidence
+               WHERE evidence.order_media_id = order_media.id
+                 AND evidence.dispute_id = ANY($2::uuid[])
+             )
+           )
+         )
        ORDER BY uploaded_at ASC`,
-      [id]
+      [id, assignedDisputeIds]
     );
 
     return NextResponse.json({

@@ -23,6 +23,7 @@ import { NextRequest } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
 import { getPool } from "@/lib/postgrest/pool";
 import { absMediaPath } from "@/lib/product-media/storage";
+import { createProductMediaAccessUrl } from "@/lib/product-media/supabase-storage";
 import {
   hasModeratorRole,
   jsonError,
@@ -122,6 +123,26 @@ async function handleMediaRequest(
         // 404 вместо 403 — не раскрываем существование pending/rejected
         return jsonError(404, "NOT_FOUND", "Файл не найден");
       }
+    }
+
+    // Новые объекты обслуживаются из приватного Supabase Storage по короткой
+    // подписанной ссылке. Старые локальные файлы остаются доступны на период
+    // миграции, пока не перенесены в bucket product_media.
+    try {
+      const signedUrl = await createProductMediaAccessUrl(media.storage_path, 60);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: signedUrl,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (storageError) {
+      console.warn(
+        `[product-media] Supabase object unavailable, checking legacy disk path for ${media.id}:`,
+        storageError instanceof Error ? storageError.message : storageError
+      );
     }
 
     let absPath: string;

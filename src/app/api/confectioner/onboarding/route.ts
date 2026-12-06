@@ -7,7 +7,7 @@
  *   - city (string, required)
  *   - phone (string, optional)
  *   - legalStatus (string: NPD | IP | OOO | PHYSICAL, required)
- *   - inn (string, optional, 10 или 12 цифр для IP/OOO)
+ *   - inn (string, обязательный 12-значный для NPD; 10 или 12 цифр для IP/OOO)
  *   - specialization (JSON array string, optional, массив тегов)
  *   - selfPickup (string: "true" | "false", default "true")
  *   - avatar (file, optional, image/jpeg|png|webp|gif, max 5 МБ)
@@ -29,8 +29,10 @@
  *         storage.buckets: avatars, covers, portfolio (migration 0026)
  */
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getUserFromRequest } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { validateInnChecksum } from "@/lib/dadata";
 
 export const runtime = "nodejs";
 
@@ -171,7 +173,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const city = (formData.get("city") as string | null)?.trim();
   const phone = (formData.get("phone") as string | null)?.trim();
   const legalStatusRaw = (formData.get("legalStatus") as string | null)?.trim();
-  const inn = (formData.get("inn") as string | null)?.trim();
+  const inn = (formData.get("inn") as string | null)?.replace(/\s+/g, "").trim() || "";
   const specializationRaw = formData.get("specialization") as string | null;
   const selfPickupRaw = (formData.get("selfPickup") as string | null) ?? "true";
 
@@ -198,6 +200,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
   const legalStatus = legalStatusRaw as "NPD" | "IP" | "OOO" | "PHYSICAL";
+
+  // Для НПД обязателен действительный 12-значный ИНН: без него ФНС не сможет подтвердить статус.
+  if (legalStatus === "NPD" && (!/^\d{12}$/.test(inn) || !validateInnChecksum(inn))) {
+    return NextResponse.json(
+      { error: "Для самозанятого укажите корректный 12-значный ИНН", field: "inn" },
+      { status: 400 }
+    );
+  }
 
   // ИНН обязателен для IP/OOO
   if ((legalStatus === "IP" || legalStatus === "OOO") && (!inn || !/^\d{10}$|^\d{12}$/.test(inn))) {
@@ -403,6 +413,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     autoApproveReason = result.reason ?? "";
     if (autoApproved) {
       console.info(`[onboarding] Auto-approved: ${businessName}`);
+      revalidatePath("/sitemap.xml");
+      revalidatePath("/confectioners");
+      if (inserted.slug) revalidatePath(`/confectioners/${inserted.slug}`);
     }
   } catch (e: any) {
     console.warn("[onboarding] Auto-approve failed (non-blocking):", e?.message);

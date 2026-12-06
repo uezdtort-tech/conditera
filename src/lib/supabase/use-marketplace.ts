@@ -810,11 +810,13 @@ export interface ConfectionersQuery {
  * новых кондитеров через минуту).
  */
 export function useConfectioners(opts: ConfectionersQuery = {}) {
+  const selectedCity = useAppStore((state) => state.userCity);
+  const city = opts.city?.trim() || selectedCity?.trim() || undefined;
   return useQuery<ConfectionerPublic[]>({
-    queryKey: ["confectioners", opts],
+    queryKey: ["confectioners", { ...opts, city }],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (opts.city) params.set("city", opts.city);
+      if (city) params.set("city", city);
       if (opts.sort) params.set("sort", opts.sort);
       if (opts.limit) params.set("limit", String(opts.limit));
       params.set("verified_only", "true");
@@ -1036,10 +1038,15 @@ export function mapApiProductToProduct(p: ApiProduct): StoreProduct {
  * Пустой список = в БД нет товаров (витрина остаётся на mock-fallback).
  */
 export function useLiveProducts(limit = 60) {
+  // Город — часть ключа кэша: смена города должна немедленно переключать
+  // витрину, а не показывать товары предыдущего города до истечения staleTime.
+  const selectedCity = useAppStore((state) => state.userCity);
   return useQuery<StoreProduct[]>({
-    queryKey: ["live-products", limit],
+    queryKey: ["live-products", limit, selectedCity || "all"],
     queryFn: async () => {
-      const res = await fetch(`/api/products?limit=${limit}&sort=popular`, {
+      const params = new URLSearchParams({ limit: String(limit), sort: "popular" });
+      if (selectedCity?.trim()) params.set("city", selectedCity.trim());
+      const res = await fetch(`/api/products?${params.toString()}`, {
         next: { tags: ["products", "vitrina"], revalidate: 60 },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1148,6 +1155,8 @@ export interface ApiServiceRow {
   id: string;
   provider_id: string;
   provider_role: string;
+  booking_resource_key: string | null;
+  booking_resource_keys: string[] | null;
   title: string;
   description: string | null;
   category: string;
@@ -1216,7 +1225,7 @@ export function mapApiServiceToServiceProduct(s: ApiServiceRow): StoreServicePro
     "fireworks_indoor", "fireworks_outdoor", "fireworks_stage",
     "balloons_helium", "balloons_composition", "balloons_arch", "balloons_release",
     "animator_clown", "animator_hero", "animator_show", "animator_facepaint", "animator_quest",
-    "photographer", "videographer", "music", "host",
+    "game_zone", "photographer", "videographer", "music", "host",
     "print_gingerbread", "print_sugar_paper", "print_rice_paper", "print_wafer_paper",
     "print_chocolate", "print_icing_sheet", "print_custom_cookie", "print_edible_stickers",
     "print_design", "masterclass", "trampoline", "kids_room",
@@ -1231,6 +1240,8 @@ export function mapApiServiceToServiceProduct(s: ApiServiceRow): StoreServicePro
     shopId: s.provider_id,
     shopName: s.provider?.name || "Партнёр платформы",
     shopAvatar: s.provider?.avatar_url || undefined,
+    bookingResourceKey: s.booking_resource_key || undefined,
+    bookingResourceKeys: s.booking_resource_keys || undefined,
     title: s.title,
     description: s.description || "",
     category,

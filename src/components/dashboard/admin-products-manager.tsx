@@ -479,6 +479,7 @@ function mapServerRowToProductPatch(row: Record<string, unknown> | undefined | n
   if (row.custom_order_available !== undefined) out.customOrderAvailable = Boolean(row.custom_order_available);
   if (row.is_available !== undefined) out.isAvailable = Boolean(row.is_available);
   if (row.production_time_hours !== undefined) out.productionTimeHours = n(row.production_time_hours);
+  if (row.recipe_id !== undefined) out.recipeId = row.recipe_id == null ? null : String(row.recipe_id);
   if (row.composition !== undefined && row.composition && typeof row.composition === "object") {
     out.composition = row.composition as Product["composition"];
   }
@@ -508,6 +509,7 @@ interface EditFormState {
   customOrderAvailable: boolean;
   isAvailable: boolean;
   productionTimeHours: number | null;
+  recipeId: string;
   ingredients: string[];
   allergens: string[];
   calories: number | null;
@@ -546,6 +548,7 @@ function formFromProduct(p: Product): EditFormState {
     customOrderAvailable: p.customOrderAvailable ?? true,
     isAvailable: p.isAvailable ?? true,
     productionTimeHours: p.productionTimeHours ?? null,
+    recipeId: p.recipeId ?? "",
     ingredients: c.ingredients || [],
     allergens: c.allergens || [],
     calories: c.nutritionalValue?.calories ?? null,
@@ -695,6 +698,9 @@ function ProductEditAdminDialog({
     if ((form.productionTimeHours ?? null) !== (initial.productionTimeHours ?? null)) {
       body.productionTimeHours = form.productionTimeHours;
     }
+    if (form.recipeId.trim() !== initial.recipeId.trim()) {
+      body.recipeId = form.recipeId.trim() || null;
+    }
 
     // Состав — сравниваем как объект целиком
     const currentComposition = {
@@ -740,6 +746,15 @@ function ProductEditAdminDialog({
     }
     if (form.description.trim().length < 10) {
       toast.error("Описание слишком короткое", { description: "Минимум 10 символов (требование публикации)" });
+      return;
+    }
+    const normalizedRecipeId = form.recipeId.trim();
+    if (normalizedRecipeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalizedRecipeId)) {
+      toast.error("Укажите корректный UUID рецепта");
+      return;
+    }
+    if (Boolean(normalizedRecipeId) !== (form.productionTimeHours !== null && form.productionTimeHours > 0)) {
+      toast.error("Укажите одновременно рецепт и положительное время производства либо очистите оба поля");
       return;
     }
 
@@ -1133,11 +1148,23 @@ function ProductEditAdminDialog({
                 <Label>Срок изготовления, часов</Label>
                 <Input
                   type="number"
-                  min={0}
+                  min={1}
+                  max={2160}
                   value={form.productionTimeHours ?? ""}
                   onChange={(e) => set("productionTimeHours", numOrNull(e.target.value))}
                   placeholder="48"
                 />
+              </div>
+              <div className="md:col-span-2">
+                <Label>ID рецепта (UUID)</Label>
+                <Input
+                  value={form.recipeId}
+                  onChange={(e) => set("recipeId", e.target.value)}
+                  placeholder="UUID из карточки рецепта"
+                />
+                {(!form.recipeId.trim() || !form.productionTimeHours) && (
+                  <p className="mt-1 text-xs text-amber-700">Без recipe_id и срока изготовления acceptance-gate не разрешит оформление заказа.</p>
+                )}
               </div>
               <div>
                 <Label>Диаметр, см</Label>
@@ -1420,6 +1447,8 @@ function CreateProductDialog({ onClose }: { onClose: () => void }) {
   const [price, setPrice] = useState("");
   const [confectionerId, setConfectionerId] = useState("");
   const [category, setCategory] = useState<string>("none");
+  const [recipeId, setRecipeId] = useState("");
+  const [productionTimeHours, setProductionTimeHours] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Реальный список кондитеров (GET /api/confectioners)
@@ -1452,6 +1481,20 @@ function CreateProductDialog({ onClose }: { onClose: () => void }) {
       toast.error("Выберите кондитера");
       return;
     }
+    const normalizedRecipeId = recipeId.trim();
+    const productionHours = productionTimeHours.trim() === "" ? null : Number(productionTimeHours);
+    if (normalizedRecipeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalizedRecipeId)) {
+      toast.error("Укажите корректный UUID рецепта");
+      return;
+    }
+    if (productionHours !== null && (!Number.isInteger(productionHours) || productionHours < 1 || productionHours > 2160)) {
+      toast.error("Время производства должно быть целым числом от 1 до 2160 часов");
+      return;
+    }
+    if (Boolean(normalizedRecipeId) !== (productionHours !== null)) {
+      toast.error("Для готового к заказу товара укажите и рецепт, и время производства");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -1462,6 +1505,10 @@ function CreateProductDialog({ onClose }: { onClose: () => void }) {
         price: priceNum,
         status: "draft",
       };
+      if (normalizedRecipeId && productionHours !== null) {
+        body.recipeId = normalizedRecipeId;
+        body.productionTimeHours = productionHours;
+      }
       if (category !== "none") body.category = category;
 
       const res = await csrfFetch("/api/products", {
@@ -1514,6 +1561,8 @@ function CreateProductDialog({ onClose }: { onClose: () => void }) {
         minOrderQty: 1,
         customOrderAvailable: true,
         isAvailable: true,
+        recipeId: normalizedRecipeId || undefined,
+        productionTimeHours: productionHours ?? undefined,
       };
       useAppStore.setState((state) => ({ products: [newProduct, ...state.products] }));
 
@@ -1570,6 +1619,19 @@ function CreateProductDialog({ onClose }: { onClose: () => void }) {
               </Select>
             </div>
           </div>
+          <div>
+            <Label>Рецепт (UUID, необязательно для черновика)</Label>
+            <Input value={recipeId} onChange={(e) => setRecipeId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+          </div>
+          <div>
+            <Label>Время производства, часов</Label>
+            <Input type="number" min={1} max={2160} step={1} value={productionTimeHours} onChange={(e) => setProductionTimeHours(e.target.value)} placeholder="Например, 24" />
+          </div>
+          {(!recipeId.trim() || !productionTimeHours.trim()) && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900" role="status">
+              Без привязки recipe_id и времени производства acceptance-gate заблокирует оформление заказа. Черновик можно сохранить, но перед публикацией заполните оба поля в редакторе товара.
+            </div>
+          )}
           <div>
             <Label>Кондитер</Label>
             <Select value={confectionerId} onValueChange={setConfectionerId}>

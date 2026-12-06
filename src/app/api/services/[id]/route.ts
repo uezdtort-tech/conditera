@@ -76,7 +76,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
 
     const { data: existing } = await supabaseAdmin
       .from("service_products")
-      .select("id, provider_id")
+      .select("id, provider_id, booking_resource_key, booking_resource_keys")
       .eq("id", id)
       .maybeSingle();
 
@@ -157,6 +157,43 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     }
     if (body.city !== undefined) {
       updates.city = typeof body.city === "string" && body.city.trim() ? body.city.trim() : null;
+    }
+    if (body.booking_resource_keys !== undefined || body.booking_resource_key !== undefined) {
+      const rawKeys = Array.isArray(body.booking_resource_keys)
+        ? body.booking_resource_keys
+        : typeof body.booking_resource_key === "string" && body.booking_resource_key.trim()
+          ? [body.booking_resource_key]
+          : [];
+      const nextKeys = [...new Set(rawKeys
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter(Boolean))];
+      if (nextKeys.length > 10 || nextKeys.some((key) => key.length > 120)) {
+        return NextResponse.json({ error: "Можно указать до 10 ресурсов длиной не более 120 символов каждый" }, { status: 422 });
+      }
+      const currentKeys = Array.isArray(existing.booking_resource_keys) && existing.booking_resource_keys.length > 0
+        ? existing.booking_resource_keys
+        : existing.booking_resource_key ? [existing.booking_resource_key] : [];
+      const sameKeys = [...currentKeys].sort().join("|") === [...nextKeys].sort().join("|");
+      if (!sameKeys) {
+        const { count, error: bookingLookupError } = await supabaseAdmin
+          .from("service_bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("service_product_id", id)
+          .in("status", ["pending", "confirmed"]);
+        if (bookingLookupError) {
+          console.error("[services/:id] booking resource guard:", bookingLookupError.message);
+          return NextResponse.json({ error: "Не удалось проверить активные бронирования ресурса" }, { status: 503 });
+        }
+        if ((count ?? 0) > 0) {
+          return NextResponse.json({
+            error: "Нельзя менять набор ресурсов, пока у услуги есть активные бронирования",
+            code: "BOOKING_RESOURCE_IN_USE",
+          }, { status: 409 });
+        }
+      }
+      updates.booking_resource_keys = nextKeys;
+      updates.booking_resource_key = nextKeys[0] ?? null;
     }
     if (body.images !== undefined) {
       updates.images = Array.isArray(body.images)

@@ -152,7 +152,8 @@ interface AppState {
   // UI
   chatOpen: boolean;
   mobileMenuOpen: boolean;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "system";
+  palette: "berry" | "pistachio" | "lavender" | "citrus" | "ocean";
 
   // Chat
   chatRooms: ChatRoom[];
@@ -171,6 +172,9 @@ interface AppState {
   // User location (для фильтра «рядом»)
   userLocation: Location | null;
   userCity: string | null;
+  /** Дополнительные города профиля, учитываемые в выдаче каталога и услуг. */
+  searchCities: string[];
+  favoriteCities: string[];
 
   // Data (для дашбордов)
   confectioners: typeof MOCK_CONFECTIONERS;
@@ -580,7 +584,8 @@ export const useAppStore = create<AppState>()(
 
       chatOpen: false,
       mobileMenuOpen: false,
-      theme: "light",
+      theme: "system",
+      palette: "berry",
 
       chatRooms: demoSeed(MOCK_CHAT_ROOMS),
       chatMessages: demoSeed(MOCK_CHAT_MESSAGES),
@@ -597,10 +602,11 @@ export const useAppStore = create<AppState>()(
         region: "Москва",
         city: "Москва",
         district: "Тверской",
-        lat: 55.7558,
-        lng: 37.6173,
+        lat: 55.7558,        lng: 37.6173,
       },
       userCity: "Москва",
+      searchCities: [],
+      favoriteCities: [],
 
       confectioners: demoSeed(MOCK_CONFECTIONERS),
       couriers: demoSeed(MOCK_COURIERS),
@@ -1197,8 +1203,7 @@ export const useAppStore = create<AppState>()(
             const botReply: ChatMessage = {
               id: `b${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
               roomId,
-              senderId: "bot",
-              senderName: "Уездный помощник",
+              senderId: "bot",              senderName: "Уездный помощник",
               senderAvatar: "/logo.png",
               text: "👩‍💼 Соединяю с оператором поддержки. Среднее время ожидания — 5-10 минут.",
               createdAt: new Date().toISOString(),
@@ -1797,8 +1802,7 @@ export const useAppStore = create<AppState>()(
                       by: "confectioner" as const,
                       action: "Отправлено предложение",
                       oldTotal: n.quotedTotal || n.originalRequest.estimatedPrice,
-                      newTotal: total,
-                      comment,
+                      newTotal: total,                      comment,
                     },
                   ],
                 }
@@ -2254,14 +2258,28 @@ export const useAppStore = create<AppState>()(
     {
       name: "conditera-storage",
       storage: createJSONStorage(() => {
-        if (typeof window === "undefined") {
-          return {
-            getItem: () => null,
-            setItem: () => {},
-            removeItem: () => {},
-          };
+        // jsdom, SSR and isolated unit tests may expose window without a
+        // functioning Storage implementation. Keep persistence deterministic
+        // there while using the browser's real localStorage in production.
+        if (
+          typeof window !== "undefined" &&
+          window.localStorage &&
+          typeof window.localStorage.getItem === "function" &&
+          typeof window.localStorage.setItem === "function"
+        ) {
+          return window.localStorage;
         }
-        return localStorage;
+
+        const memory = new Map<string, string>();
+        return {
+          getItem: (name: string) => memory.get(name) ?? null,
+          setItem: (name: string, value: string) => {
+            memory.set(name, value);
+          },
+          removeItem: (name: string) => {
+            memory.delete(name);
+          },
+        };
       }),
       partialize: (state) => ({
         user: state.user,
@@ -2270,7 +2288,10 @@ export const useAppStore = create<AppState>()(
         cart: state.cart,
         favorites: state.favorites,
         theme: state.theme,
+        palette: state.palette,
         userCity: state.userCity,
+        searchCities: state.searchCities,
+        favoriteCities: state.favoriteCities,
         userLocation: state.userLocation,
         // ZV33-4 §B10: привязка переживает перезагрузку страницы на checkout
         pendingNegotiationId: state.pendingNegotiationId,
@@ -2287,4 +2308,3 @@ if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
    
   (window as any).useAppStore = useAppStore;
 }
-

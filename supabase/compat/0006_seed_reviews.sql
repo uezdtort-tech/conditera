@@ -77,3 +77,16 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.product_reviews pr
   WHERE pr.product_id = p.id AND pr.user_id = u.id
 );
+
+-- GoTrue scans nullable identity/token columns into strings; SQL-seeded users must be normalized.
+UPDATE auth.users
+SET instance_id = COALESCE(instance_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    aud = COALESCE(aud, 'authenticated'),
+    role = COALESCE(role, 'authenticated'),
+    raw_app_meta_data = COALESCE(raw_app_meta_data, '{"provider":"email","providers":["email"]}'::jsonb),
+    raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb),
+    is_super_admin = COALESCE(is_super_admin, false),
+    confirmation_token = COALESCE(confirmation_token, ''),
+    recovery_token = COALESCE(recovery_token, ''),
+    email_change_token = COALESCE(email_change_token, ''),
+    email_change = COALESCE(email_change, '');

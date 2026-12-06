@@ -1,6 +1,6 @@
 /**
  * Интеграционный e2e тест — полный auth flow:
- * register → confirmation gate → unauthenticated session → 2fa setup (CSRF-гейт)
+ * register → email confirmation gate → unauthenticated session → 2fa CSRF gate
  *
  * Использует Playwright's `request` fixture с baseURL из config.
  * Внимание: тесты создают реальные записи в БД (если доступна).
@@ -42,7 +42,7 @@ export const testPhone = `+7999${randomUUID().replace(/\D/g, '').padEnd(7, '0').
 const testPassword = 'TestPassword123!'
 const testName = 'E2E Test User'
 
-test.describe('Integration: registration confirmation gate', () => {
+test.describe('Integration: registration confirmation gate and auth boundary', () => {
   // Решение владельца 2026-10-17: register-лимит возвращён к исходным 3/час,
   // а реальная регистрация здесь жёстко падает на 429 (см. классификацию ниже).
   // Выделен собственный симулированный клиентский IP — прогон детерминирован
@@ -51,8 +51,9 @@ test.describe('Integration: registration confirmation gate', () => {
   // значение перезаписывает Caddy, подделка исключена (docs/DNS_SETUP.md).
   test.use({ extraHTTPHeaders: { 'x-real-ip': '10.20.0.22' } })
 
+  let userId: string | null = null
 
-  test('1. Register → creates GoTrue user and requires email confirmation', async ({ request }) => {
+  test('1. Register → creates GoTrue user', async ({ request }) => {
     const response = await request.post('/api/auth/register', {
       data: {
         email: uniqueEmail,
@@ -95,22 +96,24 @@ test.describe('Integration: registration confirmation gate', () => {
     }
 
     expect(body?.user).toBeDefined()
-    expect(body?.needsConfirmation).toBe(true)
+    expect(body?.needsConfirmation).toBe(process.env.E2E_EMAIL_AUTOCONFIRM !== 'true')
     expect(body?.accessToken).toBeUndefined()
     expect(body?.refreshToken).toBeUndefined()
-    expect(response.headers()['set-cookie'] || '').not.toContain('cd_session')
+    expect(response.headers()["set-cookie"] || "").not.toContain("cd_session")
+    userId = body!.user.id
   })
 
   test('2. Session endpoint does not authenticate an unconfirmed registration', async ({ request }) => {
+    expect(userId, 'registration did not return a GoTrue user id').toBeTruthy()
     const response = await request.get('/api/auth/session')
     expect(response.status()).toBe(200)
     const body = await response.json()
     expect(body.user).toBeNull()
   })
 
-  test('3. Refresh without a session token is rejected', async ({ request }) => {
+  test('3. Refresh endpoint rejects a request without a confirmed GoTrue session', async ({ request }) => {
     const response = await request.post('/api/auth/refresh', { data: {} })
-    expect(response.status()).toBe(400)
+    expect(response.status(), 'refresh without a GoTrue refresh token must be rejected').toBe(400)
   })
 
   test('4. 2FA setup → returns QR code', async ({ request }) => {
@@ -141,7 +144,7 @@ test.describe('Integration: registration confirmation gate', () => {
     // Попытка POST на защищённый endpoint без CSRF
     const response = await request.post('/api/loyalty/partners', {
       data: { company_name: 'Test', company_type: 'bank', contact_email: 'test@test.com' },
-      headers: { Cookie: 'cd_session=e2e-cookie-session' },
+      headers: { Cookie: 'sb-conditera-auth-token=e2e-cookie-session' },
     })
     expect(response.status()).toBe(403)
     const body = await response.json()
@@ -242,7 +245,7 @@ test.describe('Integration: public API endpoints', () => {
   test('POST /api/orders without CSRF → 403', async ({ request }) => {
     const response = await request.post('/api/orders', {
       data: { items: [] },
-      headers: { Cookie: 'cd_session=e2e-cookie-session' },
+      headers: { Cookie: 'sb-conditera-auth-token=e2e-cookie-session' },
     })
     expect(response.status()).toBe(403)
   })

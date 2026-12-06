@@ -195,9 +195,14 @@ const hoisted = vi.hoisted(() => {
   const calls: string[] = []
   const makeBuilder = () => {
     const builder: Record<string, unknown> = {}
+    builder.update = vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: null })) }))
     builder.insert = vi.fn(() => {
       calls.push('insert')
-      return Promise.resolve({ error: null })
+      return {
+        select: vi.fn(() => ({
+          single: vi.fn(() => Promise.resolve({ data: { id: 'fraud-log-test-id' }, error: null })),
+        })),
+      }
     })
     builder.select = vi.fn(() => {
       calls.push('select')
@@ -314,7 +319,11 @@ describe('checkFraudLimit — два окна (v4.6)', () => {
 
   it('ошибка вставки попытки → fail-open (allow, попытка не посчитана)', async () => {
     hoisted.fromMock.mockImplementationOnce(() => ({
-      insert: vi.fn(() => Promise.resolve({ error: { message: 'insert failed' } })),
+      insert: vi.fn(() => ({
+        select: vi.fn(() => ({
+          single: vi.fn(() => Promise.resolve({ data: null, error: { message: 'insert failed' } })),
+        })),
+      })),
     }))
     const res = await checkFraudLimit(req(), 'register')
     expect(res.allowed).toBe(true)

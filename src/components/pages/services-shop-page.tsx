@@ -22,6 +22,7 @@ import {
 import { MarketplaceCtaCard } from "@/components/marketplace/marketplace-cta-card";
 import { formatCurrency } from "@/lib/finance";
 import type { ServiceCategory } from "@/lib/types";
+import { isBookableServiceCategory } from "@/lib/service-categories";
 import {
   Search,
   Star,
@@ -41,6 +42,7 @@ export function ServicesShopPage() {
   const serviceShops = useAppStore((s) => s.serviceShops);
   const serviceProducts = useAppStore((s) => s.serviceProducts);
   const userCity = useAppStore((s) => s.userCity);
+  const searchCities = useAppStore((s) => s.searchCities);
   const cart = useAppStore((s) => s.cart);
 
   const [search, setSearch] = useState("");
@@ -66,13 +68,14 @@ export function ServicesShopPage() {
         if (catInfo?.group !== groupFilter) return false;
       }
       // Фильтр по городу пользователя
-      if (userCity) {
+      const targetCities = Array.from(new Set([userCity, ...searchCities].filter((value): value is string => Boolean(value))));
+      if (targetCities.length > 0) {
         const shop = serviceShops.find((s) => s.id === p.shopId);
         if (shop && !shop.shipsNationwide) {
-          const delivers =
-            shop.city === userCity ||
-            shop.deliveryCities?.includes(userCity) ||
-            shop.serviceRadiusKm; // аниматоры ездят в радиусе
+          const delivers = targetCities.some((targetCity) =>
+            shop.city === targetCity ||
+            shop.deliveryCities?.includes(targetCity)
+          );
           if (!delivers) return false;
         }
       }
@@ -94,7 +97,7 @@ export function ServicesShopPage() {
         result.sort((a, b) => b.reviewsCount - a.reviewsCount);
     }
     return result;
-  }, [serviceProducts, search, category, shopFilter, groupFilter, sortBy, userCity, serviceShops]);
+  }, [serviceProducts, search, category, shopFilter, groupFilter, sortBy, userCity, searchCities, serviceShops]);
 
   const handleAddToCart = (product: typeof serviceProducts[0]) => {
     const cartItem = {
@@ -265,7 +268,7 @@ export function ServicesShopPage() {
             ? Math.round(product.price * (1 - shop.platformDiscount / 100))
             : product.price;
           const inCart = cart.some((c) => c.productId === product.id);
-          const isService = ["animator_clown", "animator_hero", "animator_show", "animator_facepaint", "animator_quest", "photographer", "videographer", "music", "host"].includes(product.category);
+          const isService = isBookableServiceCategory(product.category);
           return (
             <Card key={product.id} className="overflow-hidden p-0 card-hover flex flex-col">
               <div className="relative aspect-video bg-muted overflow-hidden">
