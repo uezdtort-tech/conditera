@@ -298,14 +298,15 @@ export async function verifyOrganization(inn: string): Promise<VerificationResul
     };
   }
 
-  // Step 2: if DaData not configured — soft allow (dev mode)
+  // Missing provider configuration is never treated as a successful verification.
+  // Registration may continue as pending review; auto-approval and payouts may not.
   if (!isDaDataConfigured()) {
-    console.warn("[dadata] not configured — allowing in dev mode");
+    console.warn("[dadata] API token is not configured; organization verification remains pending");
     return {
-      success: true,
+      success: false,
       status: "UNKNOWN",
-      isAllowed: true,
-      reason: "DaData не настроена — проверка пропущена (dev mode)",
+      isAllowed: false,
+      reason: "DaData не настроена — требуется ручная проверка реквизитов",
     };
   }
 
@@ -316,7 +317,9 @@ export async function verifyOrganization(inn: string): Promise<VerificationResul
       success: false,
       status: "UNKNOWN",
       isAllowed: false,
-      reason: "Организация не найдена в ЕГРЮЛ/ЕГРИП",
+      reason: inn.length === 12
+        ? "ИНН не найден как ИП в ЕГРИП. DaData не подтверждает статус плательщика НПД; для самозанятого нужна отдельная проверка ФНС."
+        : "Организация не найдена в ЕГРЮЛ/ЕГРИП",
     };
   }
 
@@ -383,8 +386,8 @@ export async function recordVerification(
   }
 ): Promise<{ id: string; actionTaken: string }> {
   // Determine action
-  let actionTaken = "approved";
-  if (!result.isAllowed) {
+  let actionTaken = result.status === "UNKNOWN" ? "pending_review" : "approved";
+  if (!result.isAllowed && result.status !== "UNKNOWN") {
     if (options.trigger === "REGISTRATION") {
       actionTaken = "blocked";
     } else if (options.trigger === "CRON_PERIODIC") {
