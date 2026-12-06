@@ -861,7 +861,7 @@ export function ConfectionerDashboard() {
             {activeTab === "tax" && (
               <div className="space-y-4">
                 <h1 className="font-display text-2xl font-bold">Налоги и отчётность</h1>
-                {confectioner.legalInfo?.status === "NPD" && <ConfectionerNpdVerification />}
+                <ConfectionerNpdVerification />
 
                 {/* Юридический статус */}
                 <Card className="p-4">
