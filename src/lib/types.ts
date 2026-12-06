@@ -323,6 +323,7 @@ export interface DecorProduct {
   shopAvatar?: string;
   /** Общий исполнитель/площадка/оборудование для взаимоисключающих бронирований. */
   bookingResourceKey?: string;
+  bookingResourceKeys?: string[];
   title: string;
   description: string;
   category: DecorCategory;
