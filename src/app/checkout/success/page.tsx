@@ -154,7 +154,7 @@ function CheckoutSuccessContent() {
   // перезапускает цикл — результат не ломается.
   const paymentPendingRaw = order ? order.payment_status === "pending" : false;
   useEffect(() => {
-    if (!paymentPendingRaw) return;
+    if (!paymentPendingRaw || isPaymentUpdateMode) return;
     let attempts = 0;
     let cancelled = false;
     const timer = setInterval(() => {
@@ -175,7 +175,7 @@ function CheckoutSuccessContent() {
     };
     // NB: намеренно НЕ зависим от loadOrder-identity — цикл держится, пока
     // платёж pending (loadOrder стабилен: useCallback([orderId]))
-  }, [paymentPendingRaw]);
+  }, [paymentPendingRaw, isPaymentUpdateMode]);
 
   const paymentPending = paymentPendingRaw;
 
