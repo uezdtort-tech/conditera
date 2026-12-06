@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { chatComplete, type LlmMessage } from "@/lib/llm";
 import type { user_role } from "@/lib/supabase/types";
 import { openuiChatLibrary, openuiChatPromptOptions } from "@openuidev/react-ui/genui-lib";
