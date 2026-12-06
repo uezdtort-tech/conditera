@@ -116,8 +116,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   const numericFields = ["duration", "sent", "notified", "totalPoints"] as const;
   for (const field of numericFields) {
     const value = input[field];
-    if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
-      return NextResponse.json({ error: field + " должен быть неотрицательным числом" }, { status: 400 });
+    const mustBeInteger = field !== "duration";
+    if (
+      value !== undefined &&
+      (typeof value !== "number" || !Number.isFinite(value) || value < 0 || (mustBeInteger && !Number.isInteger(value)))
+    ) {
+      return NextResponse.json({
+        error: field + (mustBeInteger ? " должен быть неотрицательным целым числом" : " должен быть неотрицательным числом"),
+      }, { status: 400 });
     }
   }
   if (input.errorMessage !== undefined && (
