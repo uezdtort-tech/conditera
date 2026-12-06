@@ -10,6 +10,7 @@ import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { AddressSuggestInput } from "@/components/shared/address-suggest-input";
 import { Label } from "@/components/ui/label";
 import { Truck, Store, MapPin, Clock, Check } from "lucide-react";
 import { formatCurrency } from "@/lib/finance";
@@ -93,10 +94,10 @@ export function DeliveryChoice({ options, selected, onSelect, address, onAddress
       {selected === "delivery" && onAddressChange && (
         <div className="pt-2 border-t">
           <Label className="text-xs">Адрес доставки</Label>
-          <Input
+          <AddressSuggestInput
             placeholder="г. Москва, ул. Тверская, д. 12, кв. 45"
             value={address || ""}
-            onChange={(e) => onAddressChange(e.target.value)}
+            onChange={onAddressChange}
             className="mt-1 text-sm"
           />
         </div>
