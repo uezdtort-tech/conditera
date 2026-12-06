@@ -17,6 +17,7 @@ const WIDGETS: Record<string, { title: string; description: string; roles: Role[
 };
 
 const SIGNALS: Record<string, { widget: string; eventType: string; contextKey: string; minCount: number }> = {
+  catalog_cakes: { widget: "cake_builder", eventType: "catalog_search", contextKey: "cakes", minCount: 3 },
   cake_design: { widget: "cake_builder", eventType: "assistant_topic", contextKey: "cake_design", minCount: 2 },
   event_planning: { widget: "event_planner", eventType: "assistant_topic", contextKey: "event_planning", minCount: 2 },
   budget: { widget: "budget_planner", eventType: "assistant_topic", contextKey: "budget", minCount: 2 },
