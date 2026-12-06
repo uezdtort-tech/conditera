@@ -23,6 +23,8 @@
  */
 
 import { supabaseAdmin } from "./supabase/admin";
+import { rateLimit } from "./rate-limit";
+import { checkNpdStatus, FnsNpdError } from "./fns-npd";
 
 export interface AutoApproveResult {
   autoApproved: boolean;
@@ -35,6 +37,7 @@ export interface AutoApproveResult {
 
 interface ConfectionerRow {
   id: string;
+  userId: string;
   businessName: string | null;
   description: string | null;
   avatar: string | null;
@@ -75,7 +78,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
   const { data: confRow, error } = await supabaseAdmin
     .from("confectioners")
     .select(`
-      id, businessName, description, avatar, city,
+      id, userId, businessName, description, avatar, city,
       legalInfo, taxMode, portfolioImages, verificationStatus
     `)
     .eq("id", confectionerId)
@@ -133,6 +136,61 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
         confectionerId,
         verificationStatus,
       };
+    }
+  }
+
+  // Самозанятые подтверждаются исключительно ФНС, а не DaData.
+  // NPD — отдельный legalStatus/taxMode; PHYSICAL без НПД остаётся на ручной модерации.
+  const isNpd = legal.status === "NPD" || confRow.taxMode === "NPD" || confRow.taxMode === "SELF_EMPLOYED";
+  if (isNpd) {
+    if (!legal.inn) {
+      return { autoApproved: false, reason: "Для подтверждения НПД укажите 12-значный ИНН", confectionerId, verificationStatus };
+    }
+
+    const providerLimit = await rateLimit({ key: "fns-npd:provider-outbound", limit: 2, windowMs: 60_000 });
+    if (!providerLimit.success) {
+      return { autoApproved: false, reason: "Лимит обращений к ФНС на эту минуту исчерпан; проверка будет повторена позже", confectionerId, verificationStatus };
+    }
+
+    try {
+      const npd = await checkNpdStatus(legal.inn);
+      const { error: auditError } = await supabaseAdmin.from("npd_status_checks").insert({
+        user_id: confRow.userId,
+        inn: npd.inn,
+        request_date: npd.requestDate,
+        status: npd.status,
+        message: npd.message,
+        checked_at: npd.checkedAt,
+      });
+      if (auditError) console.warn("[auto-approve] NPD audit insert unavailable:", auditError.message);
+
+      if (!npd.status) {
+        return { autoApproved: false, reason: npd.message || "ФНС не подтвердила действующий статус НПД", confectionerId, verificationStatus };
+      }
+
+      const { error: updateErr } = await supabaseAdmin.from("confectioners").update({
+        verified: true,
+        verificationStatus: "approved",
+        verifiedBy: "system_fns_npd",
+        verifiedAt: npd.checkedAt,
+        rejectionReason: null,
+      }).eq("id", confectionerId);
+      if (updateErr) {
+        return { autoApproved: false, reason: "ФНС подтвердила НПД, но не удалось обновить профиль", technicalError: true, confectionerId, verificationStatus };
+      }
+
+      try {
+        const { sendConfectionerVerificationEmail } = await import("./email-confectioner");
+        await sendConfectionerVerificationEmail(confectionerId, "approved");
+      } catch (e) {
+        console.warn("[auto-approve] NPD approval email failed:", e instanceof Error ? e.message : String(e));
+      }
+
+      console.info(`[auto-approve] Confectioner ${confRow.businessName} approved via FNS NPD status`);
+      return { autoApproved: true, reason: "Статус НПД подтверждён ФНС", confectionerId, verificationStatus: "approved" };
+    } catch (e) {
+      const message = e instanceof FnsNpdError ? e.message : (e instanceof Error ? e.message : String(e));
+      return { autoApproved: false, reason: `Проверка НПД через ФНС не завершена: ${message}`, technicalError: true, confectionerId, verificationStatus };
     }
   }
 
