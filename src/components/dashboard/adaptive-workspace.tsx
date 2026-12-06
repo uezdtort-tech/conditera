@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { JSX } from "react";
 import { Sparkles, Plus, X, LayoutDashboard, ShieldCheck, Loader2, WandSparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ async function requestProfile(role: "CUSTOMER" | "CONFECTIONER"): Promise<Adapti
   return body as AdaptiveState;
 }
 
-export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" }): React.JSX.Element {
+export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" }): JSX.Element {
   const [state, setState] = useState<AdaptiveState | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<string | null>(null);
