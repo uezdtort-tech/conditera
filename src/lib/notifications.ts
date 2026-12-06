@@ -11,8 +11,9 @@
  * Each user has NotificationPreferences controlling which channels are active
  * for which categories, with quiet hours and frequency caps.
  *
- * In dev (no SMTP/SMS keys), notifications are logged to console and saved
- * to DB with status='sent'. In prod, real providers are used.
+ * Notifications are persisted as queued records first. The database trigger
+ * creates a durable delivery job; /api/cron/notifications sends each channel
+ * asynchronously and retries failures. Provider stubs are dev-only.
  *
  * Безопасность:
  *   • Все запросы используют supabaseAdmin напрямую (обход RLS для системных нотификаций).
