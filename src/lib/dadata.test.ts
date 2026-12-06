@@ -85,6 +85,25 @@ describe("DaData integration", () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain("/findById/party");
   });
 
+  it("does not mark an unconfigured provider as a successful verification", async () => {
+    vi.stubEnv("DADATA_API_KEY", "");
+    const result = await verifyOrganization("7707083893");
+    expect(result.success).toBe(false);
+    expect(result.status).toBe("UNKNOWN");
+    expect(result.isAllowed).toBe(false);
+    expect(result.reason).toContain("ручную проверку");
+  });
+
+  it("explains that a personal INN lookup does not certify NPD status", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ suggestions: [] }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    })));
+    const result = await verifyOrganization("500100732259");
+    expect(result.status).toBe("UNKNOWN");
+    expect(result.isAllowed).toBe(false);
+    expect(result.reason).toContain("не подтверждает статус плательщика НПД");
+  });
+
   it("reports configuration from the server-side token only", () => {
     expect(isDaDataConfigured()).toBe(true);
   });
