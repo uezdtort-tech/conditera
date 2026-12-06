@@ -91,7 +91,7 @@ describe("DaData integration", () => {
     expect(result.success).toBe(false);
     expect(result.status).toBe("UNKNOWN");
     expect(result.isAllowed).toBe(false);
-    expect(result.reason).toContain("ручную проверку");
+    expect(result.reason).toContain("ручная проверка");
   });
 
   it("explains that a personal INN lookup does not certify NPD status", async () => {
