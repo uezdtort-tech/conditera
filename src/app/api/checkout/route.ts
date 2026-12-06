@@ -210,8 +210,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       );
     }
-    // Production checkout must never create an unpaid order with a fake success URL.
-    // The local loopback E2E stub is an explicit test-only exception.
+    // Production checkout is allowed only with a real provider or explicit
+    // PAYMENT_MODE=STUB. STUB creates a real pending order, never a paid one.
     if (
       process.env.NODE_ENV === "production" &&
       !isYookassaConfigured() &&
@@ -669,15 +669,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // P1.1 §2: production — только реальный платёжный провайдер. Раньше
-    // заказ создавался с demo-URL «оплатить позже» при любом NODE_ENV,
-    // а /api/payment/create в production отдавал 503 — заказ повисал
-    // неоплачиваемым. Теперь незавершённая payment-конфигурация в
-    // production — безопасная ошибка конфигурации ДО создания заказа;
-    // dev/test сохраняют stub-поток.
+    // В production заказ разрешён при PAYMENT_MODE=STUB: он сохраняется
+    // с pending payment, без фиктивного подтверждения и движения денег.
+    // При выключенном STUB отсутствие провайдера блокирует создание заказа.
     if (!isYookassaConfigured() && process.env.NODE_ENV === "production" && !isLocalE2EPaymentStubEnabled() && !isPaymentStubModeEnabled()) {
       console.error(
-        "[checkout] payment gateway not configured in production — refusing to create order (safe config error)"
+        "[checkout] payment gateway unavailable and PAYMENT_MODE is not STUB — refusing checkout"
       );
       return NextResponse.json(
         { error: "Платёжный шлюз не настроен (ошибка конфигурации сервера)" },
