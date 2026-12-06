@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isLocalSupabaseShimAllowed } from "@/lib/supabase/local-shim";
 
 export const PRODUCT_MEDIA_BUCKET = "product_media";
 
@@ -51,14 +52,23 @@ export async function removeProductMediaObject(storagePath: string): Promise<boo
   return true;
 }
 
-export async function createProductMediaSignedUrl(
+export async function createProductMediaAccessUrl(
   storagePath: string,
   expiresInSeconds = 60,
 ): Promise<string> {
   assertProductMediaPath(storagePath);
-  const { data, error } = await supabaseAdmin.storage
-    .from(PRODUCT_MEDIA_BUCKET)
-    .createSignedUrl(storagePath, expiresInSeconds);
+  const bucket = supabaseAdmin.storage.from(PRODUCT_MEDIA_BUCKET);
+
+  // Local/CI compatibility shim has no signed-URL endpoint. It is explicitly
+  // disabled in production, so a public shim URL is safe only in that isolated
+  // environment. Real production always uses a short-lived private signed URL.
+  if (isLocalSupabaseShimAllowed()) {
+    const { data } = bucket.getPublicUrl(storagePath);
+    if (!data?.publicUrl) throw new Error("Local Storage shim returned an empty URL");
+    return data.publicUrl;
+  }
+
+  const { data, error } = await bucket.createSignedUrl(storagePath, expiresInSeconds);
   if (error || !data?.signedUrl) {
     throw new Error(`Supabase Storage signed URL failed: ${error?.message ?? "empty URL"}`);
   }
