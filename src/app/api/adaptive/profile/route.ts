@@ -66,7 +66,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   const [{ data: profile, error: profileError }, { data: events, error: eventsError }] = await Promise.all([
-    supabaseAdmin.from("adaptive_profiles").select("personalization_enabled, workspace_widgets, updated_at").eq("user_id", user.id).single(),
+    supabaseAdmin.from("adaptive_profiles").select("personalization_enabled, workspace_widgets, dismissed_widgets, updated_at").eq("user_id", user.id).single(),
     supabaseAdmin.from("adaptive_events").select("event_type, context_key").eq("user_id", user.id).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString()).limit(200),
   ]);
   if (profileError || eventsError || !profile) {
@@ -76,7 +76,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const installed = Array.isArray(profile.workspace_widgets) ? profile.workspace_widgets.filter((key: unknown): key is string => typeof key === "string" && Boolean(WIDGETS[key])) : [];
   const widgets = installed.map((key: string) => ({ key, ...WIDGETS[key] }));
-  const suggestions = profile.personalization_enabled ? suggestionsFor(role, events ?? [], installed) : [];
+  const dismissed = Array.isArray(profile.dismissed_widgets) ? profile.dismissed_widgets.filter((key: unknown): key is string => typeof key === "string") : [];
+  const suggestions = profile.personalization_enabled
+    ? suggestionsFor(role, events ?? [], installed).filter((item) => !dismissed.includes(item.key))
+    : [];
   return NextResponse.json({
     profile: { personalizationEnabled: profile.personalization_enabled, widgets, updatedAt: profile.updated_at },
     suggestions,
@@ -102,6 +105,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } else if (body.action === "clear_history") {
     const { error } = await supabaseAdmin.from("adaptive_events").delete().eq("user_id", user.id);
     if (error) return NextResponse.json({ error: "Не удалось удалить историю интересов" }, { status: 500 });
+  } else if (body.action === "dismiss_suggestion") {
+    if (typeof body.widget !== "string" || !WIDGETS[body.widget] || !WIDGETS[body.widget].roles.includes(role)) {
+      return NextResponse.json({ error: "Недопустимый компонент для этой роли" }, { status: 400 });
+    }
+    const { data: current, error: readError } = await supabaseAdmin
+      .from("adaptive_profiles")
+      .select("dismissed_widgets")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (readError) return NextResponse.json({ error: "Не удалось прочитать настройки предложений" }, { status: 500 });
+    const dismissed = Array.isArray(current?.dismissed_widgets)
+      ? current.dismissed_widgets.filter((key: unknown): key is string => typeof key === "string")
+      : [];
+    if (!dismissed.includes(body.widget)) dismissed.push(body.widget);
+    const { error } = await supabaseAdmin.from("adaptive_profiles").upsert({
+      user_id: user.id,
+      dismissed_widgets: dismissed.slice(-30),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) return NextResponse.json({ error: "Не удалось скрыть предложение" }, { status: 500 });
   } else if (body.action === "accept_suggestion" || body.action === "remove_widget") {
     if (typeof body.widget !== "string" || !WIDGETS[body.widget] || !WIDGETS[body.widget].roles.includes(role)) {
       return NextResponse.json({ error: "Недопустимый компонент для этой роли" }, { status: 400 });
