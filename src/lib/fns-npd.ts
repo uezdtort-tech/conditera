@@ -23,15 +23,15 @@ export class FnsNpdError extends Error {
 }
 
 export function isValidNpdInn(inn: string): boolean {
-  return /^\\d{12}$/.test(inn) && validateInnChecksum(inn);
+  return /^\d{12}$/.test(inn) && validateInnChecksum(inn);
 }
 
 export async function checkNpdStatus(inn: string, requestDate = new Date().toISOString().slice(0, 10)): Promise<NpdStatusResult> {
-  const normalizedInn = inn.replace(/\\s+/g, "");
+  const normalizedInn = inn.replace(/\s+/g, "");
   if (!isValidNpdInn(normalizedInn)) {
     throw new FnsNpdError("Для проверки НПД нужен корректный 12-значный ИНН физического лица или ИП.", "invalid");
   }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestDate) || Number.isNaN(Date.parse(requestDate))) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(requestDate) || Number.isNaN(Date.parse(requestDate))) {
     throw new FnsNpdError("Некорректная дата проверки.", "invalid");
   }
 
