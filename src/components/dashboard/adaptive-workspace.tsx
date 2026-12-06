@@ -75,6 +75,7 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
       if (action === "enable") toast.success("Персонализация включена");
       if (action === "disable") toast.success("Персонализация отключена");
       if (action === "accept_suggestion") toast.success("Инструмент добавлен в ваше пространство");
+      if (action === "dismiss_suggestion") toast.success("Больше не будем предлагать этот инструмент");
       if (action === "remove_widget") toast.success("Инструмент удалён");
     } catch (error) {
       toast.error("Изменение не сохранено", {
