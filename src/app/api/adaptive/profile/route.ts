@@ -6,9 +6,9 @@ export const runtime = "nodejs";
 
 type Role = "CUSTOMER" | "CONFECTIONER" | "STUDIO" | "SUPPLIER" | "COURIER" | "CORPORATE_CLIENT";
 
-const WIDGETS: Record<string, { title: string; description: string; roles: Role[] }> = {
+const WIDGETS: Record<string, { title: string; description: string; roles: Role[]; href?: string }> = {
   cake_builder: { title: "Конструктор торта", description: "Собирайте идею торта и сохраняйте варианты декора.", roles: ["CUSTOMER"] },
-  event_planner: { title: "Планировщик праздника", description: "Собирайте пожелания, даты и задачи подготовки.", roles: ["CUSTOMER", "CORPORATE_CLIENT"] },
+  event_planner: { title: "Планировщик праздника", description: "Собирайте пожелания, даты и задачи подготовки.", roles: ["CUSTOMER", "CORPORATE_CLIENT"], href: "/moments" },
   budget_planner: { title: "Планирование бюджета", description: "Сравнивайте варианты и держите расходы под контролем.", roles: ["CUSTOMER", "CORPORATE_CLIENT"] },
   cost_calculator: { title: "Калькулятор себестоимости", description: "Быстрее рассчитывайте себестоимость и цену изделий.", roles: ["CONFECTIONER", "STUDIO"] },
   production_calendar: { title: "Производственный календарь", description: "Собирайте производственные задачи и сроки в одном месте.", roles: ["CONFECTIONER", "STUDIO"] },
