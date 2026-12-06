@@ -706,16 +706,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Production checkout must never create an unpaid order with a fabricated
     // confirmation URL. Only a configured YooKassa provider or the explicitly
     // enabled loopback E2E adapter may proceed to the order INSERT.
-    if (!isYookassaConfigured() && !isLocalE2EPaymentStubEnabled()) {
-      return NextResponse.json(
-        {
-          error: "Приём оплаты временно недоступен. Попробуйте позже.",
-          code: "PAYMENT_PROVIDER_NOT_CONFIGURED",
-        },
-        { status: 503 }
-      );
-    }
-
     // PR-2C: аудит привязки цен (metadata.pricing; existing-ключи metadata не трогаем —
     // объект собирается ниже одним литералом, pricing добавляется отдельным ключом).
     const pricingMeta = {
