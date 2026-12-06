@@ -398,6 +398,67 @@ jobs:
           VERIFY_TEST_IP: 10.250.250.250
           VERIFY_BASE: http://localhost:3000
 
+      - name: Проверить независимость бизнес-событий от n8n и очереди оплаты/склада
+        run: |
+          node --input-type=module <<'NODE'
+          import { Client } from "pg";
+
+          const response = await fetch("http://localhost:3000/api/cron/domain-events", {
+            method: "POST",
+            headers: {
+              "X-Cron-Secret": process.env.CRON_SECRET,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ limit: 50 }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(`Internal domain worker failed without n8n: HTTP ${response.status} ${JSON.stringify(result)}`);
+          }
+          if (result.processed < 1) {
+            throw new Error(`Expected pending business events to be processed without n8n: ${JSON.stringify(result)}`);
+          }
+
+          const db = new Client({ connectionString: process.env.DATABASE_URL });
+          await db.connect();
+          try {
+            const counts = await db.query(`
+              SELECT
+                count(*) FILTER (WHERE event_type = 'order.payment_status_changed' AND status = 'delivered')::int AS payment_events,
+                count(*) FILTER (WHERE event_type = 'order.status_changed' AND status = 'delivered')::int AS order_events,
+                count(*) FILTER (WHERE event_type = 'inventory.movement_recorded' AND status = 'delivered')::int AS inventory_events
+              FROM public.domain_event_outbox
+            `);
+            const automation = await db.query(
+              "SELECT count(*)::int AS pending FROM public.automation_event_deliveries WHERE status = 'pending'"
+            );
+            const notifications = await db.query(
+              "SELECT count(*)::int AS queued FROM public.notification_delivery_queue WHERE status IN ('pending','processing','delivered')"
+            );
+            const row = counts.rows[0];
+            if (row.payment_events < 1) throw new Error("No delivered payment-status event");
+            if (row.order_events < 1) throw new Error("No delivered order-status event");
+            if (row.inventory_events < 1) throw new Error("No delivered inventory movement event");
+            if (automation.rows[0].pending < 1) {
+              throw new Error("Optional n8n integration event was not retained in its independent queue");
+            }
+            if (notifications.rows[0].queued < 1) {
+              throw new Error("No durable notification delivery record was created");
+            }
+            console.log("PASS n8n-independent business event processing", {
+              ...row,
+              automationPending: automation.rows[0].pending,
+              notificationQueue: notifications.rows[0].queued,
+              processedByWorker: result.processed,
+            });
+          } finally {
+            await db.end();
+          }
+          NODE
+        env:
+          N8N_WEBHOOK_BASE_URL: ""
+          N8N_WEBHOOK_SECRET: ""
+
       - name: Медиа товаров, модерация и Storage
         run: node scripts/verify/product-media-verify.mjs
         env:
