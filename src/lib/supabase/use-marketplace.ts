@@ -1155,6 +1155,7 @@ export interface ApiServiceRow {
   id: string;
   provider_id: string;
   provider_role: string;
+  booking_resource_key: string | null;
   title: string;
   description: string | null;
   category: string;
@@ -1238,6 +1239,7 @@ export function mapApiServiceToServiceProduct(s: ApiServiceRow): StoreServicePro
     shopId: s.provider_id,
     shopName: s.provider?.name || "Партнёр платформы",
     shopAvatar: s.provider?.avatar_url || undefined,
+    bookingResourceKey: s.booking_resource_key || undefined,
     title: s.title,
     description: s.description || "",
     category,
