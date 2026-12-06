@@ -1,31 +1,42 @@
 -- 0160_service_booking_slot_exclusion.sql
--- Prevent simultaneous active bookings of the same provider resource.
--- Different service products may run in parallel unless explicitly grouped by booking_resource_key.
--- Time values are local civil times for booking_date; date-only bookings reserve the whole day.
+-- Atomic time-slot reservations for every provider resource used by a service.
+-- Different service products can run in parallel; shared animator/room/equipment
+-- keys are reserved together and cannot be double-booked.
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 ALTER TABLE public.service_products
-  ADD COLUMN IF NOT EXISTS booking_resource_key TEXT;
+  ADD COLUMN IF NOT EXISTS booking_resource_key TEXT,
+  ADD COLUMN IF NOT EXISTS booking_resource_keys TEXT[] NOT NULL DEFAULT '{}';
+
 ALTER TABLE public.service_products
   DROP CONSTRAINT IF EXISTS service_products_booking_resource_key_nonempty;
 ALTER TABLE public.service_products
   ADD CONSTRAINT service_products_booking_resource_key_nonempty
-  CHECK (booking_resource_key IS NULL OR length(trim(booking_resource_key)) BETWEEN 1 AND 120);
+  CHECK (
+    (booking_resource_key IS NULL OR length(trim(booking_resource_key)) BETWEEN 1 AND 120)
+    AND cardinality(booking_resource_keys) <= 10
+  );
 
 ALTER TABLE public.service_bookings
   ADD COLUMN IF NOT EXISTS slot_start_at TIMESTAMP WITHOUT TIME ZONE,
   ADD COLUMN IF NOT EXISTS slot_end_at TIMESTAMP WITHOUT TIME ZONE,
-  ADD COLUMN IF NOT EXISTS resource_key TEXT;
+  ADD COLUMN IF NOT EXISTS resource_key TEXT,
+  ADD COLUMN IF NOT EXISTS resource_keys TEXT[] NOT NULL DEFAULT '{}';
 
 -- Backfill old rows conservatively. Invalid/missing legacy times reserve the
 -- full day rather than creating a false gap that could permit double booking.
 WITH normalized AS (
   SELECT
     booking.id,
-    COALESCE(NULLIF(trim(service.booking_resource_key), ''), service.id::text,
-      'legacy:' || COALESCE(booking.provider_id::text, booking.id::text)) AS resource_key,
+    COALESCE(
+      NULLIF(service.booking_resource_keys, '{}'::text[]),
+      CASE WHEN NULLIF(trim(service.booking_resource_key), '') IS NOT NULL
+        THEN ARRAY[trim(service.booking_resource_key)]
+        ELSE ARRAY[COALESCE(service.id::text, 'legacy:' || COALESCE(booking.provider_id::text, booking.id::text))]
+      END
+    ) AS resource_keys,
     CASE
       WHEN booking.start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
         THEN booking.start_time::time
@@ -42,7 +53,8 @@ WITH normalized AS (
   LEFT JOIN public.service_products service ON service.id = booking.service_product_id
 )
 UPDATE public.service_bookings AS booking
-SET resource_key = normalized.resource_key,
+SET resource_keys = normalized.resource_keys,
+    resource_key = normalized.resource_keys[1],
     slot_start_at = booking.booking_date::timestamp +
       CASE WHEN normalized.has_start AND normalized.has_end THEN normalized.start_at ELSE TIME '00:00' END,
     slot_end_at = CASE
@@ -53,10 +65,12 @@ SET resource_key = normalized.resource_key,
     END
 FROM normalized
 WHERE booking.id = normalized.id
-  AND (booking.resource_key IS NULL OR booking.slot_start_at IS NULL OR booking.slot_end_at IS NULL);
+  AND (booking.resource_key IS NULL OR booking.resource_keys = '{}'::text[]
+       OR booking.slot_start_at IS NULL OR booking.slot_end_at IS NULL);
 
 ALTER TABLE public.service_bookings
   ALTER COLUMN resource_key SET NOT NULL,
+  ALTER COLUMN resource_keys SET NOT NULL,
   ALTER COLUMN slot_start_at SET NOT NULL,
   ALTER COLUMN slot_end_at SET NOT NULL;
 
@@ -66,40 +80,62 @@ ALTER TABLE public.service_bookings
   ADD CONSTRAINT service_bookings_slot_positive
   CHECK (slot_end_at > slot_start_at AND slot_end_at <= slot_start_at + INTERVAL '24 hours');
 
-CREATE INDEX IF NOT EXISTS service_bookings_provider_resource_slot_idx
-  ON public.service_bookings (provider_id, resource_key, booking_date)
-  WHERE status IN ('pending', 'confirmed');
+CREATE TABLE IF NOT EXISTS public.service_booking_resource_reservations (
+  booking_id UUID NOT NULL REFERENCES public.service_bookings(id) ON DELETE CASCADE,
+  provider_id UUID NOT NULL,
+  resource_key TEXT NOT NULL,
+  slot_start_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+  slot_end_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+  status TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (booking_id, resource_key),
+  CONSTRAINT service_booking_resource_slot_positive
+    CHECK (slot_end_at > slot_start_at AND slot_end_at <= slot_start_at + INTERVAL '24 hours')
+);
 
--- Do not silently cancel historical bookings to make the new constraint fit.
+ALTER TABLE public.service_booking_resource_reservations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.service_booking_resource_reservations FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_booking_resource_reservations TO service_role;
+
+-- Backfill the internal reservation ledger from existing bookings.
+INSERT INTO public.service_booking_resource_reservations
+  (booking_id, provider_id, resource_key, slot_start_at, slot_end_at, status)
+SELECT booking.id, booking.provider_id, resource_key,
+       booking.slot_start_at, booking.slot_end_at, booking.status
+  FROM public.service_bookings booking
+ CROSS JOIN LATERAL unnest(booking.resource_keys) AS resource_key
+ WHERE booking.provider_id IS NOT NULL
+ON CONFLICT (booking_id, resource_key) DO NOTHING;
+
+-- Existing active collisions are never silently cancelled.
 DO $$
 BEGIN
   IF EXISTS (
     SELECT 1
-    FROM public.service_bookings a
-    JOIN public.service_bookings b
-      ON b.provider_id = a.provider_id
-     AND b.resource_key = a.resource_key
-     AND b.id > a.id
-     AND b.status IN ('pending', 'confirmed')
-     AND a.status IN ('pending', 'confirmed')
-     AND tsrange(a.slot_start_at, a.slot_end_at, '[)') &&
-         tsrange(b.slot_start_at, b.slot_end_at, '[)')
-    WHERE a.provider_id IS NOT NULL
+      FROM public.service_booking_resource_reservations a
+      JOIN public.service_booking_resource_reservations b
+        ON b.provider_id = a.provider_id
+       AND b.resource_key = a.resource_key
+       AND b.booking_id > a.booking_id
+       AND b.status IN ('pending', 'confirmed')
+       AND a.status IN ('pending', 'confirmed')
+       AND tsrange(a.slot_start_at, a.slot_end_at, '[)') &&
+           tsrange(b.slot_start_at, b.slot_end_at, '[)')
   ) THEN
-    RAISE EXCEPTION 'service_bookings contains overlapping active resource slots; reconcile before applying exclusion constraint';
+    RAISE EXCEPTION 'service bookings contain overlapping active resource reservations; reconcile before applying exclusion constraint';
   END IF;
 END $$;
 
-ALTER TABLE public.service_bookings
-  DROP CONSTRAINT IF EXISTS service_bookings_provider_slot_excl;
-ALTER TABLE public.service_bookings
-  ADD CONSTRAINT service_bookings_provider_slot_excl
+ALTER TABLE public.service_booking_resource_reservations
+  DROP CONSTRAINT IF EXISTS service_booking_resource_slot_excl;
+ALTER TABLE public.service_booking_resource_reservations
+  ADD CONSTRAINT service_booking_resource_slot_excl
   EXCLUDE USING gist (
     provider_id WITH =,
     resource_key WITH =,
     tsrange(slot_start_at, slot_end_at, '[)') WITH &&
   )
-  WHERE (provider_id IS NOT NULL AND status IN ('pending', 'confirmed'));
+  WHERE (status IN ('pending', 'confirmed'));
 
 CREATE OR REPLACE FUNCTION public.set_service_booking_slot()
 RETURNS TRIGGER
@@ -109,11 +145,15 @@ DECLARE
   parsed_start TIME;
   parsed_end TIME;
   service_provider UUID;
-  service_resource_key TEXT;
+  service_resource_keys TEXT[];
 BEGIN
   SELECT provider_id,
-         COALESCE(NULLIF(trim(booking_resource_key), ''), id::text)
-    INTO service_provider, service_resource_key
+         CASE
+           WHEN cardinality(booking_resource_keys) > 0 THEN booking_resource_keys
+           WHEN NULLIF(trim(booking_resource_key), '') IS NOT NULL THEN ARRAY[trim(booking_resource_key)]
+           ELSE ARRAY[id::text]
+         END
+    INTO service_provider, service_resource_keys
     FROM public.service_products
    WHERE id = NEW.service_product_id;
 
@@ -127,7 +167,21 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
   NEW.provider_id := service_provider;
-  NEW.resource_key := service_resource_key;
+  SELECT ARRAY(
+    SELECT DISTINCT trim(resource_key)
+      FROM unnest(service_resource_keys) AS resource_key
+     WHERE trim(resource_key) <> ''
+     ORDER BY trim(resource_key)
+  ) INTO NEW.resource_keys;
+  IF cardinality(NEW.resource_keys) = 0 THEN
+    RAISE EXCEPTION 'service must reserve at least one resource'
+      USING ERRCODE = '23514';
+  END IF;
+  IF EXISTS (SELECT 1 FROM unnest(NEW.resource_keys) AS resource_key WHERE length(resource_key) > 120) THEN
+    RAISE EXCEPTION 'booking resource key exceeds 120 characters'
+      USING ERRCODE = '23514';
+  END IF;
+  NEW.resource_key := NEW.resource_keys[1];
 
   IF NEW.start_time IS NULL AND NEW.end_time IS NULL THEN
     NEW.slot_start_at := NEW.booking_date::timestamp;
@@ -163,11 +217,36 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.sync_service_booking_resource_reservations()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  DELETE FROM public.service_booking_resource_reservations
+   WHERE booking_id = NEW.id;
+
+  INSERT INTO public.service_booking_resource_reservations
+    (booking_id, provider_id, resource_key, slot_start_at, slot_end_at, status)
+  SELECT NEW.id, NEW.provider_id, resource_key,
+         NEW.slot_start_at, NEW.slot_end_at, NEW.status
+    FROM unnest(NEW.resource_keys) AS resource_key;
+
+  RETURN NEW;
+END;
+$$;
+
 DROP TRIGGER IF EXISTS trg_service_bookings_set_slot ON public.service_bookings;
 CREATE TRIGGER trg_service_bookings_set_slot
   BEFORE INSERT OR UPDATE OF service_product_id, provider_id, booking_date, start_time, end_time
   ON public.service_bookings
   FOR EACH ROW
   EXECUTE FUNCTION public.set_service_booking_slot();
+
+DROP TRIGGER IF EXISTS trg_service_bookings_sync_resources ON public.service_bookings;
+CREATE TRIGGER trg_service_bookings_sync_resources
+  AFTER INSERT OR UPDATE OF provider_id, resource_keys, slot_start_at, slot_end_at, status
+  ON public.service_bookings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.sync_service_booking_resource_reservations();
 
 COMMIT;
