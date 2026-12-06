@@ -152,7 +152,8 @@ interface AppState {
   // UI
   chatOpen: boolean;
   mobileMenuOpen: boolean;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "system";
+  palette: "berry" | "pistachio" | "lavender" | "citrus" | "ocean";
 
   // Chat
   chatRooms: ChatRoom[];
@@ -580,7 +581,8 @@ export const useAppStore = create<AppState>()(
 
       chatOpen: false,
       mobileMenuOpen: false,
-      theme: "light",
+      theme: "system",
+      palette: "berry",
 
       chatRooms: demoSeed(MOCK_CHAT_ROOMS),
       chatMessages: demoSeed(MOCK_CHAT_MESSAGES),
@@ -2281,6 +2283,7 @@ export const useAppStore = create<AppState>()(
         cart: state.cart,
         favorites: state.favorites,
         theme: state.theme,
+        palette: state.palette,
         userCity: state.userCity,
         userLocation: state.userLocation,
         // ZV33-4 §B10: привязка переживает перезагрузку страницы на checkout
