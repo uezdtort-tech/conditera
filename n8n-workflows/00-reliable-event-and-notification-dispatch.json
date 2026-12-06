@@ -1,5 +1,5 @@
 {
-  "name": "Conditera — доставка событий и уведомлений",
+  "name": "Conditera — необязательная интеграция n8n",
   "active": false,
   "nodes": [
     {
@@ -13,7 +13,7 @@
           ]
         }
       },
-      "id": "conditera-queue-trigger",
+      "id": "conditera-automation-trigger",
       "name": "Каждую минуту",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -25,7 +25,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/cron/domain-events",
+        "url": "={{ $env.APP_URL }}/api/cron/automation-events",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -46,48 +46,12 @@
           "timeout": 15000
         }
       },
-      "id": "dispatch-domain-events",
-      "name": "Доставить доменные события",
+      "id": "dispatch-automation-events",
+      "name": "Передать необязательные события автоматизации",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         500,
-        300
-      ],
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/cron/notifications",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-Cron-Secret",
-              "value": "={{ $env.CRON_SECRET }}"
-            },
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"limit\": 50 }",
-        "options": {
-          "timeout": 30000
-        }
-      },
-      "id": "dispatch-notifications",
-      "name": "Доставить уведомления",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        760,
         300
       ],
       "retryOnFail": true,
@@ -100,18 +64,7 @@
       "main": [
         [
           {
-            "node": "Доставить доменные события",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Доставить доменные события": {
-      "main": [
-        [
-          {
-            "node": "Доставить уведомления",
+            "node": "Передать необязательные события автоматизации",
             "type": "main",
             "index": 0
           }
@@ -127,10 +80,7 @@
       "name": "conditera"
     },
     {
-      "name": "outbox"
-    },
-    {
-      "name": "notifications"
+      "name": "optional-automation"
     }
   ],
   "id": "8c09f5b2-a2c7-4e31-a16a-b7e7b6a48c41"
