@@ -24,7 +24,7 @@ async function requestProfile(role: "CUSTOMER" | "CONFECTIONER"): Promise<Adapti
   return body as AdaptiveState;
 }
 
-export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" }): JSX.Element {
+export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" }): JSX.Element | null {
   const [state, setState] = useState<AdaptiveState | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<string | null>(null);
