@@ -77,19 +77,19 @@ test.describe("city selector", () => {
 
     await page.reload();
     await page.getByRole("button", { name: /выбрать город|выбранный город/i }).click();
-    await expect(page.getByRole("button", { name: "Убрать Казань из избранного" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Убрать Казань из поиска" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Убрать Казань из избранного" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Убрать Казань из поиска" }).first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Убрать Казань из избранного" }).click();
-    await page.getByRole("button", { name: "Убрать Казань из поиска" }).click();
+    await page.getByRole("button", { name: "Убрать Казань из избранного" }).first().click();
+    await page.getByRole("button", { name: "Убрать Казань из поиска" }).first().click();
     await expect(page.getByText("Избранные города")).toHaveCount(0);
     await expect(page.getByText("Локации поиска")).toHaveCount(0);
   });
 
   test("persists light, dark, system modes and five palettes", async ({ page }) => {
     await page.goto("/");
-    const mode = page.locator("#conditera-theme-mode").first();
-    const palette = page.locator("#conditera-theme-palette").first();
+    const mode = page.locator("#conditera-theme-mode:visible").first();
+    const palette = page.locator("#conditera-theme-palette:visible").first();
     await expect(mode).toBeVisible();
     await expect(palette).toBeVisible();
 
@@ -107,8 +107,8 @@ test.describe("city selector", () => {
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
     await page.reload();
-    await expect(page.locator("#conditera-theme-mode").first()).toHaveValue("system");
-    await expect(page.locator("#conditera-theme-palette").first()).toHaveValue("berry");
+    await expect(page.locator("#conditera-theme-mode:visible").first()).toHaveValue("system");
+    await expect(page.locator("#conditera-theme-palette:visible").first()).toHaveValue("berry");
   });
 
 });
