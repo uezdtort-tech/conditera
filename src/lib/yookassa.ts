@@ -44,6 +44,7 @@ export const isPaymentStubModeEnabled = (): boolean =>
 // Проверка, настроена ли YooKassa
 // P3: «test_shop»/«test_secret» — это mock-заглушка, реальные платежи не пройдут.
 export const isYookassaConfigured = (): boolean => {
+  if (isPaymentStubModeEnabled()) return false;
   const hasCredentials =
     !!YOOKASSA_SHOP_ID &&
     !!YOOKASSA_SECRET_KEY &&
