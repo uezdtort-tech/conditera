@@ -51,7 +51,6 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
     ["SMTP_USER", 1], ["SMTP_PASSWORD", 12], ["SMTP_FROM", 1],
     ["JWT_SECRET", 32], ["TFA_ENCRYPTION_KEY", 32], ["IP_HASH_SALT", 32],
     ["CRON_SECRET", 32], ["BOT_SECRET", 32], ["TELEGRAM_WEBHOOK_SECRET", 32], ["TELEGRAM_BOT_TOKEN", 20], ["TELEGRAM_CHANNEL_ID", 2],
-    ["YOOKASSA_SHOP_ID", 1], ["YOOKASSA_SECRET_KEY", 16],
     ["N8N_ADMIN_EMAIL", 6], ["N8N_ADMIN_PASSWORD", 24], ["N8N_ENCRYPTION_KEY", 32], ["N8N_WEBHOOK_SECRET", 32], ["N8N_WEBHOOK_URL", 1],
     ["VAPID_PUBLIC_KEY", 80], ["VAPID_PRIVATE_KEY", 32],
     ["YANDEX_CLIENT_ID", 1], ["YANDEX_CLIENT_SECRET", 16], ["GOOGLE_CLIENT_ID", 1], ["GOOGLE_CLIENT_SECRET", 16], ["VK_CLIENT_ID", 1], ["VK_CLIENT_SECRET", 16],
@@ -86,9 +85,16 @@ export function validateProductionEnv(productionEnvPath, runtimeEnvPath) {
   const domain = (values.get("DOMAIN") || "").trim().toLowerCase();
   if (provider && !["none", "ollama", "local", "lmstudio"].includes(provider)) requireValue("LLM_API_KEY", 16);
 
-  const yookassaSecret = values.get("YOOKASSA_SECRET_KEY") || "";
-  if (yookassaSecret && !yookassaSecret.startsWith("live_")) {
-    errors.push("YOOKASSA_SECRET_KEY: production принимает только live_-ключ YooKassa, sandbox/test-ключ запрещён");
+  const paymentMode = (values.get("PAYMENT_MODE") || "").trim().toUpperCase();
+  if (paymentMode !== "STUB" && paymentMode !== "YOOKASSA") {
+    errors.push("PAYMENT_MODE: production должен явно использовать STUB или YOOKASSA");
+  }
+  if (paymentMode === "YOOKASSA") {
+    requireValue("YOOKASSA_SHOP_ID", 1);
+    const yookassaSecret = requireValue("YOOKASSA_SECRET_KEY", 16);
+    if (yookassaSecret && !yookassaSecret.startsWith("live_")) {
+      errors.push("YOOKASSA_SECRET_KEY: production принимает только live_-ключ YooKassa, sandbox/test-ключ запрещён");
+    }
   }
   const telegramToken = values.get("TELEGRAM_BOT_TOKEN") || "";
   if (telegramToken && !/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(telegramToken)) {
@@ -157,7 +163,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  console.log("PASS: production environment contains required secrets, live OAuth/payment configuration, verified SMTP settings and an enabled AI provider.");
+  console.log("PASS: production environment contains required secrets, an explicit safe payment mode, verified SMTP settings and an enabled AI provider.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
