@@ -214,16 +214,21 @@ async function main() {
     }
   }
   {
-    const root = "upload/storage/product_media"; // локальный Supabase Storage shim: upload/storage/<bucket>/<storage_path>
-    createdProducts[0].storageRoot = root;
-    const { execSync } = await import("node:child_process");
-    let files = 0;
-    try {
-      files = execSync(`ls -1 "${root}/products/${productId}/pending/photos" | wc -l`).toString().trim() * 1;
-    } catch {
-      files = -1;
+    const { rows } = await client.query(
+      `SELECT storage_path FROM product_media
+       WHERE product_id = $1 AND media_type = 'photo' AND status = 'pending'`,
+      [productId]
+    );
+    let accessible = 0;
+    for (const row of rows) {
+      const object = await api("GET", `/storage/v1/object/product_media/${row.storage_path}`, { token: owner });
+      if (object.status === 200) accessible += 1;
     }
-    assert("orphan-файлов нет: в pending/photos ровно 10 файлов", files === MAX_PHOTOS, `got ${files}`);
+    assert(
+      "все 10 pending-фото физически доступны через Supabase Storage",
+      rows.length === MAX_PHOTOS && accessible === MAX_PHOTOS,
+      `db=${rows.length}, storage=${accessible}`
+    );
   }
 
   section("Видео: 1 → PASS, 3 → PASS, 4 → REJECT");
@@ -406,17 +411,16 @@ async function main() {
     });
     assert("reorder → 200", reorder.status === 200, `got ${reorder.status}`);
 
-    // Удаление: объект должен исчезнуть из локального Supabase Storage shim
+    // Удаление: объект должен исчезнуть из того же Storage API, через который загружен.
     const list2 = await api("GET", `/api/products/${productId}/media`, { token: owner });
     const victim = (list2.json?.videos ?? [])[0];
-    const root = createdProducts[0].storageRoot || "upload/storage/product_media";
-    const victimRel = String(victim.storage_path || "").replace(`products/${productId}/`, "");
-    const victimAbs = `${root}/products/${productId}/${victimRel}`;
-    const { existsSync } = await import("node:fs");
-    assert("файл удаляемого видео существует на диске", existsSync(victimAbs), victimAbs);
+    const victimPath = String(victim.storage_path || "");
+    const objectBeforeDelete = await api("GET", `/storage/v1/object/product_media/${victimPath}`, { token: owner });
+    assert("Storage-объект видео доступен до удаления", objectBeforeDelete.status === 200, `got ${objectBeforeDelete.status}`);
     const del = await api("DELETE", `/api/products/${productId}/media/${victim.id}`, { token: owner });
     assert("DELETE видео владельцем → 200", del.status === 200, `got ${del.status} ${JSON.stringify(del.json).slice(0, 120)}`);
-    assert("файл удалён с диска", !existsSync(victimAbs), victimAbs);
+    const objectAfterDelete = await api("GET", `/storage/v1/object/product_media/${victimPath}`, { token: owner });
+    assert("Storage-объект удалён вместе с записью", objectAfterDelete.status === 404, `got ${objectAfterDelete.status}`);
     const afterDel = await api("GET", `/api/products/${productId}/media`, { token: owner });
     assert("после удаления videos = 2 (слот освободился)", afterDel.json?.counts?.videos?.pending === 2, JSON.stringify(afterDel.json?.counts?.videos));
 
@@ -437,7 +441,7 @@ async function main() {
 }
 
 async function cleanup() {
-  // Тестовые товары: строки БД (product_media каскадом) + файлы с диска
+  // Тестовые товары: строки БД (product_media каскадом) + объекты Storage API
   try {
     // Освобождаем демо-аккаунты после сценария: следующий E2E-контур
     // не должен принимать оставшийся тестовый сеанс за передачу аккаунта.
@@ -449,22 +453,21 @@ async function cleanup() {
     }
     const ids = createdProducts.map((p) => p.id).filter(Boolean);
     if (ids.length > 0) {
-      await client.query(`DELETE FROM products WHERE id = ANY($1)`, [ids]);
-      // Local Storage shim stores objects under bucket=product_media; clean
-      // its metadata as well as files so repeated verifier runs stay isolated.
-      await client.query(
-        `DELETE FROM storage.objects WHERE bucket_id = $1 AND name LIKE ANY($2::text[])`,
-        ["product_media", ids.map((id) => `products/${id}/%`)],
-      ).catch(() => {});
-      const { rmSync } = await import("node:fs");
-      for (const id of ids) {
-        try {
-          rmSync(`storage/products/${id}`, { recursive: true, force: true });
-          rmSync(`${createdProducts[0]?.storageRoot || "upload/storage/product_media"}/products/${id}`, { recursive: true, force: true });
-        } catch {
-          /* noop */
+      const { rows: mediaRows } = await client.query(
+        `SELECT storage_path FROM product_media WHERE product_id = ANY($1)`,
+        [ids],
+      );
+      const prefixes = mediaRows.map((row) => row.storage_path).filter(Boolean);
+      if (prefixes.length > 0) {
+        const storageCleanup = await api("DELETE", "/storage/v1/object/product_media", {
+          token: admin,
+          body: { prefixes },
+        });
+        if (storageCleanup.status !== 200) {
+          console.warn("[verify] Storage object cleanup returned", storageCleanup.status);
         }
       }
+      await client.query(`DELETE FROM products WHERE id = ANY($1)`, [ids]);
       console.log(`\n  cleanup: удалено тестовых товаров: ${ids.length}`);
     }
   } catch (err) {
