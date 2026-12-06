@@ -1,0 +1,129 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getUserFromRequest } from "@/lib/auth";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export const runtime = "nodejs";
+
+type Role = "CUSTOMER" | "CONFECTIONER" | "STUDIO" | "SUPPLIER" | "COURIER" | "CORPORATE_CLIENT";
+
+const WIDGETS: Record<string, { title: string; description: string; roles: Role[] }> = {
+  cake_builder: { title: "Конструктор торта", description: "Собирайте идею торта и сохраняйте варианты декора.", roles: ["CUSTOMER"] },
+  event_planner: { title: "Планировщик праздника", description: "Собирайте пожелания, даты и задачи подготовки.", roles: ["CUSTOMER", "CORPORATE_CLIENT"] },
+  budget_planner: { title: "Планирование бюджета", description: "Сравнивайте варианты и держите расходы под контролем.", roles: ["CUSTOMER", "CORPORATE_CLIENT"] },
+  cost_calculator: { title: "Калькулятор себестоимости", description: "Быстрее рассчитывайте себестоимость и цену изделий.", roles: ["CONFECTIONER", "STUDIO"] },
+  production_calendar: { title: "Производственный календарь", description: "Собирайте производственные задачи и сроки в одном месте.", roles: ["CONFECTIONER", "STUDIO"] },
+  inventory_planner: { title: "Учёт ингредиентов", description: "Планируйте ингредиенты и закупки для производства.", roles: ["CONFECTIONER", "STUDIO"] },
+  demand_insights: { title: "Интерес покупателей", description: "Изучайте агрегированные сигналы спроса по вашим изделиям.", roles: ["CONFECTIONER", "STUDIO", "SUPPLIER"] },
+};
+
+const SIGNALS: Record<string, { widget: string; eventType: string; contextKey: string; minCount: number }> = {
+  cake_design: { widget: "cake_builder", eventType: "assistant_topic", contextKey: "cake_design", minCount: 2 },
+  event_planning: { widget: "event_planner", eventType: "assistant_topic", contextKey: "event_planning", minCount: 2 },
+  budget: { widget: "budget_planner", eventType: "assistant_topic", contextKey: "budget", minCount: 2 },
+  pricing: { widget: "cost_calculator", eventType: "assistant_topic", contextKey: "pricing", minCount: 2 },
+  production: { widget: "production_calendar", eventType: "assistant_topic", contextKey: "production", minCount: 2 },
+  ingredients: { widget: "inventory_planner", eventType: "assistant_topic", contextKey: "ingredients", minCount: 2 },
+};
+
+function roleFor(roles: string[]): Role | null {
+  const priority: Role[] = ["CUSTOMER", "CONFECTIONER", "STUDIO", "CORPORATE_CLIENT", "SUPPLIER", "COURIER"];
+  return priority.find((role) => roles.includes(role)) ?? null;
+}
+
+function suggestionsFor(role: Role, events: Array<{ event_type: string; context_key: string }>, installed: string[]) {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    const key = `${event.event_type}:${event.context_key}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Object.entries(SIGNALS)
+    .filter(([, signal]) => counts.get(`${signal.eventType}:${signal.contextKey}`)! >= signal.minCount)
+    .map(([reason, signal]) => {
+      const widget = WIDGETS[signal.widget];
+      return { key: signal.widget, reason, ...widget };
+    })
+    .filter((item) => item.roles.includes(role) && !installed.includes(item.key));
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const user = await getUserFromRequest(request);
+  if (!user) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
+  const role = roleFor(user.roles);
+  if (!role) return NextResponse.json({ error: "Для этой роли адаптивное пространство пока недоступно" }, { status: 403 });
+
+  const { error: seedError } = await supabaseAdmin
+    .from("adaptive_profiles")
+    .upsert({ user_id: user.id }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (seedError) {
+    console.error("[adaptive/profile] seed failed:", seedError.message);
+    return NextResponse.json({ error: "Не удалось загрузить адаптивный профиль" }, { status: 500 });
+  }
+
+  const [{ data: profile, error: profileError }, { data: events, error: eventsError }] = await Promise.all([
+    supabaseAdmin.from("adaptive_profiles").select("personalization_enabled, workspace_widgets, updated_at").eq("user_id", user.id).single(),
+    supabaseAdmin.from("adaptive_events").select("event_type, context_key").eq("user_id", user.id).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString()).limit(200),
+  ]);
+  if (profileError || eventsError || !profile) {
+    console.error("[adaptive/profile] read failed:", profileError?.message, eventsError?.message);
+    return NextResponse.json({ error: "Не удалось прочитать адаптивный профиль" }, { status: 500 });
+  }
+
+  const installed = Array.isArray(profile.workspace_widgets) ? profile.workspace_widgets.filter((key: unknown): key is string => typeof key === "string" && Boolean(WIDGETS[key])) : [];
+  const widgets = installed.map((key: string) => ({ key, ...WIDGETS[key] }));
+  const suggestions = profile.personalization_enabled ? suggestionsFor(role, events ?? [], installed) : [];
+  return NextResponse.json({
+    profile: { personalizationEnabled: profile.personalization_enabled, widgets, updatedAt: profile.updated_at },
+    suggestions,
+    signals: { trackedInLast30Days: (events ?? []).length },
+  });
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const user = await getUserFromRequest(request);
+  if (!user) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
+  const role = roleFor(user.roles);
+  if (!role) return NextResponse.json({ error: "Для этой роли адаптивное пространство пока недоступно" }, { status: 403 });
+
+  const body = await request.json().catch(() => null) as { action?: unknown; widget?: unknown; widgets?: unknown } | null;
+  if (!body || typeof body.action !== "string") return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
+
+  if (body.action === "enable" || body.action === "disable") {
+    const { error } = await supabaseAdmin.from("adaptive_profiles").upsert({
+      user_id: user.id,
+      personalization_enabled: body.action === "enable",
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) return NextResponse.json({ error: "Не удалось сохранить настройку персонализации" }, { status: 500 });
+  } else if (body.action === "accept_suggestion" || body.action === "remove_widget") {
+    if (typeof body.widget !== "string" || !WIDGETS[body.widget] || !WIDGETS[body.widget].roles.includes(role)) {
+      return NextResponse.json({ error: "Недопустимый компонент для этой роли" }, { status: 400 });
+    }
+    const { data: current, error: readError } = await supabaseAdmin.from("adaptive_profiles").select("workspace_widgets").eq("user_id", user.id).maybeSingle();
+    if (readError) return NextResponse.json({ error: "Не удалось прочитать рабочее пространство" }, { status: 500 });
+    const currentWidgets = Array.isArray(current?.workspace_widgets) ? current.workspace_widgets.filter((key: unknown): key is string => typeof key === "string" && Boolean(WIDGETS[key]) && WIDGETS[key].roles.includes(role)) : [];
+    const nextWidgets = body.action === "accept_suggestion"
+      ? [...currentWidgets.filter((key) => key !== body.widget), body.widget]
+      : currentWidgets.filter((key) => key !== body.widget);
+    const { error } = await supabaseAdmin.from("adaptive_profiles").upsert({
+      user_id: user.id,
+      workspace_widgets: nextWidgets,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) return NextResponse.json({ error: "Не удалось обновить рабочее пространство" }, { status: 500 });
+  } else if (body.action === "reorder") {
+    if (!Array.isArray(body.widgets) || body.widgets.length > 12 || !body.widgets.every((key) => typeof key === "string" && Boolean(WIDGETS[key]) && WIDGETS[key].roles.includes(role))) {
+      return NextResponse.json({ error: "Некорректный порядок компонентов" }, { status: 400 });
+    }
+    const unique = [...new Set(body.widgets as string[])];
+    const { error } = await supabaseAdmin.from("adaptive_profiles").upsert({
+      user_id: user.id,
+      workspace_widgets: unique,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) return NextResponse.json({ error: "Не удалось сохранить порядок компонентов" }, { status: 500 });
+  } else {
+    return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
+  }
+
+  return GET(request);
+}
