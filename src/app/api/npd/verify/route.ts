@@ -28,8 +28,8 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => null) as { inn?: unknown } | null;
-    const inn = typeof body?.inn === "string" ? body.inn.replace(/\\s+/g, "") : "";
-    if (!/^\\d{12}$/.test(inn)) {
+    const inn = typeof body?.inn === "string" ? body.inn.replace(/\s+/g, "") : "";
+    if (!/^\d{12}$/.test(inn)) {
       return NextResponse.json({ error: "Укажите ИНН физического лица или ИП из 12 цифр." }, { status: 400 });
     }
 
