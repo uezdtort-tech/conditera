@@ -133,6 +133,13 @@ export function MomentsWorkspace(): JSX.Element {
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.error || "Не удалось сохранить событие");
       setMoments((current) => [...current, body.data as Moment]);
+      // Записываем только факт использования календаря; содержимое события не передаётся.
+      void fetch("/api/adaptive/events", {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({ eventType: "feature_used", contextKey: "calendar" }),
+      }).catch(() => undefined);
       setTitle("");
       setPersonLabel("");
       setEventDate("");
