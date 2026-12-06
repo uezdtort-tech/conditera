@@ -42,6 +42,7 @@ import type { LegalStatus } from "@/lib/types";
 export function ConfectionersPage() {
   const confectioners = useAppStore((s) => s.confectioners);
   const userCity = useAppStore((s) => s.userCity);
+  const searchCities = useAppStore((s) => s.searchCities);
   const userLocation = useAppStore((s) => s.userLocation);
   const setUserCity = useAppStore((s) => s.setUserCity);
   const detectUserLocation = useAppStore((s) => s.detectUserLocation);
@@ -75,8 +76,10 @@ export function ConfectionersPage() {
         if (!match) return false;
       }
       // Город
-      const targetCity = city === "all" ? userCity || "" : city;
-      if (targetCity && !confectionerServesCity(c, targetCity)) return false;
+      const targetCities = city === "all"
+        ? Array.from(new Set([userCity, ...searchCities].filter((value): value is string => Boolean(value))))
+        : [city];
+      if (targetCities.length > 0 && !targetCities.some((targetCity) => confectionerServesCity(c, targetCity))) return false;
       // Юридический статус
       if (selectedLegalStatuses.length > 0 && !selectedLegalStatuses.includes(c.legalInfo.status)) {
         return false;
