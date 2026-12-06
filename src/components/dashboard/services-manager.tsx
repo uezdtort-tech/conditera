@@ -582,7 +582,7 @@ export function ServicesManager() {
                 value={form.bookingResourceKey}
                 onChange={(e) => setForm({ ...form, bookingResourceKey: e.target.value })}
                 placeholder="аниматор-1, игровая-зона-2, проектор-3"
-                maxLength={120}
+                maxLength={1200}
               />
               <p className="mt-1 text-xs text-muted-foreground">
                 Перечислите через запятую всех исполнителей, залы и оборудование, которые нужны этой услуге одновременно. Совпадающий ключ у разных объявлений блокирует пересекающиеся брони; разные ресурсы одного агентства могут работать параллельно. Пустое поле означает отдельный ресурс этой услуги.
