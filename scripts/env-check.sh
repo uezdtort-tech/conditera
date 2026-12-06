@@ -287,6 +287,16 @@ check_optional "YANDEX_METRIKA_OAUTH_TOKEN" "токен для server-side track
 check_optional "YANDEX_GEOCODER_API_KEY" "API-ключ Геокодера (определение координат)"
 echo ""
 
+# ===== DaData =====
+echo -e "${BOLD}[DADATA — адреса и реквизиты РФ]${NC}"
+check_optional "DADATA_API_KEY" "серверный API-ключ DaData: подсказки адресов и поиск ИП/ООО по ИНН"
+check_optional "DADATA_SECRET_KEY" "секретный ключ DaData (только для платных Cleaner/standardization методов)"
+DADATA_TOKEN=$(get_env "DADATA_API_KEY")
+if [ -n "$DADATA_TOKEN" ] && [ "${#DADATA_TOKEN}" -lt 16 ]; then
+  err "DADATA_API_KEY слишком короткий — проверьте API-ключ в личном кабинете DaData"
+fi
+echo ""
+
 # ===== OAuth =====
 echo -e "${BOLD}[OAUTH — вход через соцсети]${NC}"
 check_optional "YANDEX_CLIENT_ID" "Yandex OAuth — кнопка «Войти через Яндекс»"
