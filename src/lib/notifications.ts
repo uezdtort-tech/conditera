@@ -431,6 +431,8 @@ interface SendInput {
    * НЕ передавать — каждое сообщение легитимно даёт своё уведомление.
    */
   dedupKey?: string;
+  /** When true, persistence errors propagate so a durable domain-event worker can retry. */
+  failOnPersistenceError?: boolean;
 }
 
 interface UserProfileRow {
@@ -602,9 +604,11 @@ export async function sendNotification(input: SendInput): Promise<{
         continue;
       }
       console.error("[notify] insert failed:", insertErr?.message);
-      // A critical outbox consumer must be able to retry when persistence fails.
-      // Silently continuing would acknowledge the domain event and lose its alert.
-      throw new Error(`Не удалось поставить уведомление в очередь: ${insertErr?.message || "unknown database error"}`);
+      if (input.failOnPersistenceError) {
+        // A critical outbox consumer must be able to retry when persistence fails.
+        throw new Error(`Не удалось поставить уведомление в очередь: ${insertErr?.message || "unknown database error"}`);
+      }
+      continue;
     }
 
     notificationIds.push(notif.id);
