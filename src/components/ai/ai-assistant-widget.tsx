@@ -321,6 +321,15 @@ export function AIAssistantWidget(): React.JSX.Element {
                 >
                   <History className="w-4 h-4" />
                 </Button>
+                <a
+                  href="/assistant-studio"
+                  className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-white hover:bg-white/20"
+                  title="Открыть интерактивный режим"
+                  aria-label="Открыть интерактивный режим OpenUI"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span className="hidden sm:inline">Интерактивно</span>
+                </a>
                 <Button
                   size="icon"
                   variant="ghost"
