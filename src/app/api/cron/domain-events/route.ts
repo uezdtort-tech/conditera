@@ -1,0 +1,125 @@
+/**
+ * POST /api/cron/domain-events
+ * Leased at-least-once delivery of committed PostgreSQL domain events to n8n.
+ * Business decisions stay in PostgreSQL/application code; n8n receives facts only.
+ */
+import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { getPool } from "@/lib/postgrest/pool";
+import { verifyCronSecret, cronUnauthorized } from "@/lib/cron-auth";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+type DomainEvent = {
+  id: string;
+  event_type: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  idempotency_key: string;
+  payload: Record<string, unknown>;
+  attempts: number;
+};
+
+const MAX_BATCH = 50;
+const EVENT_NAME = /^[a-z][a-z0-9_.-]{1,119}$/;
+
+export async function POST(request: NextRequest): Promise<Response> {
+  if (!verifyCronSecret(request)) return cronUnauthorized();
+
+  const base = (process.env.N8N_WEBHOOK_BASE_URL || "").trim().replace(/\/+$/, "");
+  const secret = (process.env.N8N_WEBHOOK_SECRET || "").trim();
+  if (!base || !secret) {
+    return NextResponse.json(
+      { error: "N8N delivery is not configured; no events were claimed", code: "N8N_NOT_CONFIGURED" },
+      { status: 503 }
+    );
+  }
+
+  const body = await request.json().catch(() => ({})) as { limit?: unknown };
+  const limit = typeof body.limit === "number" && Number.isInteger(body.limit)
+    ? Math.max(1, Math.min(MAX_BATCH, body.limit))
+    : MAX_BATCH;
+  const worker = `conditera-web:${randomUUID()}`;
+  const db = getPool();
+
+  let events: DomainEvent[];
+  try {
+    const claimed = await db.query(
+      "SELECT * FROM private.claim_domain_events($1, $2)",
+      [worker, limit]
+    );
+    events = claimed.rows as DomainEvent[];
+  } catch (error) {
+    console.error("[cron/domain-events] claim failed:", error instanceof Error ? error.message : String(error));
+    return NextResponse.json({ error: "Event queue unavailable" }, { status: 503 });
+  }
+
+  let delivered = 0;
+  let retried = 0;
+  let dead = 0;
+  for (const event of events) {
+    if (!EVENT_NAME.test(event.event_type)) {
+      await finish(db, event.id, worker, false, "Invalid event type");
+      retried++;
+      continue;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`${base}/conditera-${event.event_type}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-N8N-Secret": secret,
+          "Idempotency-Key": event.idempotency_key,
+          "X-Conditera-Event-Id": event.id,
+        },
+        body: JSON.stringify({
+          id: event.id,
+          type: event.event_type,
+          aggregate: { type: event.aggregate_type, id: event.aggregate_id },
+          payload: event.payload,
+          occurredAt: new Date().toISOString(),
+          source: "conditera",
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`n8n webhook returned HTTP ${response.status}`);
+      await finish(db, event.id, worker, true);
+      delivered++;
+    } catch (error) {
+      const message = (error instanceof Error ? error.message : String(error)).slice(0, 1800);
+      const isDead = Number(event.attempts) >= 12;
+      await finish(db, event.id, worker, false, message);
+      if (isDead) dead++; else retried++;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  return NextResponse.json({
+    success: true,
+    claimed: events.length,
+    delivered,
+    retryScheduled: retried,
+    deadLettered: dead,
+  }, { headers: { "Cache-Control": "no-store" } });
+}
+
+async function finish(
+  db: ReturnType<typeof getPool>,
+  eventId: string,
+  worker: string,
+  success: boolean,
+  error?: string
+): Promise<void> {
+  const result = await db.query(
+    "SELECT private.finish_domain_event($1::uuid, $2::text, $3::boolean, $4::text) AS updated",
+    [eventId, worker, success, error ?? null]
+  );
+  if (!result.rows[0]?.updated) {
+    console.warn("[cron/domain-events] lease lost before acknowledgement:", eventId);
+  }
+}
