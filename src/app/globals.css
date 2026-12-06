@@ -2375,5 +2375,5 @@ h3, h4 {
   --sidebar: oklch(0.19 0.025 235);
 }
 html[data-palette] body {
-  font-family: var(--palette-font-family, var(--font-geist-sans)), sans-serif;
+  font-family: var(--palette-font-family, "Geist", "Segoe UI", sans-serif);
 }
