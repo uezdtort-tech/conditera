@@ -1225,7 +1225,7 @@ export function mapApiServiceToServiceProduct(s: ApiServiceRow): StoreServicePro
     "fireworks_indoor", "fireworks_outdoor", "fireworks_stage",
     "balloons_helium", "balloons_composition", "balloons_arch", "balloons_release",
     "animator_clown", "animator_hero", "animator_show", "animator_facepaint", "animator_quest",
-    "photographer", "videographer", "music", "host",
+    "game_zone", "photographer", "videographer", "music", "host",
     "print_gingerbread", "print_sugar_paper", "print_rice_paper", "print_wafer_paper",
     "print_chocolate", "print_icing_sheet", "print_custom_cookie", "print_edible_stickers",
     "print_design", "masterclass", "trampoline", "kids_room",
