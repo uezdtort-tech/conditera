@@ -167,45 +167,6 @@ export function isDaDataConfigured(): boolean {
 }
 
 /**
- * Low-level: call DaData suggest/party API by INN or query.
- */
-async function suggestParty(query: string): Promise<DaDataParty | null> {
-  const apiKey = process.env.DADATA_API_KEY;
-  if (!apiKey) {
-    console.warn("[dadata] DADATA_API_KEY not set — skipping verification");
-    return null;
-  }
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-    "Authorization": `Token ${apiKey}`,
-  };
-  try {
-    const resp = await fetch(DADATA_SUGGEST_URL, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query, count: 1 }),
-      signal: AbortSignal.timeout(10000),
-    });
-
-    if (!resp.ok) {
-      console.warn(`[dadata] suggest request failed with HTTP ${resp.status}`);
-      return null;
-    }
-
-    const data = await resp.json();
-    if (!data.suggestions || data.suggestions.length === 0) {
-      return null;
-    }
-    return data.suggestions[0].data as DaDataParty;
-  } catch (e) {
-    console.error("[dadata] suggest request failed:", e instanceof Error ? e.name : "unknown error");
-    return null;
-  }
-}
-
-/**
  * Low-level: call DaData findById/party API (more precise for INN lookup).
  */
 async function findByIdParty(inn: string): Promise<DaDataParty | null> {
