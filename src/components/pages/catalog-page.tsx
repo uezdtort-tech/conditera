@@ -1,6 +1,7 @@
 "use client";
 
 import { useAppStore } from "@/lib/store";
+import { getCsrfToken, getSessionAuthHeaders } from "@/lib/api-client";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,6 +113,56 @@ export function CatalogPage() {
   const [minRating, setMinRating] = useState<number>(0);
   const [sortBy, setSortBy] = useState<string>("popular");
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  // Адаптивная экосистема получает только категорию интереса, но не исходную поисковую фразу.
+  useEffect(() => {
+    const categoryMap: Record<string, string> = {
+      cakes: "cakes", bento: "cakes", cupcakes: "cakes",
+      pastries: "pastries", cookies: "pastries", macarons: "pastries", pies: "pastries", rolls: "pastries",
+      desserts: "desserts", chocolate: "desserts", candies: "desserts", marmalade: "desserts",
+    };
+    const contextKey = categoryMap[activeCategory];
+    if (!contextKey) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const headers = await getSessionAuthHeaders(await getCsrfToken());
+        await fetch("/api/adaptive/events", {
+          method: "POST",
+          headers,
+          credentials: "include",
+          body: JSON.stringify({ eventType: "catalog_search", contextKey }),
+        });
+      } catch {
+        // Сбор сигналов необязателен и не влияет на работу каталога.
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [activeCategory]);
+
+  useEffect(() => {
+    const query = searchQuery.trim().toLocaleLowerCase("ru-RU");
+    if (query.length < 3) return;
+    const contextKey =
+      /торт|бенто|свадебн|детск/.test(query) ? "cakes" :
+      /пирожн|печень|макарон|выпечк|пирог/.test(query) ? "pastries" :
+      /десерт|шоколад|конфет|мармелад/.test(query) ? "desserts" : null;
+    if (!contextKey) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const headers = await getSessionAuthHeaders(await getCsrfToken());
+        await fetch("/api/adaptive/events", {
+          method: "POST",
+          headers,
+          credentials: "include",
+          body: JSON.stringify({ eventType: "catalog_search", contextKey }),
+        });
+      } catch {
+        // Исходный поисковый запрос не сохраняется.
+      }
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
 
   // Реальный потолок цен каталога: сид содержит товары дороже 15000 ₽
   // (свадебный торт 18500 ₽) — жёсткий max прятал их из выдачи.
