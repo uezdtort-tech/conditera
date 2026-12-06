@@ -226,6 +226,8 @@ BEGIN
 END;
 $$;
 
+GRANT USAGE ON SCHEMA private TO service_role;
+REVOKE ALL ON FUNCTION private.capture_domain_event() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.enqueue_domain_event(text,text,uuid,text,jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.claim_domain_events(text,integer) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.finish_domain_event(uuid,text,boolean,text) FROM PUBLIC, anon, authenticated;
