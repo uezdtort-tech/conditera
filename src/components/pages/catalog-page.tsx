@@ -241,7 +241,9 @@ export function CatalogPage() {
     if (targetCities.length > 0) {
       result = result.filter((product) => {
         const confectioner = confectioners.find((item) => item.id === product.confectionerId);
-        return Boolean(confectioner && targetCities.some((city) => confectionerServesCity(confectioner, city)));
+        // Если live-витрина не вернула карточку исполнителя, не скрываем товар
+        // целиком: фильтр применяется к товарам с известной географией продавца.
+        return !confectioner || targetCities.some((city) => confectionerServesCity(confectioner, city));
       });
     }
     if (onlyHit) result = result.filter((p) => p.isHit || p.isPopular);
