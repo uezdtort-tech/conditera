@@ -42,13 +42,31 @@ function suggestionsFor(role: Role, events: Array<{ event_type: string; context_
     const key = `${event.event_type}:${event.context_key}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  return Object.entries(SIGNALS)
-    .filter(([, signal]) => counts.get(`${signal.eventType}:${signal.contextKey}`)! >= signal.minCount)
-    .map(([reason, signal]) => {
-      const widget = WIDGETS[signal.widget];
-      return { key: signal.widget, reason, ...widget };
-    })
-    .filter((item) => item.roles.includes(role) && !installed.includes(item.key));
+
+  // Несколько разных интересов могут вести к одному инструменту.
+  // Показываем одну рекомендацию на инструмент — с наиболее частым сигналом.
+  const candidates = Object.entries(SIGNALS)
+    .map(([reason, signal]) => ({
+      reason,
+      signal,
+      count: counts.get(`${signal.eventType}:${signal.contextKey}`) ?? 0,
+    }))
+    .filter(({ signal, count }) => count >= signal.minCount)
+    .sort((a, b) => b.count - a.count);
+
+  const selected = new Map<string, { key: string; reason: string; title: string; description: string; roles: Role[] }>();
+  for (const candidate of candidates) {
+    const widget = WIDGETS[candidate.signal.widget];
+    if (!widget || !widget.roles.includes(role) || installed.includes(candidate.signal.widget)) continue;
+    if (!selected.has(candidate.signal.widget)) {
+      selected.set(candidate.signal.widget, {
+        key: candidate.signal.widget,
+        reason: candidate.reason,
+        ...widget,
+      });
+    }
+  }
+  return [...selected.values()];
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
