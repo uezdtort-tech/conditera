@@ -60,7 +60,7 @@ export interface User {
 // Реквизиты юрлица для покупателя
 export interface UserLegalInfo {
   // Тип организации
-  type: "IP" | "OOO" | "PAO" | "NAO" | "FKUP" | "GUP" | "OTHER";
+  type: "SELF_EMPLOYED" | "IP" | "OOO" | "PAO" | "NAO" | "FKUP" | "GUP" | "OTHER";
   // Название
   companyName: string;
   fullName?: string; // полное наименование
