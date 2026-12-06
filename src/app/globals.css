@@ -2163,3 +2163,217 @@ h3, h4 {
     min-height: 14rem;
   }
 }
+
+
+/* Пользовательские палитры Conditera: режим свет/тёмный задаётся отдельно. */
+:root[data-palette="pistachio"] {
+  --background: oklch(0.982 0.012 132);
+  --foreground: oklch(0.25 0.035 145);
+  --card: oklch(0.998 0.006 130);
+  --card-foreground: oklch(0.25 0.035 145);
+  --popover: oklch(0.998 0.006 130);
+  --popover-foreground: oklch(0.25 0.035 145);
+  --primary: oklch(0.47 0.13 145);
+  --primary-foreground: oklch(0.99 0.01 130);
+  --secondary: oklch(0.93 0.035 130);
+  --secondary-foreground: oklch(0.31 0.05 145);
+  --muted: oklch(0.95 0.02 130);
+  --muted-foreground: oklch(0.48 0.035 145);
+  --accent: oklch(0.91 0.055 130);
+  --accent-foreground: oklch(0.30 0.07 145);
+  --border: oklch(0.88 0.025 130);
+  --input: oklch(0.90 0.025 130);
+  --ring: oklch(0.52 0.13 145);
+  --sidebar: oklch(0.965 0.018 130);
+  --sidebar-foreground: oklch(0.25 0.035 145);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 1.05rem;
+  --palette-font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  --shadow-sm: 0 2px 7px oklch(0.36 0.08 145 / 0.09);
+  --shadow-md: 0 7px 20px oklch(0.36 0.08 145 / 0.12);
+  --shadow-lg: 0 14px 36px oklch(0.36 0.08 145 / 0.15);
+}
+.dark[data-palette="pistachio"] {
+  --background: oklch(0.18 0.025 145);
+  --foreground: oklch(0.93 0.025 130);
+  --card: oklch(0.22 0.03 145);
+  --card-foreground: oklch(0.93 0.025 130);
+  --popover: oklch(0.22 0.03 145);
+  --popover-foreground: oklch(0.93 0.025 130);
+  --primary: oklch(0.72 0.13 145);
+  --primary-foreground: oklch(0.18 0.03 145);
+  --secondary: oklch(0.29 0.04 145);
+  --secondary-foreground: oklch(0.92 0.025 130);
+  --muted: oklch(0.26 0.03 145);
+  --muted-foreground: oklch(0.72 0.035 140);
+  --accent: oklch(0.31 0.05 145);
+  --accent-foreground: oklch(0.94 0.02 130);
+  --border: oklch(0.34 0.035 145);
+  --input: oklch(0.31 0.03 145);
+  --ring: oklch(0.72 0.13 145);
+  --sidebar: oklch(0.20 0.025 145);
+}
+:root[data-palette="lavender"] {
+  --background: oklch(0.982 0.012 300);
+  --foreground: oklch(0.25 0.035 300);
+  --card: oklch(0.998 0.004 300);
+  --card-foreground: oklch(0.25 0.035 300);
+  --popover: oklch(0.998 0.004 300);
+  --popover-foreground: oklch(0.25 0.035 300);
+  --primary: oklch(0.49 0.16 305);
+  --primary-foreground: oklch(0.99 0.01 300);
+  --secondary: oklch(0.94 0.03 300);
+  --secondary-foreground: oklch(0.31 0.05 300);
+  --muted: oklch(0.96 0.02 300);
+  --muted-foreground: oklch(0.48 0.035 300);
+  --accent: oklch(0.92 0.05 305);
+  --accent-foreground: oklch(0.31 0.07 305);
+  --border: oklch(0.89 0.025 300);
+  --input: oklch(0.91 0.025 300);
+  --ring: oklch(0.54 0.15 305);
+  --sidebar: oklch(0.97 0.018 300);
+  --sidebar-foreground: oklch(0.25 0.035 300);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 1.15rem;
+  --palette-font-family: Georgia, "Times New Roman", serif;
+  --shadow-sm: 0 2px 8px oklch(0.35 0.10 305 / 0.10);
+  --shadow-md: 0 8px 22px oklch(0.35 0.10 305 / 0.13);
+  --shadow-lg: 0 16px 40px oklch(0.35 0.10 305 / 0.16);
+}
+.dark[data-palette="lavender"] {
+  --background: oklch(0.18 0.025 300);
+  --foreground: oklch(0.94 0.02 300);
+  --card: oklch(0.23 0.03 300);
+  --card-foreground: oklch(0.94 0.02 300);
+  --popover: oklch(0.23 0.03 300);
+  --popover-foreground: oklch(0.94 0.02 300);
+  --primary: oklch(0.74 0.14 305);
+  --primary-foreground: oklch(0.18 0.025 300);
+  --secondary: oklch(0.30 0.04 300);
+  --secondary-foreground: oklch(0.93 0.02 300);
+  --muted: oklch(0.26 0.03 300);
+  --muted-foreground: oklch(0.72 0.035 300);
+  --accent: oklch(0.32 0.05 305);
+  --accent-foreground: oklch(0.94 0.02 300);
+  --border: oklch(0.35 0.035 300);
+  --input: oklch(0.31 0.03 300);
+  --ring: oklch(0.74 0.14 305);
+  --sidebar: oklch(0.20 0.025 300);
+}
+:root[data-palette="citrus"] {
+  --background: oklch(0.986 0.018 95);
+  --foreground: oklch(0.27 0.045 75);
+  --card: oklch(0.999 0.008 95);
+  --card-foreground: oklch(0.27 0.045 75);
+  --popover: oklch(0.999 0.008 95);
+  --popover-foreground: oklch(0.27 0.045 75);
+  --primary: oklch(0.56 0.16 65);
+  --primary-foreground: oklch(0.99 0.01 95);
+  --secondary: oklch(0.95 0.045 95);
+  --secondary-foreground: oklch(0.34 0.06 70);
+  --muted: oklch(0.96 0.03 95);
+  --muted-foreground: oklch(0.50 0.04 75);
+  --accent: oklch(0.92 0.07 95);
+  --accent-foreground: oklch(0.34 0.08 65);
+  --border: oklch(0.90 0.035 95);
+  --input: oklch(0.92 0.035 95);
+  --ring: oklch(0.59 0.15 65);
+  --sidebar: oklch(0.973 0.025 95);
+  --sidebar-foreground: oklch(0.27 0.045 75);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 0.7rem;
+  --palette-font-family: "Arial", "Helvetica Neue", sans-serif;
+  --shadow-sm: 0 2px 6px oklch(0.42 0.10 75 / 0.08);
+  --shadow-md: 0 7px 18px oklch(0.42 0.10 75 / 0.11);
+  --shadow-lg: 0 13px 32px oklch(0.42 0.10 75 / 0.14);
+}
+.dark[data-palette="citrus"] {
+  --background: oklch(0.19 0.025 75);
+  --foreground: oklch(0.95 0.025 95);
+  --card: oklch(0.24 0.03 75);
+  --card-foreground: oklch(0.95 0.025 95);
+  --popover: oklch(0.24 0.03 75);
+  --popover-foreground: oklch(0.95 0.025 95);
+  --primary: oklch(0.78 0.15 80);
+  --primary-foreground: oklch(0.20 0.03 75);
+  --secondary: oklch(0.31 0.04 75);
+  --secondary-foreground: oklch(0.94 0.02 95);
+  --muted: oklch(0.27 0.03 75);
+  --muted-foreground: oklch(0.73 0.035 85);
+  --accent: oklch(0.34 0.06 80);
+  --accent-foreground: oklch(0.95 0.02 95);
+  --border: oklch(0.36 0.035 75);
+  --input: oklch(0.32 0.03 75);
+  --ring: oklch(0.78 0.15 80);
+  --sidebar: oklch(0.21 0.025 75);
+}
+:root[data-palette="ocean"] {
+  --background: oklch(0.982 0.012 225);
+  --foreground: oklch(0.24 0.035 235);
+  --card: oklch(0.998 0.005 225);
+  --card-foreground: oklch(0.24 0.035 235);
+  --popover: oklch(0.998 0.005 225);
+  --popover-foreground: oklch(0.24 0.035 235);
+  --primary: oklch(0.48 0.14 235);
+  --primary-foreground: oklch(0.99 0.01 225);
+  --secondary: oklch(0.94 0.03 225);
+  --secondary-foreground: oklch(0.30 0.05 235);
+  --muted: oklch(0.96 0.02 225);
+  --muted-foreground: oklch(0.47 0.035 235);
+  --accent: oklch(0.92 0.05 225);
+  --accent-foreground: oklch(0.29 0.07 235);
+  --border: oklch(0.89 0.025 225);
+  --input: oklch(0.91 0.025 225);
+  --ring: oklch(0.53 0.14 235);
+  --sidebar: oklch(0.97 0.018 225);
+  --sidebar-foreground: oklch(0.24 0.035 235);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 0.95rem;
+  --palette-font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+  --shadow-sm: 0 2px 7px oklch(0.34 0.08 235 / 0.09);
+  --shadow-md: 0 8px 20px oklch(0.34 0.08 235 / 0.12);
+  --shadow-lg: 0 15px 38px oklch(0.34 0.08 235 / 0.15);
+}
+.dark[data-palette="ocean"] {
+  --background: oklch(0.17 0.025 235);
+  --foreground: oklch(0.93 0.02 225);
+  --card: oklch(0.22 0.03 235);
+  --card-foreground: oklch(0.93 0.02 225);
+  --popover: oklch(0.22 0.03 235);
+  --popover-foreground: oklch(0.93 0.02 225);
+  --primary: oklch(0.72 0.13 225);
+  --primary-foreground: oklch(0.17 0.025 235);
+  --secondary: oklch(0.29 0.04 235);
+  --secondary-foreground: oklch(0.93 0.02 225);
+  --muted: oklch(0.25 0.03 235);
+  --muted-foreground: oklch(0.70 0.035 225);
+  --accent: oklch(0.31 0.05 225);
+  --accent-foreground: oklch(0.94 0.02 225);
+  --border: oklch(0.34 0.035 235);
+  --input: oklch(0.30 0.03 235);
+  --ring: oklch(0.72 0.13 225);
+  --sidebar: oklch(0.19 0.025 235);
+}
+html[data-palette] body {
+  font-family: var(--palette-font-family, var(--font-geist-sans)), sans-serif;
+}
