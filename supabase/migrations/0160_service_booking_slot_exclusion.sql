@@ -30,6 +30,7 @@ ALTER TABLE public.service_bookings
 WITH normalized AS (
   SELECT
     booking.id,
+    COALESCE(booking.provider_id, service.provider_id) AS provider_id,
     COALESCE(
       NULLIF(service.booking_resource_keys, '{}'::text[]),
       CASE WHEN NULLIF(trim(service.booking_resource_key), '') IS NOT NULL
@@ -53,7 +54,8 @@ WITH normalized AS (
   LEFT JOIN public.service_products service ON service.id = booking.service_product_id
 )
 UPDATE public.service_bookings AS booking
-SET resource_keys = normalized.resource_keys,
+SET provider_id = normalized.provider_id,
+    resource_keys = normalized.resource_keys,
     resource_key = normalized.resource_keys[1],
     slot_start_at = booking.booking_date::timestamp +
       CASE WHEN normalized.has_start AND normalized.has_end THEN normalized.start_at ELSE TIME '00:00' END,
