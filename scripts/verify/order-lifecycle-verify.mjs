@@ -424,11 +424,6 @@ async function prepareRecipeInventoryFixture() {
   };
 }
 
-function runQualityCommand(label, args) {
-  const result = spawnSync("bun", args, { stdio: "inherit" });
-  assert(label, result.status === 0, `exit=${result.status ?? "signal"}`);
-}
-
 async function main() {
   // Static checks and Vitest run in the dedicated CI workflow. This verifier
   // is intentionally reserved for live PG17 + HTTP lifecycle acceptance so
