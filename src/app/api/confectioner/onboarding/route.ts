@@ -7,7 +7,7 @@
  *   - city (string, required)
  *   - phone (string, optional)
  *   - legalStatus (string: NPD | IP | OOO | PHYSICAL, required)
- *   - inn (string, optional, 10 или 12 цифр для IP/OOO)
+ *   - inn (string, обязательный 12-значный для NPD; 10 или 12 цифр для IP/OOO)
  *   - specialization (JSON array string, optional, массив тегов)
  *   - selfPickup (string: "true" | "false", default "true")
  *   - avatar (file, optional, image/jpeg|png|webp|gif, max 5 МБ)
