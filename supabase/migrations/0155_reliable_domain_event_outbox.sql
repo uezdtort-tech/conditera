@@ -127,7 +127,9 @@ BEGIN
   ));
 
   v_key := TG_TABLE_NAME || ':' || v_id::text || ':' || TG_OP || ':' ||
-    COALESCE(v_row->>'updated_at', v_row->>'created_at', v_row->>'status', v_status);
+    COALESCE(v_old->>'status', v_old->>'payment_status', 'new') || ':' ||
+    COALESCE(v_row->>'status', v_row->>'payment_status', v_status) || ':' ||
+    COALESCE(v_row->>'updated_at', v_row->>'created_at', clock_timestamp()::text);
   PERFORM private.enqueue_domain_event(v_event, TG_TABLE_NAME, v_order_id, v_key, v_payload);
   RETURN NEW;
 END;
