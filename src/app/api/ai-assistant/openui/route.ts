@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
+import { inferAdaptiveAssistantTopic } from "@/lib/adaptive/assistant-topic";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { chatComplete, type LlmMessage } from "@/lib/llm";
 import type { user_role } from "@/lib/supabase/types";
@@ -62,24 +63,6 @@ function toText(value: unknown): string {
       .slice(0, 4000);
   }
   return "";
-}
-
-function inferAssistantTopic(message: string): string | null {
-  const value = message.toLocaleLowerCase("ru-RU");
-  const rules: Array<[string, RegExp]> = [
-    ["cake_design", /торт|декор|украшени|фигурк|начинк|дизайн изделия/],
-    ["gift_ideas", /подар|сюрприз|удивить|порадовать/],
-    ["important_dates", /не забыть|важная дата|годовщин|дата рождения|памятн.*дат/],
-    ["family_event", /родител|мам[аеуы]|пап[аеуы]|семь[яеи]|семей/],
-    ["celebration", /праздник|день рождения|юбиле|корпоратив|вечерин|торжеств|свадьб|коллег/],
-    ["event_planning", /организова|спланирова|мероприят|гост[ейя]|приглаш|сладкий стол/],
-    ["budget", /бюджет|сколько стоит|стоимость праздника|эконом|цена заказа/],
-    ["delivery", /доставк|самовывоз|курьер|привезти|адрес получения/],
-    ["ingredients", /ингредиент|сырь[её]|закупк|мук[аи]|шоколад|сливк/],
-    ["production", /производств|срок изготов|загрузка|заказов на дату|график работы/],
-    ["pricing", /себестоим|наценк|маржин|рассчитать цену|калькулятор цены/],
-  ];
-  return rules.find(([, pattern]) => pattern.test(value))?.[0] ?? null;
 }
 
 function openAiStream(text: string, model: string): Response {
@@ -168,7 +151,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
-  const inferredTopic = inferAssistantTopic(lastUserMessage);
+  const inferredTopic = inferAdaptiveAssistantTopic(lastUserMessage);
   if (inferredTopic) {
     try {
       const { data: adaptiveProfile } = await supabaseAdmin
