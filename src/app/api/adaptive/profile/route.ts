@@ -25,7 +25,8 @@ const SIGNALS: Record<string, { widget: string; eventType: string; contextKey: s
   ingredients: { widget: "inventory_planner", eventType: "assistant_topic", contextKey: "ingredients", minCount: 2 },
 };
 
-function roleFor(roles: string[]): Role | null {
+function roleFor(roles: string[], requested?: unknown): Role | null {
+  if (typeof requested === "string" && roles.includes(requested) && requested in { CUSTOMER: true, CONFECTIONER: true, STUDIO: true, SUPPLIER: true, COURIER: true, CORPORATE_CLIENT: true }) return requested as Role;
   const priority: Role[] = ["CUSTOMER", "CONFECTIONER", "STUDIO", "CORPORATE_CLIENT", "SUPPLIER", "COURIER"];
   return priority.find((role) => roles.includes(role)) ?? null;
 }
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const role = roleFor(user.roles);
   if (!role) return NextResponse.json({ error: "Для этой роли адаптивное пространство пока недоступно" }, { status: 403 });
 
-  const body = await request.json().catch(() => null) as { action?: unknown; widget?: unknown; widgets?: unknown } | null;
+  const body = await request.json().catch(() => null) as { action?: unknown; widget?: unknown; widgets?: unknown; role?: unknown } | null;
   if (!body || typeof body.action !== "string") return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
 
   if (body.action === "enable" || body.action === "disable") {
