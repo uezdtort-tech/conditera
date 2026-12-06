@@ -21,10 +21,19 @@ const createBookingSchema = z.object({
   bookingDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "bookingDate в формате YYYY-MM-DD"),
-  startTime: z.string().max(32).optional(),
-  endTime: z.string().max(32).optional(),
+  startTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время начала должно быть в формате HH:MM").optional(),
+  endTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время окончания должно быть в формате HH:MM").optional(),
   address: z.string().max(500).optional(),
   comment: z.string().max(2000).optional(),
+}).superRefine((value, ctx) => {
+  const hasStart = Boolean(value.startTime);
+  const hasEnd = Boolean(value.endTime);
+  if (hasStart !== hasEnd) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [hasStart ? "endTime" : "startTime"], message: "Укажите время начала и окончания вместе" });
+  }
+  if (hasStart && hasEnd && value.startTime === value.endTime) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endTime"], message: "Продолжительность бронирования должна быть больше нуля" });
+  }
 });
 
 /** GET — брони текущего пользователя (mine) и входящие к нему как провайдеру (incoming). */
@@ -106,7 +115,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Услуга должна существовать и быть активной
     const { data: service, error: serviceErr } = await supabaseAdmin
       .from("service_products")
-      .select("id, provider_id, price, title, is_active")
+      .select("id, provider_id, booking_resource_key, price, title, is_active")
       .eq("id", serviceProductId)
       .maybeSingle();
 
@@ -116,6 +125,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     if (!service || service.is_active === false) {
       return NextResponse.json({ error: "Услуга не найдена" }, { status: 404 });
+    }
+    if (!service.provider_id) {
+      return NextResponse.json({ error: "У услуги не назначен исполнитель" }, { status: 409 });
     }
 
     const { data: booking, error: insertErr } = await supabaseAdmin
@@ -137,6 +149,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .single();
 
     if (insertErr || !booking) {
+      if (insertErr?.code === "23P01") {
+        return NextResponse.json({
+          error: "Этот исполнитель или игровой ресурс уже занят на выбранное время",
+          code: "BOOKING_SLOT_UNAVAILABLE",
+        }, { status: 409 });
+      }
+      if (insertErr?.code === "23514") {
+        return NextResponse.json({
+          error: "Некорректный временной интервал бронирования",
+          code: "INVALID_BOOKING_SLOT",
+        }, { status: 400 });
+      }
       console.error("[services/bookings] insert error:", insertErr?.message);
       return NextResponse.json({ error: "Не удалось создать бронь" }, { status: 500 });
     }
