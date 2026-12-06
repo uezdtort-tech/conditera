@@ -93,7 +93,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
       const cronSecret = process.env.CRON_SECRET;
       if (baseUrl && cronSecret) {
-        const logResponse = await fetch(`${baseUrl.replace(/\\/$/, "")}/api/cron/status`, {
+        const logResponse = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/cron/status`, {
           method: "POST",
           headers: {
             "X-Cron-Secret": cronSecret,
