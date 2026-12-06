@@ -151,7 +151,7 @@ describe("POST /api/upload — oversized-payload контракт (DEV-20)", () 
     expect(await res.json()).toEqual({ url: MOCK_URL });
     expect(uploadMock).toHaveBeenCalledTimes(1);
     const [filePath, buffer, opts] = uploadMock.mock.calls[0];
-    expect(String(filePath)).toMatch(/^confectioner-uuid\\/misc\\/[0-9a-f-]{36}\\.png$/);
+    expect(String(filePath)).toMatch(/^confectioner-uuid\/misc\/[0-9a-f-]{36}\.png$/);
     expect(Buffer.from(buffer as Uint8Array).equals(PNG_1X1)).toBe(true);
     expect((opts as { contentType: string }).contentType).toBe("image/png");
   });
