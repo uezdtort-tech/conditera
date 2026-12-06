@@ -63,6 +63,20 @@ function toText(value: unknown): string {
   return "";
 }
 
+function inferAssistantTopic(message: string): string | null {
+  const value = message.toLocaleLowerCase("ru-RU");
+  const rules: Array<[string, RegExp]> = [
+    ["cake_design", /торт|декор|украшени|фигурк|начинк|дизайн изделия/],
+    ["event_planning", /праздник|день рождения|свадьб|юбиле|мероприят|сладкий стол/],
+    ["budget", /бюджет|сколько стоит|стоимость праздника|эконом|цена заказа/],
+    ["delivery", /доставк|самовывоз|курьер|привезти|адрес получения/],
+    ["ingredients", /ингредиент|сырь[её]|закупк|мук[аи]|шоколад|сливк/],
+    ["production", /производств|срок изготов|загрузка|заказов на дату|график работы/],
+    ["pricing", /себестоим|наценк|маржин|рассчитать цену|калькулятор цены/],
+  ];
+  return rules.find(([, pattern]) => pattern.test(value))?.[0] ?? null;
+}
+
 function openAiStream(text: string, model: string): Response {
   const encoder = new TextEncoder();
   const id = `chatcmpl-${crypto.randomUUID()}`;
@@ -146,6 +160,28 @@ export async function POST(request: NextRequest): Promise<Response> {
   const totalLength = messages.reduce((sum, message) => sum + message.content.length, 0);
   if (totalLength > 16000) {
     return NextResponse.json({ error: "Слишком длинная история диалога" }, { status: 413 });
+  }
+
+  const lastUserMessage = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const inferredTopic = inferAssistantTopic(lastUserMessage);
+  if (inferredTopic) {
+    try {
+      const { data: adaptiveProfile } = await supabaseAdmin
+        .from("adaptive_profiles")
+        .select("personalization_enabled")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (adaptiveProfile?.personalization_enabled) {
+        await supabaseAdmin.from("adaptive_events").insert({
+          user_id: user.id,
+          event_type: "assistant_topic",
+          context_key: inferredTopic,
+        });
+      }
+    } catch (signalError) {
+      // Personalization is optional: analytics failure must never block the assistant.
+      console.warn("[ai-assistant/openui] adaptive signal was not recorded:", signalError);
+    }
   }
 
   try {
