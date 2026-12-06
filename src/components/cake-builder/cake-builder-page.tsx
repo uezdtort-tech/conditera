@@ -18,6 +18,7 @@
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AddressSuggestInput } from "@/components/shared/address-suggest-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -1058,9 +1059,9 @@ export function CakeBuilderPage() {
                   {cakeBuilder.deliveryType === "delivery" && (
                     <div className="space-y-1.5">
                       <Label>Адрес доставки</Label>
-                      <Input
+                      <AddressSuggestInput
                         value={cakeBuilder.address || ""}
-                        onChange={(e) => updateCakeBuilder({ address: e.target.value })}
+                        onChange={(address) => updateCakeBuilder({ address })}
                         placeholder="ул. Тверская, д. 12, кв. 45"
                       />
                     </div>
