@@ -1,6 +1,7 @@
 "use client";
 
 import { useAppStore } from "@/lib/store";
+import { AdaptiveWorkspace } from "@/components/dashboard/adaptive-workspace";
 import { useState, useEffect, useRef } from "react";
 import type { Order } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -382,6 +383,7 @@ export function CustomerDashboard() {
   return (
     <div className="min-h-screen bg-muted/30">
       <div className="container mx-auto px-4 py-6">
+        <AdaptiveWorkspace />
         <button
           onClick={() => navigate("home")}
           className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1 mb-4"
