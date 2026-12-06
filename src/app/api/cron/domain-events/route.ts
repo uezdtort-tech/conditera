@@ -29,20 +29,11 @@ const EVENT_NAME = /^[a-z][a-z0-9_.-]{1,119}$/;
 export async function POST(request: NextRequest): Promise<Response> {
   if (!verifyCronSecret(request)) return cronUnauthorized();
 
-  const base = (process.env.N8N_WEBHOOK_BASE_URL || "").trim().replace(/\/+$/, "");
-  const secret = (process.env.N8N_WEBHOOK_SECRET || "").trim();
-  if (!base || !secret) {
-    return NextResponse.json(
-      { error: "N8N delivery is not configured; no events were claimed", code: "N8N_NOT_CONFIGURED" },
-      { status: 503 }
-    );
-  }
-
   const body = await request.json().catch(() => ({})) as { limit?: unknown };
   const limit = typeof body.limit === "number" && Number.isInteger(body.limit)
     ? Math.max(1, Math.min(MAX_BATCH, body.limit))
     : MAX_BATCH;
-  const worker = `conditera-web:${randomUUID()}`;
+  const worker = `conditera-business:${randomUUID()}`;
   const db = getPool();
 
   let events: DomainEvent[];
@@ -57,60 +48,40 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json({ error: "Event queue unavailable" }, { status: 503 });
   }
 
-  let delivered = 0;
+  let processed = 0;
   let retried = 0;
   let dead = 0;
   for (const event of events) {
-    if (!EVENT_NAME.test(event.event_type)) {
-      await finish(db, event.id, worker, false, "Invalid event type");
-      retried++;
-      continue;
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
     try {
-      // App-owned side effects are executed here, before optional external
-      // orchestration. PostgreSQL remains the authority for every decision.
+      if (!EVENT_NAME.test(event.event_type)) throw new Error("Invalid event type");
+
+      // Critical app-owned work is completed first. n8n is deliberately not
+      // called here: its availability cannot block payments, orders or stock.
       await processApplicationEvent(event);
 
-      const response = await fetch(`${base}/conditera-${event.event_type}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-N8N-Secret": secret,
-          "Idempotency-Key": event.idempotency_key,
-          "X-Conditera-Event-Id": event.id,
-        },
-        body: JSON.stringify({
-          id: event.id,
-          type: event.event_type,
-          aggregate: { type: event.aggregate_type, id: event.aggregate_id },
-          payload: event.payload,
-          occurredAt: new Date().toISOString(),
-          source: "conditera",
-        }),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`n8n webhook returned HTTP ${response.status}`);
+      // Mirror the immutable event into a separate integration queue. Unique
+      // event_id makes this safe if acknowledgement is retried after a crash.
+      await db.query(
+        "SELECT private.enqueue_automation_delivery($1::uuid)",
+        [event.id]
+      );
       await finish(db, event.id, worker, true);
-      delivered++;
+      processed++;
     } catch (error) {
       const message = (error instanceof Error ? error.message : String(error)).slice(0, 1800);
       const isDead = Number(event.attempts) >= 12;
       await finish(db, event.id, worker, false, message);
       if (isDead) dead++; else retried++;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
   return NextResponse.json({
     success: true,
     claimed: events.length,
-    delivered,
+    processed,
     retryScheduled: retried,
     deadLettered: dead,
+    integrationQueue: "independent",
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
