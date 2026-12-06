@@ -450,6 +450,12 @@ async function cleanup() {
     const ids = createdProducts.map((p) => p.id).filter(Boolean);
     if (ids.length > 0) {
       await client.query(`DELETE FROM products WHERE id = ANY($1)`, [ids]);
+      // Local Storage shim stores objects under bucket=product_media; clean
+      // its metadata as well as files so repeated verifier runs stay isolated.
+      await client.query(
+        `DELETE FROM storage.objects WHERE bucket_id = $1 AND name LIKE ANY($2::text[])`,
+        ["product_media", ids.map((id) => `products/${id}/%`)],
+      ).catch(() => {});
       const { rmSync } = await import("node:fs");
       for (const id of ids) {
         try {
