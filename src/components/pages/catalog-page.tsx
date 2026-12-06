@@ -20,7 +20,7 @@ import type { AiSearchFilters } from "@/lib/ai-search-types";
 import { CATEGORIES } from "@/lib/mock-data";
 import { useLiveProducts } from "@/lib/supabase/use-marketplace";
 import { isDemoVitrineMode, selectVitrineProducts } from "@/lib/vitrine-products";
-import { productMatchesPaymentFilter, PAYMENT_METHOD_INFO } from "@/lib/finance";
+import { productMatchesPaymentFilter, PAYMENT_METHOD_INFO, confectionerServesCity } from "@/lib/finance";
 import type { PaymentFilterOption } from "@/lib/types";
 import {
   parseQueryIntent,
@@ -63,6 +63,8 @@ export function CatalogPage() {
   const storeProducts = useAppStore((s) => s.products);
   const confectioners = useAppStore((s) => s.confectioners);
   const nav = useAppStore((s) => s.nav);
+  const userCity = useAppStore((s) => s.userCity);
+  const searchCities = useAppStore((s) => s.searchCities);
 
   // ZV31-017: витрина рендерит только live-данные /api/products.
   // Mock-товары из store больше не показываются (demo-escape-hatch —
@@ -235,6 +237,13 @@ export function CatalogPage() {
         selectedConfectioners.includes(p.confectionerId)
       );
     }
+    const targetCities = Array.from(new Set([userCity, ...searchCities].filter((value): value is string => Boolean(value))));
+    if (targetCities.length > 0) {
+      result = result.filter((product) => {
+        const confectioner = confectioners.find((item) => item.id === product.confectionerId);
+        return Boolean(confectioner && targetCities.some((city) => confectionerServesCity(confectioner, city)));
+      });
+    }
     if (onlyHit) result = result.filter((p) => p.isHit || p.isPopular);
     if (minRating > 0) result = result.filter((p) => p.rating >= minRating);
     // Фильтр по способу оплаты
@@ -245,7 +254,7 @@ export function CatalogPage() {
       });
     }
     return result;
-  }, [products, searchQuery, activeCategory, priceRange, selectedConfectioners, onlyHit, paymentFilters, tasteFilters, minRating, confectioners, sortBy, aiServings, aiKeywords, aiExclude, maxPrice, occasion, restrictions, servingsMin]);
+  }, [products, searchQuery, activeCategory, priceRange, selectedConfectioners, onlyHit, paymentFilters, tasteFilters, minRating, confectioners, sortBy, aiServings, aiKeywords, aiExclude, maxPrice, occasion, restrictions, servingsMin, userCity, searchCities]);
 
   // Честные состояния витрины (по образцу recipes-catalog / корзины):
   //   loading → skeleton; ошибка → сообщение + «Повторить»;
