@@ -39,7 +39,7 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
