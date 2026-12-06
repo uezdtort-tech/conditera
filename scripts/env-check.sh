@@ -339,8 +339,6 @@ else
     err "PAYMENT_MODE должен быть STUB или YOOKASSA"
   fi
 fi
-check_optional "YOOKASSA_SHOP_ID" "Shop ID (настраивается отдельно при включении YooKassa)"
-check_optional "YOOKASSA_SECRET_KEY" "Secret Key (настраивается отдельно при включении YooKassa)"
 echo ""
 
 # ===== SMTP =====
