@@ -30,6 +30,10 @@ import {
   MediaStorageError,
 } from "@/lib/product-media/storage";
 import {
+  moveProductMediaObject,
+  removeProductMediaObject,
+} from "@/lib/product-media/supabase-storage";
+import {
   hasAdminRole,
   hasModeratorRole,
   jsonError,
@@ -147,7 +151,13 @@ export async function PATCH(
         const toRel = switchStageInPath(approved.storage_path, "published");
         if (toRel && toRel !== approved.storage_path) {
           try {
-            await moveToStage(approved.storage_path, toRel);
+            try {
+              await moveProductMediaObject(approved.storage_path, toRel);
+            } catch (storageMoveError) {
+              // Совместимость с файлами, загруженными до перехода на Supabase Storage.
+              try { await moveToStage(approved.storage_path, toRel); }
+              catch { throw storageMoveError; }
+            }
             const moved = await pool.query<MediaRow>(
               `UPDATE product_media SET storage_path = $2 WHERE id = $1 RETURNING *`,
               [approved.id, toRel]
@@ -362,11 +372,19 @@ export async function DELETE(
     // Файл — после коммита. Рассинхрон файловой системы не роняет ответ.
     if (deleted) {
       try {
-        const abs = absMediaPath(deleted.storage_path);
-        const removed = await removeFileQuiet(abs);
+        let removed = await removeProductMediaObject(deleted.storage_path);
+        if (!removed) {
+          // Удаляем локальный legacy-файл, если объект ещё не переносили в Storage.
+          try {
+            const abs = absMediaPath(deleted.storage_path);
+            removed = await removeFileQuiet(abs);
+          } catch (legacyError) {
+            if (!(legacyError instanceof MediaStorageError)) throw legacyError;
+          }
+        }
         if (!removed) {
           console.warn(
-            `[products/[id]/media/[mediaId]] файл уже отсутствовал на диске: ${deleted.storage_path}`
+            `[products/[id]/media/[mediaId]] объект уже отсутствовал: ${deleted.storage_path}`
           );
         }
       } catch (fileErr) {
