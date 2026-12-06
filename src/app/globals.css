@@ -1,4 +1,6 @@
+@layer theme, base, openui, components, utilities;
 @import "tailwindcss";
+@import "@openuidev/react-ui/layered/styles/index.css";
 /* tw-animate-css removed — not compatible with Turbopack */
 
 @custom-variant dark (&:is(.dark *));
