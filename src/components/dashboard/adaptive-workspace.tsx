@@ -15,15 +15,15 @@ type AdaptiveState = {
   signals: { trackedInLast30Days: number };
 };
 
-async function requestProfile(): Promise<AdaptiveState> {
+async function requestProfile(role: "CUSTOMER" | "CONFECTIONER"): Promise<AdaptiveState> {
   const headers = await getSessionAuthHeaders();
-  const response = await fetch("/api/adaptive/profile", { headers, credentials: "include" });
+  const response = await fetch(`/api/adaptive/profile?role=${role}`, { headers, credentials: "include" });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new Error(body?.error || "Не удалось загрузить адаптивное пространство");
   return body as AdaptiveState;
 }
 
-export function AdaptiveWorkspace(): React.JSX.Element {
+export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" }): React.JSX.Element {
   const [state, setState] = useState<AdaptiveState | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function AdaptiveWorkspace(): React.JSX.Element {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      setState(await requestProfile());
+      setState(await requestProfile(role));
     } catch (error) {
       toast.error("Адаптивное пространство пока недоступно", {
         description: error instanceof Error ? error.message : "Ошибка загрузки",
@@ -52,7 +52,7 @@ export function AdaptiveWorkspace(): React.JSX.Element {
         method: "POST",
         headers,
         credentials: "include",
-        body: JSON.stringify({ action, ...extra }),
+        body: JSON.stringify({ action, role, ...extra }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.error || "Не удалось обновить пространство");
