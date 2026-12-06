@@ -89,14 +89,34 @@ BEGIN
   v_order_id := COALESCE(NULLIF(v_row->>'order_id','')::uuid, v_id);
   v_status := COALESCE(v_row->>'status', v_row->>'payment_status', v_row->>'type', 'changed');
 
+  v_payload := jsonb_strip_nulls(jsonb_build_object(
+    'recordId', v_id,
+    'orderId', NULLIF(v_row->>'order_id',''),
+    'userId', COALESCE(NULLIF(v_row->>'user_id',''), NULLIF(v_row->>'customer_id','')),
+    'status', v_status,
+    'paymentStatus', v_row->>'payment_status',
+    'amount', COALESCE(v_row->>'amount', v_row->>'total'),
+    'itemId', v_row->>'item_id',
+    'movementType', v_row->>'type',
+    'quantity', v_row->>'quantity'
+  ));
+
   IF TG_TABLE_NAME = 'orders' THEN
     IF TG_OP = 'INSERT' THEN
       v_event := 'order.created';
-    ELSIF v_row->>'status' IS DISTINCT FROM v_old->>'status' THEN
-      v_event := 'order.status_changed';
-    ELSIF v_row->>'payment_status' IS DISTINCT FROM v_old->>'payment_status' THEN
-      v_event := 'order.payment_status_changed';
     ELSE
+      IF v_row->>'status' IS DISTINCT FROM v_old->>'status' THEN
+        v_key := 'orders:' || v_id::text || ':status:' ||
+          COALESCE(v_old->>'status','') || ':' || COALESCE(v_row->>'status','') || ':' ||
+          COALESCE(v_row->>'updated_at', clock_timestamp()::text);
+        PERFORM private.enqueue_domain_event('order.status_changed', 'orders', v_order_id, v_key, v_payload);
+      END IF;
+      IF v_row->>'payment_status' IS DISTINCT FROM v_old->>'payment_status' THEN
+        v_key := 'orders:' || v_id::text || ':payment_status:' ||
+          COALESCE(v_old->>'payment_status','') || ':' || COALESCE(v_row->>'payment_status','') || ':' ||
+          COALESCE(v_row->>'updated_at', clock_timestamp()::text);
+        PERFORM private.enqueue_domain_event('order.payment_status_changed', 'orders', v_order_id, v_key, v_payload);
+      END IF;
       RETURN NEW;
     END IF;
   ELSIF TG_TABLE_NAME = 'payments' THEN
@@ -113,18 +133,6 @@ BEGIN
   ELSE
     RETURN NEW;
   END IF;
-
-  v_payload := jsonb_strip_nulls(jsonb_build_object(
-    'recordId', v_id,
-    'orderId', NULLIF(v_row->>'order_id',''),
-    'userId', COALESCE(NULLIF(v_row->>'user_id',''), NULLIF(v_row->>'customer_id','')),
-    'status', v_status,
-    'paymentStatus', v_row->>'payment_status',
-    'amount', COALESCE(v_row->>'amount', v_row->>'total'),
-    'itemId', v_row->>'item_id',
-    'movementType', v_row->>'type',
-    'quantity', v_row->>'quantity'
-  ));
 
   v_key := TG_TABLE_NAME || ':' || v_id::text || ':' || TG_OP || ':' ||
     COALESCE(v_old->>'status', v_old->>'payment_status', 'new') || ':' ||
