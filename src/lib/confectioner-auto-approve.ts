@@ -148,10 +148,12 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
   }
 
   // Физлица не могут быть авто-подтверждены
-  if (legal.status === "PHYSICAL" || confRow.taxMode === "SELF_EMPLOYED") {
+  if (legal.status === "PHYSICAL" || legal.type === "SELF_EMPLOYED" || confRow.taxMode === "SELF_EMPLOYED") {
     return {
       autoApproved: false,
-      reason: "Физлица требуют ручной модерации",
+      reason: legal.type === "SELF_EMPLOYED" || confRow.taxMode === "SELF_EMPLOYED"
+        ? "Для самозанятых требуется отдельное подтверждение статуса НПД через ФНС"
+        : "Физлица требуют ручной модерации",
       confectionerId,
       verificationStatus,
     };
