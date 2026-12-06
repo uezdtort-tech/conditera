@@ -27,6 +27,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
+import { AddressSuggestInput } from "@/components/shared/address-suggest-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -1824,13 +1825,12 @@ export function CheckoutPage() {
               {deliveryType === "delivery" && (
                 <div>
                   <Label htmlFor="checkout-address">Адрес доставки *</Label>
-                  <Input
+                  <AddressSuggestInput
                     id="checkout-address"
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
+                    onChange={setAddress}
                     placeholder="Улица, дом, квартира"
-                    autoComplete="street-address"
-                    aria-required="true"
+                    required
                   />
                 </div>
               )}
