@@ -21,8 +21,8 @@ const createBookingSchema = z.object({
   bookingDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "bookingDate в формате YYYY-MM-DD"),
-  startTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время начала должно быть в формате HH:MM").optional(),
-  endTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время окончания должно быть в формате HH:MM").optional(),
+  startTime: z.union([z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время начала должно быть в формате HH:MM"), z.literal(""), z.null()]).optional(),
+  endTime: z.union([z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Время окончания должно быть в формате HH:MM"), z.literal(""), z.null()]).optional(),
   address: z.string().max(500).optional(),
   comment: z.string().max(2000).optional(),
 }).superRefine((value, ctx) => {
@@ -137,8 +137,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         user_id: user.id,
         provider_id: service.provider_id,
         booking_date: bookingDate,
-        start_time: startTime ?? null,
-        end_time: endTime ?? null,
+        start_time: startTime || null,
+        end_time: endTime || null,
         address: address ?? null,
         comment: comment ?? null,
         // price храним как в service_products (копейки), snapshot на момент брони
