@@ -500,11 +500,6 @@ export async function sendNotification(input: SendInput): Promise<{
     throw new Error(`User ${input.userId} not found`);
   }
 
-  const user = {
-    email: userRow.email || "",
-    phone: userRow.phone || null,
-    name: userRow.name || "",
-  };
   const prefs = coercePrefs(userRow.notify_prefs);
 
   const categoryEnabled = prefs[def.category] !== false;
@@ -659,11 +654,14 @@ export async function deliverNotification(
       .eq("id", notificationId);
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
+    const existingMetadata = notif.metadata && typeof notif.metadata === "object"
+      ? notif.metadata as Record<string, unknown>
+      : {};
     await supabaseAdmin
       .from("notifications")
       .update({
         status: "failed",
-        metadata: { error: errMsg.slice(0, 500) },
+        metadata: { ...existingMetadata, error: errMsg.slice(0, 500) },
       })
       .eq("id", notificationId);
     console.error(`[notify] delivery failed for ${notificationId} via ${channel}:`, errMsg);
