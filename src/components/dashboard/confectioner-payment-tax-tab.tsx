@@ -14,6 +14,7 @@ import {
   Calculator, Clock, Lock, Zap, ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
+import { csrfFetch } from "@/lib/api-client";
 
 export function ConfectionerPaymentTaxTab({
   confectionerId,
@@ -53,6 +54,9 @@ export function ConfectionerPaymentTaxTab({
   });
 
   const [showTaxDisclaimer, setShowTaxDisclaimer] = useState(false);
+  const [npdInn, setNpdInn] = useState("");
+  const [npdChecking, setNpdChecking] = useState(false);
+  const [npdResult, setNpdResult] = useState<{ status: boolean; message: string; checkedAt?: string } | null>(null);
   const [activeSection, setActiveSection] = useState<"platform" | "independent" | "escrow" | "tax">("platform");
 
   const handleSave = () => {
@@ -68,6 +72,33 @@ export function ConfectionerPaymentTaxTab({
     setSettings({ ...settings, taxResponsibilityAccepted: true });
     setShowTaxDisclaimer(false);
     toast.success("Налоговая ответственность принята");
+  };
+
+  const handleVerifyNpd = async () => {
+    const normalizedInn = npdInn.replace(/\s+/g, "");
+    if (!/^\d{12}$/.test(normalizedInn)) {
+      toast.error("Введите 12-значный ИНН самозанятого");
+      return;
+    }
+    setNpdChecking(true);
+    setNpdResult(null);
+    try {
+      const response = await csrfFetch("/api/npd/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inn: normalizedInn }),
+      });
+      const payload = await response.json() as { status?: boolean; message?: string; error?: string; checkedAt?: string };
+      if (!response.ok) throw new Error(payload.error || "Не удалось проверить статус в ФНС");
+      if (typeof payload.status !== "boolean") throw new Error("ФНС не вернула подтверждённый статус");
+      setNpdResult({ status: payload.status, message: payload.message || (payload.status ? "Статус НПД подтверждён" : "Статус НПД не подтверждён"), checkedAt: payload.checkedAt });
+      if (payload.status) toast.success("ФНС подтвердила статус самозанятого");
+      else toast.warning("ФНС не подтвердила статус НПД");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ошибка проверки ФНС");
+    } finally {
+      setNpdChecking(false);
+    }
   };
 
   const isNPD = taxMode === "NPD" || legalStatus === "NPD";
@@ -375,6 +406,29 @@ export function ConfectionerPaymentTaxTab({
                 <Receipt className="h-5 w-5 text-emerald-500" />
                 Настройки для самозанятого (НПД)
               </h3>
+
+              <div className="rounded-lg border border-border p-4 space-y-3">
+                <div>
+                  <div className="font-medium text-sm">Проверка статуса в ФНС</div>
+                  <p className="text-xs text-muted-foreground mt-1">Бесплатная проверка действующего статуса плательщика НПД на текущую дату.</p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input value={npdInn} onChange={(event) => setNpdInn(event.target.value.replace(/[^0-9\s]/g, ""))} inputMode="numeric" maxLength={14} placeholder="ИНН — 12 цифр" aria-label="ИНН самозанятого" />
+                  <Button onClick={handleVerifyNpd} disabled={npdChecking || npdInn.replace(/\s/g, "").length !== 12}>
+                    {npdChecking ? "Проверяем..." : "Проверить в ФНС"}
+                  </Button>
+                </div>
+                {npdResult && (
+                  <div className={`rounded-md p-3 text-sm ${npdResult.status ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300" : "bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300"}`} role="status">
+                    <div className="font-medium flex items-center gap-2">
+                      {npdResult.status ? <ShieldCheck className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+                      {npdResult.status ? "Статус НПД подтверждён" : "Статус НПД не подтверждён"}
+                    </div>
+                    <p className="mt-1">{npdResult.message}</p>
+                    {npdResult.checkedAt && <p className="mt-1 text-xs opacity-75">Проверено: {new Date(npdResult.checkedAt).toLocaleString("ru-RU")}</p>}
+                  </div>
+                )}
+              </div>
 
               <label className="flex items-start gap-3 p-3 border border-border rounded-lg cursor-pointer">
                 <input type="checkbox" checked={settings.npdReceiptRequired} onChange={(e) => setSettings({ ...settings, npdReceiptRequired: e.target.checked })} className="w-5 h-5 mt-0.5 accent-primary" />
