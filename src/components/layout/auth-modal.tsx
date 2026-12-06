@@ -576,6 +576,7 @@ export function AuthModal() {
   };
 
   const legalTypeNeedsKpp = LEGAL_TYPES[legalType]?.needsKpp;
+  const legalTypeNeedsOgrn = (LEGAL_TYPES[legalType]?.ogrnLength ?? 0) > 0;
 
   return (
     <Dialog open={authModalOpen} onOpenChange={setAuthModalOpen}>
@@ -791,8 +792,8 @@ export function AuthModal() {
                   >
                     <Building2 className="h-4 w-4 shrink-0" />
                     <div className="text-left">
-                      <div className="font-medium">Юрлицо</div>
-                      <div className="text-[10px] text-muted-foreground">ООО, ИП, ПАО — B2B</div>
+                      <div className="font-medium">Бизнес-аккаунт</div>
+                      <div className="text-[10px] text-muted-foreground">Самозанятый, ИП, ООО, ПАО</div>
                     </div>
                   </button>
                 </div>
@@ -1011,14 +1012,14 @@ export function AuthModal() {
                 <div className="p-3 border border-primary/30 rounded-lg bg-primary/5 space-y-3">
                   <div className="flex items-center gap-2">
                     <Building2 className="h-4 w-4 text-primary" />
-                    <span className="text-sm font-semibold">Реквизиты организации</span>
+                    <span className="text-sm font-semibold">Данные бизнеса и налогообложения</span>
                     <Badge variant="outline" className="text-[10px] ml-auto">
                       Для счетов и чеков
                     </Badge>
                   </div>
 
                   <div>
-                    <Label>Тип организации</Label>
+                    <Label>Форма деятельности</Label>
                     <Select value={legalType} onValueChange={setLegalType}>
                       <SelectTrigger className="mt-1">
                         <SelectValue />
@@ -1034,9 +1035,9 @@ export function AuthModal() {
                   </div>
 
                   <div>
-                    <Label>Название организации *</Label>
+                    <Label>{legalType === "SELF_EMPLOYED" ? "ФИО самозанятого *" : "Название организации *"}</Label>
                     <Input
-                      placeholder="ООО «Ромашка»"
+                      placeholder={legalType === "SELF_EMPLOYED" ? "Иванов Иван Иванович" : "ООО «Ромашка»"}
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       required
@@ -1050,7 +1051,7 @@ export function AuthModal() {
                         value={inn}
                         onChange={setInn}
                         maxLength={legalTypeNeedsKpp ? 10 : 12}
-                        placeholder={legalTypeNeedsKpp ? "10 цифр ИНН ООО" : "12 цифр ИНН ИП"}
+                        placeholder={legalTypeNeedsKpp ? "10 цифр ИНН ООО" : legalType === "SELF_EMPLOYED" ? "12 цифр ИНН самозанятого" : "12 цифр ИНН ИП"}
                         onSelect={(item) => {
                           setInn(item.inn);
                           if (item.name || item.fullName) setCompanyName(item.name || item.fullName || "");
@@ -1072,19 +1073,21 @@ export function AuthModal() {
                         />
                       </div>
                     )}
-                    <div>
-                      <Label>ОГРН / ОГРНИП</Label>
-                      <Input
-                        placeholder={legalTypeNeedsKpp ? "13 цифр" : "15 цифр"}
-                        value={ogrn}
-                        onChange={(e) => setOgrn(e.target.value.replace(/\D/g, ""))}
-                        maxLength={legalTypeNeedsKpp ? 13 : 15}
-                      />
-                    </div>
+                    {legalTypeNeedsOgrn && (
+                      <div>
+                        <Label>ОГРН / ОГРНИП</Label>
+                        <Input
+                          placeholder={legalTypeNeedsKpp ? "13 цифр" : "15 цифр"}
+                          value={ogrn}
+                          onChange={(e) => setOgrn(e.target.value.replace(/\D/g, ""))}
+                          maxLength={legalTypeNeedsKpp ? 13 : 15}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div>
-                    <Label>Юридический адрес *</Label>
+                    <Label>{legalType === "SELF_EMPLOYED" ? "Адрес для регистрации / связи *" : "Юридический адрес *"}</Label>
                     <Input
                       placeholder="125009, г. Москва, ул. Тверская, д. 16"
                       value={legalAddress}
@@ -1093,14 +1096,20 @@ export function AuthModal() {
                     />
                   </div>
 
-                  <div>
+                  {legalType !== "SELF_EMPLOYED" && <div>
                     <Label>ФИО руководителя</Label>
                     <Input
                       placeholder="Иванов Иван Иванович"
                       value={ceoName}
                       onChange={(e) => setCeoName(e.target.value)}
                     />
-                  </div>
+                  </div>}
+
+                  {legalType === "SELF_EMPLOYED" && (
+                    <p className="text-xs text-muted-foreground rounded-md bg-muted/50 p-2">
+                      DaData проверяет формат ИНН и наличие записи об ИП в ЕГРИП, но не подтверждает действующий статус плательщика НПД. До отдельной проверки ФНС профиль самозанятого останется на ручной проверке.
+                    </p>
+                  )}
 
                   <p className="text-xs text-muted-foreground flex items-start gap-1.5">
                     <AlertCircle className="h-3 w-3 shrink-0 mt-0.5" />
