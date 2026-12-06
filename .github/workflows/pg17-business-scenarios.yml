@@ -227,6 +227,10 @@ jobs:
 
       - name: Изолированная регрессия cart schema на отдельной БД PostgreSQL 17
         run: bun scripts/verify/cart-schema-verify.mjs
+      - name: Конкурентное списание ингредиентов без отрицательного остатка на PostgreSQL 17
+        run: node scripts/verify/inventory-concurrency-verify.mjs
+        env:
+          PGURL: ${{ env.DATABASE_URL }}
       - name: Конкурентное бронирование аниматоров и игровых ресурсов на PostgreSQL 17
         run: node scripts/verify/service-booking-concurrency-verify.mjs
         env:
