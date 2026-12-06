@@ -46,6 +46,44 @@ const VALID_REQUEST_TYPES = [
 ] as const;
 type RequestType = (typeof VALID_REQUEST_TYPES)[number];
 
+const ADAPTIVE_ASSISTANT_TOPICS: Array<{ key: string; pattern: RegExp }> = [
+  { key: "gift_ideas", pattern: /подар|сюрприз|удивить|порадить|порадовать/i },
+  { key: "important_dates", pattern: /не забыть|важная дата|годовщин|дата рождения|памятн.*дат/i },
+  { key: "family_event", pattern: /родител|мам[аеуы]|пап[аеуы]|семь[яеи]|семей/i },
+  { key: "celebration", pattern: /праздник|день рождения|юбиле|корпоратив|вечерин|торжеств/i },
+  { key: "event_planning", pattern: /организова|спланирова|мероприят|гост[ейя]|приглаш/i },
+  { key: "budget", pattern: /бюджет|сколько потратить|уложиться в сумму|лимит расходов/i },
+  { key: "pricing", pattern: /стоимост|цен[ауы]|рассчитать.*(цен|стоимост)|себестоим/i },
+  { key: "delivery", pattern: /доставк|самовывоз|привезти|курьер/i },
+  { key: "ingredients", pattern: /ингредиент|состав|начинк|аллерген/i },
+  { key: "production", pattern: /производств|заготовк|срок изготов|загрузка цех/i },
+  { key: "cake_design", pattern: /декор|оформлен.*торт|дизайн.*торт|украшени.*торт/i },
+];
+
+async function recordAdaptiveAssistantTopic(userId: string, message: string): Promise<void> {
+  const topic = ADAPTIVE_ASSISTANT_TOPICS.find((item) => item.pattern.test(message));
+  if (!topic) return;
+
+  try {
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("adaptive_profiles")
+      .select("personalization_enabled")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (profileError || !profile?.personalization_enabled) return;
+
+    const { error } = await supabaseAdmin.from("adaptive_events").insert({
+      user_id: userId,
+      event_type: "assistant_topic",
+      context_key: topic.key,
+    });
+    if (error) console.warn("[adaptive/assistant-topic] signal was not saved:", error.message);
+  } catch (error) {
+    // Адаптивная аналитика не должна ломать или задерживать основной ответ помощника.
+    console.warn("[adaptive/assistant-topic] signal tracking failed:", error instanceof Error ? error.message : "unknown");
+  }
+}
+
 interface ChatRequestBody {
   message: string;
   conversation_id?: string | null;
@@ -208,6 +246,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // Вызвать AI-провайдер с историей, а не как независимый одноразовый запрос.
     const aiResult = await callAiProvider(body.message, roleContext, requestType, body.metadata, history);
+
+    // Записываем только нормализованную тему, никогда не исходный текст сообщения.
+    if (!aiResult.errorCode) await recordAdaptiveAssistantTopic(user.id, body.message);
 
     const latencyMs = Date.now() - startTime;
 
