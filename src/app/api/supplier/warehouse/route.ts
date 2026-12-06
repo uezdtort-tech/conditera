@@ -135,7 +135,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           `INSERT INTO supplier_product_movements
              (product_id, supplier_id, type, quantity, reason, created_by)
            VALUES ($1,$2,'IN',$3,'Начальный остаток',$4)`,
-          [item.id, user.id, initialQty, user.id]
+          [String(item.id), user.id, initialQty, user.id]
         );
       }
       await client.query("COMMIT");
