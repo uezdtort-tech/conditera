@@ -270,18 +270,19 @@ if [ "$MODE" = "prod" ]; then
   set_env_value SMTP_SECURE "$SMTP_SECURE_VALUE"
 fi
 
-# YooKassa
+# Платёжный контур: режим STUB оставляет сайт и оформление заказов доступными,
+# но не подтверждает оплату и не списывает деньги. Настройка YooKassa — отдельный
+# этап обновления; установщик не запрашивает и не сохраняет платёжные секреты.
 echo ""
-info "YooKassa — для приёма платежей"
-echo "  https://yookassa.ru/my-account/settings"
-YK_SHOP=$(ask_value "YooKassa Shop ID (Enter=пропустить)" "YOOKASSA_SHOP_ID" "")
-if [ -n "$YK_SHOP" ]; then
-  set_env_value YOOKASSA_SHOP_ID "$YK_SHOP"
-  YK_KEY=$(ask_secret_value "YooKassa Secret Key (Enter=пропустить)" "YOOKASSA_SECRET_KEY" "")
-  if [ -n "$YK_KEY" ]; then
-    set_env_value YOOKASSA_SECRET_KEY "$YK_KEY"
-  fi
-  log "YooKassa настроена"
+PAYMENT_MODE_VALUE=$(get_env "PAYMENT_MODE")
+if [ -z "$PAYMENT_MODE_VALUE" ]; then PAYMENT_MODE_VALUE="STUB"; fi
+case "$PAYMENT_MODE_VALUE" in
+  STUB|YOOKASSA) ;;
+  *) warn "Неизвестный PAYMENT_MODE=$PAYMENT_MODE_VALUE; установлен безопасный STUB"; PAYMENT_MODE_VALUE="STUB" ;;
+esac
+set_env_value PAYMENT_MODE "$PAYMENT_MODE_VALUE"
+if [ "$PAYMENT_MODE_VALUE" = "STUB" ]; then
+  log "Платёжный модуль установлен в STUB: заказы сохраняются со статусом «ожидает оплаты», списаний нет"
 fi
 
 # Remove sed backup files
