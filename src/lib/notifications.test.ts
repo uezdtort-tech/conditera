@@ -53,8 +53,19 @@ describe("sendNotification durable persistence contract", () => {
       sendNotification({
         userId: "11111111-1111-4111-8111-111111111106",
         template: "ORDER_CONFIRMED",
+        failOnPersistenceError: true,
         vars: { orderNumber: "ORD-TEST-1", confectionerName: "Кондитер" },
       })
     ).rejects.toThrow("Не удалось поставить уведомление в очередь: database unavailable");
+  });
+
+  it("keeps best-effort callers non-blocking unless they opt into retry semantics", async () => {
+    await expect(
+      sendNotification({
+        userId: "11111111-1111-4111-8111-111111111106",
+        template: "ORDER_CONFIRMED",
+        vars: { orderNumber: "ORD-TEST-2", confectionerName: "Кондитер" },
+      })
+    ).resolves.toEqual({ notificationIds: [] });
   });
 });
