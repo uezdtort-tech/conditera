@@ -46,6 +46,7 @@ async function createBooking(serviceProductId, providerId, date, startTime, endT
 
 async function main() {
   await setup.connect();
+  try {
   const providerResult = await setup.query(
     `SELECT provider_id::text AS id
        FROM public.service_products
@@ -111,7 +112,7 @@ async function main() {
   const failed = checks.filter((item) => !item.ok);
   console.log(`\nSUMMARY: ${checks.length - failed.length}/${checks.length} passed`);
   if (failed.length) process.exitCode = 1;
-} finally {
+  } finally {
   if (createdBookings.length) {
     await setup.query("DELETE FROM public.service_bookings WHERE id = ANY($1::uuid[])", [createdBookings]).catch(() => {});
   }
