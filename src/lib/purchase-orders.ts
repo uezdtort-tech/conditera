@@ -243,6 +243,7 @@ export async function createPurchaseOrder(
               min_order_qty, order_step, status, is_active
          FROM supplier_products
         WHERE id = ANY($1::uuid[]) AND supplier_id = $2
+        ORDER BY id
         FOR UPDATE`,
       [productIds, input.supplierId]
     );
