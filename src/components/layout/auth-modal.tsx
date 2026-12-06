@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OrganizationSuggestInput } from "@/components/shared/organization-suggest-input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -1045,12 +1046,19 @@ export function AuthModal() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label>ИНН *</Label>
-                      <Input
-                        placeholder={legalTypeNeedsKpp ? "10 цифр" : "12 цифр"}
+                      <OrganizationSuggestInput
                         value={inn}
-                        onChange={(e) => setInn(e.target.value.replace(/\D/g, ""))}
+                        onChange={setInn}
                         maxLength={legalTypeNeedsKpp ? 10 : 12}
-                        required
+                        placeholder={legalTypeNeedsKpp ? "10 цифр ИНН ООО" : "12 цифр ИНН ИП"}
+                        onSelect={(item) => {
+                          setInn(item.inn);
+                          if (item.name || item.fullName) setCompanyName(item.name || item.fullName || "");
+                          setOgrn(item.ogrn || "");
+                          setKpp(item.kpp || "");
+                          setLegalAddress(item.legalAddress || "");
+                          if (item.managementName) setCeoName(item.managementName);
+                        }}
                       />
                     </div>
                     {legalTypeNeedsKpp && (
