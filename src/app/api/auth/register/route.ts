@@ -46,6 +46,7 @@ interface RegisterRequestBody {
   role?: string;
   accountType?: "individual" | "legal";
   legalInfo?: {
+    type?: string;
     inn?: string;
     ogrn?: string;
     companyName?: string;
@@ -245,9 +246,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       try {
         const { verifyOrganization, verifyLegalInfoMatches, recordVerification } = await import("@/lib/dadata");
         const verifyResult = await verifyOrganization(legalInfo.inn);
-        registrationVerification = verifyResult;
+        const isSelfEmployed = legalInfo.type === "SELF_EMPLOYED";
+        registrationVerification = isSelfEmployed
+          ? {
+              ...verifyResult,
+              success: false,
+              status: "UNKNOWN",
+              isAllowed: false,
+              reason: "DaData не подтверждает статус НПД. Требуется отдельная проверка статуса самозанятого через ФНС.",
+            }
+          : verifyResult;
 
-        if (verifyResult.normalized) {
+        if (!isSelfEmployed && verifyResult.normalized) {
           const match = verifyLegalInfoMatches(
             {
               inn: legalInfo.inn,
