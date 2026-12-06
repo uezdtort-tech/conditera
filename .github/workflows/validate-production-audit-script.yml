@@ -5,6 +5,8 @@ on:
     paths:
       - "scripts/ops/audit-local-production.ps1"
       - "scripts/deploy-single-container.ps1"
+      - "scripts/ops/Invoke-ConditeraWorkers.ps1"
+      - "scripts/ops/Register-ConditeraWorkersTask.ps1"
       - ".github/workflows/validate-production-audit-script.yml"
   push:
     branches:
@@ -34,7 +36,9 @@ jobs:
           $errors = $null
           foreach ($script in @(
             "scripts/ops/audit-local-production.ps1",
-            "scripts/deploy-single-container.ps1"
+            "scripts/deploy-single-container.ps1",
+            "scripts/ops/Invoke-ConditeraWorkers.ps1",
+            "scripts/ops/Register-ConditeraWorkersTask.ps1"
           )) {
             $tokens = $null
             $errors = $null
