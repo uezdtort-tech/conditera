@@ -226,9 +226,23 @@ export async function POST(
       .single();
 
     if (insertErr) {
+      // The PostgreSQL exclusion constraint is authoritative when two requests
+      // pass the friendly pre-check concurrently.
+      if (insertErr.code === "23P01") {
+        return NextResponse.json(
+          { error: "Это время уже занято — выберите другой интервал", code: "VENUE_SLOT_UNAVAILABLE" },
+          { status: 409 }
+        );
+      }
+      if (insertErr.code === "23514") {
+        return NextResponse.json(
+          { error: "Некорректный временной интервал бронирования", code: "INVALID_VENUE_SLOT" },
+          { status: 422 }
+        );
+      }
       console.error("[venue-bookings] POST error:", insertErr.message);
       return NextResponse.json(
-        { error: "Не удалось создать бронь", details: insertErr.message },
+        { error: "Не удалось создать бронь" },
         { status: 500 }
       );
     }
