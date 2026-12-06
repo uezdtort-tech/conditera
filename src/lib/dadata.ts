@@ -163,7 +163,8 @@ export interface VerificationResult {
  * Check if DaData API key is configured.
  */
 export function isDaDataConfigured(): boolean {
-  return !!process.env.DADATA_API_KEY;
+  const key = process.env.DADATA_API_KEY?.trim() || "";
+  return key.length >= 16 && !/^(change_me|your[_-]|placeholder)/i.test(key);
 }
 
 /**
