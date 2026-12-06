@@ -141,7 +141,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
 
   // Самозанятые подтверждаются исключительно ФНС, а не DaData.
   // NPD — отдельный legalStatus/taxMode; PHYSICAL без НПД остаётся на ручной модерации.
-  const isNpd = legal.status === "NPD" || confRow.taxMode === "NPD" || confRow.taxMode === "SELF_EMPLOYED";
+  const isNpd = legal.status === "NPD" || confRow.taxMode === "NPD" || legal.type === "SELF_EMPLOYED";
   if (isNpd) {
     if (!legal.inn) {
       return { autoApproved: false, reason: "Для подтверждения НПД укажите 12-значный ИНН", confectionerId, verificationStatus };
