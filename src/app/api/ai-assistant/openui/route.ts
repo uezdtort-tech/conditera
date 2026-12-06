@@ -3,7 +3,7 @@ import { getUserFromRequest } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { chatComplete, type LlmMessage } from "@/lib/llm";
 import type { user_role } from "@/lib/supabase/types";
-import { openuiChatLibrary, openuiChatPromptOptions } from "@openuidev/react-ui/genui-lib";
+import { openuiChatSystemPrompt } from "@/lib/openui-chat-prompt.generated";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -194,9 +194,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   try {
-    const libraryPrompt = openuiChatLibrary.prompt(openuiChatPromptOptions);
     const systemPrompt = [
-      libraryPrompt,
+      openuiChatSystemPrompt,
       "Ты — интерактивный помощник маркетплейса «Уездный кондитер». Отвечай на русском языке.",
       roleInstructions(role),
       "Строй интерфейс только из компонентов OpenUI Lang, разрешённых библиотекой выше. Предпочитай карточки, списки, уточняющие формы и follow-up действия, когда они помогают решить задачу.",
