@@ -214,7 +214,7 @@ async function main() {
     }
   }
   {
-    const root = "storage"; // storage_path в БД относителен корня storage
+    const root = "upload/storage/product_media"; // локальный Supabase Storage shim: upload/storage/<bucket>/<storage_path>
     createdProducts[0].storageRoot = root;
     const { execSync } = await import("node:child_process");
     let files = 0;
@@ -406,10 +406,10 @@ async function main() {
     });
     assert("reorder → 200", reorder.status === 200, `got ${reorder.status}`);
 
-    // Удаление: файл должен исчезнуть с диска
+    // Удаление: объект должен исчезнуть из локального Supabase Storage shim
     const list2 = await api("GET", `/api/products/${productId}/media`, { token: owner });
     const victim = (list2.json?.videos ?? [])[0];
-    const root = createdProducts[0].storageRoot || "storage";
+    const root = createdProducts[0].storageRoot || "upload/storage/product_media";
     const victimRel = String(victim.storage_path || "").replace(`products/${productId}/`, "");
     const victimAbs = `${root}/products/${productId}/${victimRel}`;
     const { existsSync } = await import("node:fs");
@@ -454,7 +454,7 @@ async function cleanup() {
       for (const id of ids) {
         try {
           rmSync(`storage/products/${id}`, { recursive: true, force: true });
-          rmSync(`${createdProducts[0]?.storageRoot || "storage"}/products/${id}`, { recursive: true, force: true });
+          rmSync(`${createdProducts[0]?.storageRoot || "upload/storage/product_media"}/products/${id}`, { recursive: true, force: true });
         } catch {
           /* noop */
         }
