@@ -22,6 +22,7 @@ import {
 import { MarketplaceCtaCard } from "@/components/marketplace/marketplace-cta-card";
 import { formatCurrency } from "@/lib/finance";
 import type { ServiceCategory } from "@/lib/types";
+import { isBookableServiceCategory } from "@/lib/service-categories";
 import {
   Search,
   Star,
@@ -267,7 +268,7 @@ export function ServicesShopPage() {
             ? Math.round(product.price * (1 - shop.platformDiscount / 100))
             : product.price;
           const inCart = cart.some((c) => c.productId === product.id);
-          const isService = ["animator_clown", "animator_hero", "animator_show", "animator_facepaint", "animator_quest", "game_zone", "photographer", "videographer", "music", "host", "masterclass", "trampoline", "kids_room"].includes(product.category);
+          const isService = isBookableServiceCategory(product.category);
           return (
             <Card key={product.id} className="overflow-hidden p-0 card-hover flex flex-col">
               <div className="relative aspect-video bg-muted overflow-hidden">
