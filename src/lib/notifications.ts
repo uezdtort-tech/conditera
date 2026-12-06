@@ -602,7 +602,9 @@ export async function sendNotification(input: SendInput): Promise<{
         continue;
       }
       console.error("[notify] insert failed:", insertErr?.message);
-      continue;
+      // A critical outbox consumer must be able to retry when persistence fails.
+      // Silently continuing would acknowledge the domain event and lose its alert.
+      throw new Error(`Не удалось поставить уведомление в очередь: ${insertErr?.message || "unknown database error"}`);
     }
 
     notificationIds.push(notif.id);
