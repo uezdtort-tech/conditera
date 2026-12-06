@@ -1507,6 +1507,9 @@ export function CheckoutPage() {
   const promoCode = useAppStore((s) => s.promoCode);
   const promoDiscount = useAppStore((s) => s.promoDiscount);
   const user = useAppStore((s) => s.user);
+  const userCity = useAppStore((s) => s.userCity);
+  const favoriteCities = useAppStore((s) => s.favoriteCities);
+  const searchCities = useAppStore((s) => s.searchCities);
   // ZV33-4 §B10: привязка индивидуального предложения (ставится кнопкой
   // «Перейти к оформлению заказа» во вкладке «Предложения кондитеров»).
   const pendingNegotiationId = useAppStore((s) => s.pendingNegotiationId);
@@ -1519,6 +1522,7 @@ export function CheckoutPage() {
   const [recipientPhone, setRecipientPhone] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
+  const checkoutCities = Array.from(new Set([userCity, ...favoriteCities, ...searchCities].filter((value): value is string => Boolean(value))));
   const [deliveryDate, setDeliveryDate] = useState("");
   const [notes, setNotes] = useState("");
   // Оформление: реальный POST /api/checkout
@@ -1532,6 +1536,11 @@ export function CheckoutPage() {
     total: number;
     isStub: boolean;
   } | null>(null);
+
+  // Город получения: сначала основной город профиля, затем сохранённые локации.
+  useEffect(() => {
+    if (userCity) setCity((current) => current || userCity);
+  }, [userCity]);
 
   // Получатель: префилл из профиля (controlled)
   useEffect(() => {
@@ -1836,14 +1845,36 @@ export function CheckoutPage() {
               )}
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <Label htmlFor="checkout-city">Город *</Label>
+                  <Label htmlFor="checkout-city">Город получения *</Label>
                   <Input
                     id="checkout-city"
+                    list="checkout-city-options"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="Москва"
+                    placeholder="Выберите свой или сохранённый город"
                     aria-required="true"
                   />
+                  <datalist id="checkout-city-options">
+                    {checkoutCities.map((location) => <option key={location} value={location} />)}
+                  </datalist>
+                  {checkoutCities.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2" aria-label="Сохранённые локации для заказа">
+                      {checkoutCities.map((location) => (
+                        <button
+                          key={location}
+                          type="button"
+                          onClick={() => setCity(location)}
+                          aria-pressed={city === location}
+                          className={`rounded-full border px-3 py-1 text-xs transition-colors ${city === location ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-primary/50"}`}
+                        >
+                          {location}{location === userCity ? " · мой город" : ""}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Доступны основной город и локации из избранного и профиля поиска. Можно также указать другой город вручную.
+                  </p>
                 </div>
                 <div>
                   <Label htmlFor="checkout-delivery-date">Дата получения</Label>
