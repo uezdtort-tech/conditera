@@ -173,6 +173,18 @@ async function main() {
   assert("товар создан, id получен", Boolean(productId));
   createdProducts.push({ id: productId, storageRoot: null });
 
+  // Публикуемый товар с положительным productionTimeHours обязан ссылаться
+  // на реальный рецепт. Берём детерминированный рецепт владельца из seed-данных.
+  const ownerRecipe = await client.query(
+    `SELECT id::text AS id FROM public.recipes
+      WHERE author_id = $1::uuid
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [OWNER_USER_ID]
+  );
+  assert("рецепт владельца доступен для публикации", ownerRecipe.rowCount === 1);
+  const recipeId = ownerRecipe.rows[0]?.id;
+
   // ─────────────────────────────────────────────────────────────────────────
   section("Фотографии: 1 → PASS, 10 → PASS, 11 → REJECT");
   const photoIds = [];
@@ -305,6 +317,7 @@ async function main() {
       minOrderQty: 2,
       customOrderAvailable: true,
       isAvailable: true,
+      recipeId,
       productionTimeHours: 48,
     };
     const patch = await api("PATCH", `/api/products/${productId}`, { token: owner, body: { ...card, status: "published" } });
