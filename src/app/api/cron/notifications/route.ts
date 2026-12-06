@@ -47,6 +47,14 @@ export async function POST(request: NextRequest): Promise<Response> {
         .maybeSingle();
       if (notificationError || !notification) throw new Error(notificationError?.message || "Notification not found");
 
+      // A worker may have sent the provider message and crashed before queue ack.
+      // The persisted sent state prevents a second send on the next lease.
+      if (notification.status === "sent") {
+        await finish(db, job.id, worker, true);
+        delivered++;
+        continue;
+      }
+
       const { data: profile, error: profileError } = await supabaseAdmin
         .from("profiles")
         .select("email,phone,name")
