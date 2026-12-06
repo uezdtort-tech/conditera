@@ -43,19 +43,21 @@ test.describe("Personal Moments — личный календарь", () => {
       await page.locator('input[placeholder="Например, юбилей мамы"]').fill(title);
       await page.locator("select").first().selectOption("family_gathering");
       await page.locator('input[type="date"]').fill(dateAfterDays(5));
-      await page.getByRole("button", { name: "Сохранить событие" }).click();
-
-      const createResponse = await page.waitForResponse((response) =>
+      const createResponsePromise = page.waitForResponse((response) =>
         response.url().endsWith("/api/moments") && response.request().method() === "POST",
       );
+      await page.getByRole("button", { name: "Сохранить событие" }).click();
+
+      const createResponse = await createResponsePromise;
       expect(createResponse.status(), await createResponse.text()).toBe(201);
       await expect(page.getByText(title, { exact: true })).toBeVisible();
 
       const deleteButton = page.getByRole("button", { name: `Удалить событие: ${title}` });
-      await deleteButton.click();
-      const deleteResponse = await page.waitForResponse((response) =>
+      const deleteResponsePromise = page.waitForResponse((response) =>
         response.url().endsWith("/api/moments") && response.request().method() === "DELETE",
       );
+      await deleteButton.click();
+      const deleteResponse = await deleteResponsePromise;
       expect(deleteResponse.status(), await deleteResponse.text()).toBe(200);
       await expect(page.getByText(title, { exact: true })).toHaveCount(0);
     } finally {
