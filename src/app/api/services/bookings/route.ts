@@ -129,6 +129,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!service.provider_id) {
       return NextResponse.json({ error: "У услуги не назначен исполнитель" }, { status: 409 });
     }
+    if (service.provider_id === user.id) {
+      return NextResponse.json({ error: "Нельзя забронировать собственную услугу" }, { status: 403 });
+    }
 
     const { data: booking, error: insertErr } = await supabaseAdmin
       .from("service_bookings")
