@@ -23,7 +23,7 @@ import { NextRequest } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
 import { getPool } from "@/lib/postgrest/pool";
 import { absMediaPath } from "@/lib/product-media/storage";
-import { createProductMediaSignedUrl } from "@/lib/product-media/supabase-storage";
+import { createProductMediaAccessUrl } from "@/lib/product-media/supabase-storage";
 import {
   hasModeratorRole,
   jsonError,
@@ -129,7 +129,7 @@ async function handleMediaRequest(
     // подписанной ссылке. Старые локальные файлы остаются доступны на период
     // миграции, пока не перенесены в bucket product_media.
     try {
-      const signedUrl = await createProductMediaSignedUrl(media.storage_path, 60);
+      const signedUrl = await createProductMediaAccessUrl(media.storage_path, 60);
       return new Response(null, {
         status: 302,
         headers: {
