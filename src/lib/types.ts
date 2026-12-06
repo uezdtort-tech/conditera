@@ -321,9 +321,6 @@ export interface DecorProduct {
   shopId: string;
   shopName: string;
   shopAvatar?: string;
-  /** Общий исполнитель/площадка/оборудование для взаимоисключающих бронирований. */
-  bookingResourceKey?: string;
-  bookingResourceKeys?: string[];
   title: string;
   description: string;
   category: DecorCategory;
@@ -457,6 +454,9 @@ export interface ServiceProduct {
   shopId: string;
   shopName: string;
   shopAvatar?: string;
+  /** Исполнители, площадки и оборудование, резервируемые одновременно. */
+  bookingResourceKey?: string;
+  bookingResourceKeys?: string[];
   title: string;
   description: string;
   category: ServiceCategory;
