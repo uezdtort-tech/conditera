@@ -86,6 +86,51 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
     const rest = segments.slice(1);
     const isPublicRead = rest[0]?.toLowerCase() === "public";
     const bucketAndPath = isPublicRead ? rest.slice(1) : rest;
+
+    // supabase-js Storage v2 remove() sends DELETE /object/{bucket}
+    // with JSON body { prefixes: ["path/to/object", ...] }, not a path suffix.
+    // Keep the path-suffix variant below for existing direct shim callers.
+    if (req.method === "DELETE" && bucketAndPath.length === 1) {
+      const claims = await resolveClaims(req);
+      if (claims.role === "anon") {
+        return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required to delete" }, { status: 401 });
+      }
+      const bucket = bucketAndPath[0];
+      const body = await req.json().catch(() => null) as { prefixes?: unknown } | null;
+      if (!Array.isArray(body?.prefixes) || body.prefixes.length === 0 || body.prefixes.length > 100) {
+        return NextResponse.json({ code: "BAD_REQUEST", message: "Expected prefixes array (1..100)" }, { status: 400 });
+      }
+
+      const removed: Array<{ name: string }> = [];
+      for (const prefix of body.prefixes) {
+        if (typeof prefix !== "string" || prefix.length === 0 || prefix.length > 1024) {
+          return NextResponse.json({ code: "BAD_PATH", message: "Invalid object prefix" }, { status: 400 });
+        }
+        const objectParts = prefix.split("/");
+        let absPath: string;
+        try {
+          absPath = path.join(/* turbopackIgnore: true */ UPLOAD_ROOT, safeJoin([bucket, ...objectParts]));
+        } catch {
+          return NextResponse.json({ code: "BAD_PATH", message: "Unsafe object path" }, { status: 400 });
+        }
+        try {
+          await fs.unlink(/* turbopackIgnore: true */ absPath);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+        }
+        try {
+          await getPool().query(
+            "DELETE FROM storage.objects WHERE bucket_id = $1 AND name = $2",
+            [bucket, prefix],
+          );
+        } catch {
+          // Local object metadata is best-effort; the file deletion is authoritative.
+        }
+        removed.push({ name: prefix });
+      }
+      return NextResponse.json(removed, { status: 200 });
+    }
+
     if (bucketAndPath.length < 2) {
       return NextResponse.json({ code: "BAD_PATH", message: "Expected /object/{bucket}/{path}" }, { status: 400 });
     }
