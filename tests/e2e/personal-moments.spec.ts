@@ -13,17 +13,18 @@ function dateAfterDays(days: number): string {
   return `${year}-${month}-${day}`;
 }
 
-test.describe("Personal Moments — личный календарь", () => {
+test.describe("Adaptive Ecosystem — Personal Moments", () => {
   test.use({ extraHTTPHeaders: { "x-real-ip": "10.249.249.251" } });
 
-  test("покупатель создаёт и удаляет личное событие через интерфейс", async ({ page }) => {
-    test.setTimeout(90_000);
+  test("покупатель получает предложение, добавляет планировщик и управляет личным событием", async ({ page }) => {
+    test.setTimeout(120_000);
     const hostname = new URL(BASE_URL).hostname;
     if (!["127.0.0.1", "localhost", "::1"].includes(hostname)) {
       throw new Error("Проверка личного календаря разрешена только против локального тестового сервера.");
     }
 
     const title = `E2E — семейный праздник ${Date.now()}`;
+    let personalizationEnabled = false;
 
     try {
       await page.goto(`${BASE_URL}/login`);
@@ -37,17 +38,47 @@ test.describe("Personal Moments — личный календарь", () => {
       expect(login.status(), await login.text()).toBe(200);
       await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
 
-      await page.goto(`${BASE_URL}/moments`);
-      await expect(page.getByRole("heading", { name: "Моменты, которые важны" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ваше адаптивное пространство" })).toBeVisible();
+      await page.getByRole("button", { name: "Включить персонализацию" }).click();
+      await expect(page.getByRole("button", { name: "Отключить" })).toBeVisible();
+      personalizationEnabled = true;
 
+      const eventStatuses = await page.evaluate(async () => {
+        const tokenResponse = await fetch("/api/csrf-token", { credentials: "include" });
+        const { token } = await tokenResponse.json() as { token: string };
+        const statuses: number[] = [];
+        for (let index = 0; index < 2; index += 1) {
+          const response = await fetch("/api/adaptive/events", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json", "x-csrf-token": token },
+            body: JSON.stringify({ eventType: "assistant_topic", contextKey: "family_event" }),
+          });
+          statuses.push(response.status);
+        }
+        return statuses;
+      });
+      expect(eventStatuses).toEqual([202, 202]);
+
+      await page.reload();
+      const suggestion = page.getByText("Планировщик праздника", { exact: true });
+      await expect(suggestion).toBeVisible();
+      await expect(page.getByText("Предложено, потому что вы планировали семейные события.", { exact: true })).toBeVisible();
+
+      const suggestionCard = suggestion.locator("..");
+      await suggestionCard.getByRole("button", { name: /Добавить/ }).click();
+      await expect(page.getByRole("link", { name: "Открыть инструмент" })).toBeVisible();
+      await page.getByRole("link", { name: "Открыть инструмент" }).click();
+
+      await expect(page.getByRole("heading", { name: "Моменты, которые важны" })).toBeVisible();
       await page.locator('input[placeholder="Например, юбилей мамы"]').fill(title);
       await page.locator("select").first().selectOption("family_gathering");
       await page.locator('input[type="date"]').fill(dateAfterDays(5));
+
       const createResponsePromise = page.waitForResponse((response) =>
         response.url().endsWith("/api/moments") && response.request().method() === "POST",
       );
       await page.getByRole("button", { name: "Сохранить событие" }).click();
-
       const createResponse = await createResponsePromise;
       expect(createResponse.status(), await createResponse.text()).toBe(201);
       await expect(page.getByText(title, { exact: true })).toBeVisible();
@@ -61,9 +92,26 @@ test.describe("Personal Moments — личный календарь", () => {
       expect(deleteResponse.status(), await deleteResponse.text()).toBe(200);
       await expect(page.getByText(title, { exact: true })).toHaveCount(0);
     } finally {
-      await page.goto(`${BASE_URL}/dashboard`).catch(() => undefined);
-      const logout = page.getByRole("button", { name: /Выйти/ }).first();
-      if (await logout.count()) await logout.click().catch(() => undefined);
+      try {
+        await page.goto(`${BASE_URL}/dashboard`);
+        await page.getByRole("heading", { name: "Ваше адаптивное пространство" }).waitFor({ timeout: 10_000 });
+        const removeWidget = page.getByRole("button", { name: "Убрать Планировщик праздника" });
+        if (await removeWidget.count()) await removeWidget.click();
+
+        const disable = page.getByRole("button", { name: "Отключить" });
+        if (personalizationEnabled && await disable.count()) await disable.click();
+
+        const clearHistory = page.getByRole("button", { name: "Очистить историю интересов" });
+        if (await clearHistory.count()) {
+          page.once("dialog", (dialog) => dialog.accept());
+          await clearHistory.click();
+        }
+
+        const logout = page.getByRole("button", { name: /Выйти/ }).first();
+        if (await logout.count()) await logout.click();
+      } catch {
+        // Cleanup is best-effort; the test assertion remains the primary result.
+      }
     }
   });
 });
