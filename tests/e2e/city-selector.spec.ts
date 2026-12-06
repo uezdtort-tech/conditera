@@ -63,4 +63,52 @@ test.describe("city selector", () => {
     await page.reload();
     await expect(page.getByRole("button", { name: /Выбранный город: Казань/i })).toBeVisible();
   });
+
+  test("stores and removes favorite cities and multi-city search locations", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /выбрать город|выбранный город/i }).click();
+    await page.getByRole("textbox", { name: "Поиск города" }).fill("каз");
+    await expect(page.getByRole("button", { name: /Казань/ })).toBeVisible();
+
+    await page.getByRole("button", { name: "Добавить Казань в избранное" }).click();
+    await page.getByRole("button", { name: "Добавить Казань в поиск" }).click();
+    await expect(page.getByText("Избранные города")).toBeVisible();
+    await expect(page.getByText("Локации поиска")).toBeVisible();
+
+    await page.reload();
+    await page.getByRole("button", { name: /выбрать город|выбранный город/i }).click();
+    await expect(page.getByRole("button", { name: "Убрать Казань из избранного" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Убрать Казань из поиска" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Убрать Казань из избранного" }).click();
+    await page.getByRole("button", { name: "Убрать Казань из поиска" }).click();
+    await expect(page.getByText("Избранные города")).toHaveCount(0);
+    await expect(page.getByText("Локации поиска")).toHaveCount(0);
+  });
+
+  test("persists light, dark, system modes and five palettes", async ({ page }) => {
+    await page.goto("/");
+    const mode = page.locator("#conditera-theme-mode").first();
+    const palette = page.locator("#conditera-theme-palette").first();
+    await expect(mode).toBeVisible();
+    await expect(palette).toBeVisible();
+
+    await mode.selectOption("dark");
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    for (const value of ["pistachio", "lavender", "citrus", "ocean", "berry"]) {
+      await palette.selectOption(value);
+      await expect.poll(() => page.locator("html").getAttribute("data-palette")).toBe(value);
+    }
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await mode.selectOption("system");
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+
+    await page.reload();
+    await expect(page.locator("#conditera-theme-mode").first()).toHaveValue("system");
+    await expect(page.locator("#conditera-theme-palette").first()).toHaveValue("berry");
+  });
+
 });
