@@ -34,9 +34,29 @@ export async function moveProductMediaObject(
 ): Promise<void> {
   assertProductMediaPath(fromPath);
   assertProductMediaPath(toPath);
-  const { error } = await supabaseAdmin.storage
-    .from(PRODUCT_MEDIA_BUCKET)
-    .move(fromPath, toPath);
+  const bucket = supabaseAdmin.storage.from(PRODUCT_MEDIA_BUCKET);
+  if (isLocalSupabaseShimAllowed()) {
+    // Локальный shim не реализует POST /object/move, поэтому переносим объект
+    // через поддерживаемые download → upload → remove с компенсацией.
+    const downloaded = await bucket.download(fromPath);
+    if (downloaded.error || !downloaded.data) {
+      throw new Error(`Local Storage download failed: ${downloaded.error?.message ?? "empty object"}`);
+    }
+    const bytes = Buffer.from(await downloaded.data.arrayBuffer());
+    const uploaded = await bucket.upload(toPath, bytes, {
+      contentType: downloaded.data.type || "application/octet-stream",
+      cacheControl: "3600",
+      upsert: false,
+    });
+    if (uploaded.error) throw new Error(`Local Storage destination upload failed: ${uploaded.error.message}`);
+    const removed = await bucket.remove([fromPath]);
+    if (removed.error) {
+      await bucket.remove([toPath]);
+      throw new Error(`Local Storage source removal failed: ${removed.error.message}`);
+    }
+    return;
+  }
+  const { error } = await bucket.move(fromPath, toPath);
   if (error) throw new Error(`Supabase Storage move failed: ${error.message}`);
 }
 
