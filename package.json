@@ -119,7 +119,10 @@
     "web-push": "^3.6.7",
     "z-ai-web-dev-sdk": "^0.0.18",
     "zod": "^4.6.7",
-    "zustand": "^5.0.6"
+    "zustand": "^5.0.6",
+    "@openuidev/react-headless": "0.20.3",
+    "@openuidev/react-lang": "1.2.1",
+    "@openuidev/react-ui": "0.20.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
