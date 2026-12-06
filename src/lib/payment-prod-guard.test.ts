@@ -137,6 +137,7 @@ describe("P1.1 payment guard: production + stub configuration", () => {
 
   it("повторная оплата после отмены — новое поколение Idempotence-Key (P1.1)", async () => {
     vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PAYMENT_MODE", "YOOKASSA");
     vi.stubEnv("YOOKASSA_SHOP_ID", "real-shop-1");
     vi.stubEnv("YOOKASSA_SECRET_KEY", "live_test_fixture_not_a_real_secret");
     vi.resetModules();
