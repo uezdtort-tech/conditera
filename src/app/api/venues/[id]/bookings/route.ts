@@ -228,6 +228,12 @@ export async function POST(
     if (insertErr) {
       // The PostgreSQL exclusion constraint is authoritative when two requests
       // pass the friendly pre-check concurrently.
+      if (insertErr.code === "40P01") {
+        return NextResponse.json(
+          { error: "Площадка сейчас бронируется другим клиентом. Обновите расписание и повторите попытку.", code: "VENUE_SLOT_BUSY_RETRY" },
+          { status: 409 }
+        );
+      }
       if (insertErr.code === "23P01") {
         return NextResponse.json(
           { error: "Это время уже занято — выберите другой интервал", code: "VENUE_SLOT_UNAVAILABLE" },
