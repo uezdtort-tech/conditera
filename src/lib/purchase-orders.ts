@@ -687,7 +687,7 @@ export async function transitionPurchaseOrder(
           // Поставщик не может исполнить полностью — освобождаем разницу.
           const upd = await client.query(
             `UPDATE supplier_products
-                SET reserved_quantity = GREATEST(reserved_quantity - $2, 0), updated_at = NOW()
+                SET reserved_quantity = reserved_quantity - $2, updated_at = NOW()
               WHERE id = (
                 SELECT product_id FROM purchase_order_items WHERE id = $1
               ) RETURNING id`,
