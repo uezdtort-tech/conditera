@@ -10,6 +10,20 @@ import { toast } from "sonner";
 
 type Widget = { key: string; title: string; description: string };
 type Suggestion = Widget & { reason: string };
+
+const REASON_LABELS: Record<string, string> = {
+  catalog_cakes: "вы часто просматривали торты",
+  cake_design: "вы неоднократно обсуждали оформление и декор",
+  event_planning: "вы несколько раз планировали событие",
+  gift_ideas: "вы возвращались к поиску идей подарков",
+  important_dates: "вы интересовались важными датами",
+  family_event: "вы планировали семейные события",
+  celebration: "вы обсуждали организацию праздника",
+  budget: "вы неоднократно обсуждали бюджет",
+  pricing: "вы часто рассчитывали стоимость",
+  production: "вы возвращались к вопросам производства",
+  ingredients: "вы интересовались ингредиентами",
+};
 type AdaptiveState = {
   profile: { personalizationEnabled: boolean; widgets: Widget[] };
   suggestions: Suggestion[];
@@ -173,6 +187,7 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
                     <div key={suggestion.key} className="rounded-xl border border-primary/15 bg-background p-4">
                       <p className="text-sm font-semibold">{suggestion.title}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{suggestion.description}</p>
+                      <p className="mt-2 text-[11px] text-primary/80">Предложено, потому что {REASON_LABELS[suggestion.reason] || "этот инструмент может быть полезен"}.</p>
                       <Button size="sm" variant="outline" className="mt-3" disabled={pending === "accept_suggestion" + suggestion.key} onClick={() => void mutate("accept_suggestion", { widget: suggestion.key })}>
                         <Plus className="mr-1 h-3.5 w-3.5" /> Добавить
                       </Button>
