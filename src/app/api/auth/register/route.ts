@@ -108,6 +108,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       consentMarketing = false,
     } = body;
 
+    // Keep the first DaData result and persist it after the profile is created;
+    // do not spend a second API request or create duplicate verification rows.
+    let registrationVerification: import("@/lib/dadata").VerificationResult | null = null;
+
     // 1.5. Валидация роли — только разрешённые для саморегистрации.
     // Нормализация: trim + uppercase — регистр/пробелы не влияют на обработку.
     // Недопустимое значение — явный отказ (400), а не тихий даунгрейд в CUSTOMER.
@@ -241,6 +245,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       try {
         const { verifyOrganization, verifyLegalInfoMatches, recordVerification } = await import("@/lib/dadata");
         const verifyResult = await verifyOrganization(legalInfo.inn);
+        registrationVerification = verifyResult;
 
         if (verifyResult.normalized) {
           const match = verifyLegalInfoMatches(
@@ -491,11 +496,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // 11. Записать успешную верификацию (если legal)
-    if (accountType === "legal" && legalInfo?.inn) {
+    if (accountType === "legal" && legalInfo?.inn && registrationVerification) {
       try {
-        const { verifyOrganization, recordVerification } = await import("@/lib/dadata");
-        const result = await verifyOrganization(legalInfo.inn);
-        await recordVerification(result, {
+        const { recordVerification } = await import("@/lib/dadata");
+        await recordVerification(registrationVerification, {
           userId,
           trigger: "REGISTRATION",
         });
