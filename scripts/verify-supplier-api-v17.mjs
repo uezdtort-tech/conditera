@@ -189,6 +189,23 @@ async function main() {
   check("товар создан (draft)", r.status === 200 && r.json?.item?.status === "draft", JSON.stringify(r.json).slice(0, 150));
   const productId = r.json?.item?.id;
 
+  // Начальный физический остаток обязан иметь парное движение IN.
+  const openingMovement = await seedPool.query(
+    `SELECT quantity FROM supplier_product_movements
+      WHERE product_id = $1 AND supplier_id = $2 AND type = 'IN'
+        AND reason = 'Начальный остаток'`,
+    [productId, sup.userId ?? sup.user?.id]
+  ).catch(async () => seedPool.query(
+    `SELECT quantity FROM supplier_product_movements
+      WHERE product_id = $1 AND type = 'IN' AND reason = 'Начальный остаток'`,
+    [productId]
+  ));
+  check(
+    "начальный остаток зафиксирован движением IN в журнале",
+    openingMovement.rows.length === 1 && Number(openingMovement.rows[0].quantity) === 10,
+    JSON.stringify(openingMovement.rows)
+  );
+
   // Публикация до одобрения была бы 403 — поставщик уже approved.
   r = await sup.csrf("/api/supplier/warehouse", { method: "PATCH", body: { id: productId, action: "publish" } });
   check("публикация → published", r.status === 200 && r.json?.item?.status === "published", JSON.stringify(r.json).slice(0, 120));
