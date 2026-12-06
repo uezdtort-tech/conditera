@@ -72,7 +72,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
       label: "заказ принят",
       event: "order.accepted",
       notification: "ORDER_CONFIRMED",
-      notify: ["customer"],
+      notify: ["customer", "confectioner"],
     },
     {
       to: "CANCELLED",
@@ -110,7 +110,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
       label: "производство начато",
       event: "order.production_started",
       notification: "ORDER_IN_PRODUCTION",
-      notify: ["customer"],
+      notify: ["customer", "confectioner"],
     },
     {
       to: "CANCELLED",
@@ -128,7 +128,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
       label: "заказ готов",
       event: "order.ready",
       notification: "ORDER_READY",
-      notify: ["customer"],
+      notify: ["customer", "confectioner"],
     },
     {
       to: "CANCELLED",
