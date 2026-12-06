@@ -91,6 +91,11 @@ describe("cron status endpoint authorization and durable run logging", () => {
     expect(response.status).toBe(400);
     expect(mocks.state.inserted).toBeNull();
   });
+  it("rejects fractional delivery counters", async () => {
+    const response = await POST(request("POST", { workflow: "digest", status: "success", sent: 1.5 }, "cron-test-secret"));
+    expect(response.status).toBe(400);
+    expect(mocks.state.inserted).toBeNull();
+  });
   it("appends an independent run record", async () => {
     const response = await POST(request("POST", { workflow: "backup", status: "success", duration: 10, sent: 2 }, "cron-test-secret"));
     expect(response.status).toBe(201);
