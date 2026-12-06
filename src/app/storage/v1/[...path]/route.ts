@@ -152,12 +152,71 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
           return NextResponse.json({ code: "UNAUTHORIZED", message: "Auth required for non-public objects" }, { status: 401 });
         }
       }
-      const data = await fs.readFile(/* turbopackIgnore: true */ absPath);
+      let data: Buffer;
+      try {
+        data = await fs.readFile(/* turbopackIgnore: true */ absPath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+          return NextResponse.json({ code: "NOT_FOUND", message: "Object not found" }, { status: 404 });
+        }
+        throw error;
+      }
       const ext = path.extname(absPath).toLowerCase();
       const mime = MIME[ext] || "application/octet-stream";
-      return new NextResponse(isPublicRead || req.method === "GET" ? new Uint8Array(data) : null, {
+      const baseHeaders = {
+        "Content-Type": mime,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=3600",
+      };
+
+      if (req.method === "GET") {
+        const rangeHeader = req.headers.get("range");
+        if (rangeHeader) {
+          const match = /^bytes=(\\d*)-(\\d*)$/.exec(rangeHeader);
+          if (!match || rangeHeader.includes(",")) {
+            return new NextResponse(null, {
+              status: 416,
+              headers: { ...baseHeaders, "Content-Range": `bytes */${data.length}` },
+            });
+          }
+          const [, startRaw, endRaw] = match;
+          let start: number;
+          let end: number;
+          if (startRaw === "") {
+            const suffixLength = Number.parseInt(endRaw, 10);
+            if (!Number.isFinite(suffixLength) || suffixLength <= 0 || data.length === 0) {
+              return new NextResponse(null, {
+                status: 416,
+                headers: { ...baseHeaders, "Content-Range": `bytes */${data.length}` },
+              });
+            }
+            start = Math.max(0, data.length - suffixLength);
+            end = data.length - 1;
+          } else {
+            start = Number.parseInt(startRaw, 10);
+            end = endRaw === "" ? data.length - 1 : Math.min(Number.parseInt(endRaw, 10), data.length - 1);
+          }
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= data.length || start > end) {
+            return new NextResponse(null, {
+              status: 416,
+              headers: { ...baseHeaders, "Content-Range": `bytes */${data.length}` },
+            });
+          }
+          const partial = data.subarray(start, end + 1);
+          return new NextResponse(new Uint8Array(partial), {
+            status: 206,
+            headers: {
+              ...baseHeaders,
+              "Content-Length": String(partial.length),
+              "Content-Range": `bytes ${start}-${end}/${data.length}`,
+            },
+          });
+        }
+      }
+
+      return new NextResponse(req.method === "GET" ? new Uint8Array(data) : null, {
         status: 200,
-        headers: { "Content-Type": mime, "Content-Length": String(data.length), "Cache-Control": "public, max-age=3600" },
+        headers: { ...baseHeaders, "Content-Length": String(data.length) },
       });
     }
 
