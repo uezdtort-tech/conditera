@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { OpenUIAssistant } from "./openui-assistant";
 
 export const metadata = {
@@ -5,6 +6,6 @@ export const metadata = {
   description: "Диалоговый интерфейс для подбора изделий и подготовки пожеланий к заказу.",
 };
 
-export default function AssistantStudioPage(): React.JSX.Element {
+export default function AssistantStudioPage(): JSX.Element {
   return <OpenUIAssistant />;
 }
