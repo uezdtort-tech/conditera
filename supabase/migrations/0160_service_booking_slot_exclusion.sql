@@ -137,6 +137,48 @@ ALTER TABLE public.service_booking_resource_reservations
   )
   WHERE (status IN ('pending', 'confirmed'));
 
+-- Resource assignments are immutable while a service has active bookings.
+CREATE OR REPLACE FUNCTION public.guard_service_product_resource_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+BEGIN
+  IF NEW.booking_resource_key IS DISTINCT FROM OLD.booking_resource_key
+     OR NEW.booking_resource_keys IS DISTINCT FROM OLD.booking_resource_keys THEN
+    IF EXISTS (
+      SELECT 1 FROM public.service_bookings
+       WHERE service_product_id = OLD.id
+         AND status IN ('pending', 'confirmed')
+    ) THEN
+      RAISE EXCEPTION 'cannot change service resources while active bookings exist'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_guard_service_product_resource_change ON public.service_products;
+CREATE TRIGGER trg_guard_service_product_resource_change
+  BEFORE UPDATE OF booking_resource_key, booking_resource_keys
+  ON public.service_products
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_service_product_resource_change();
+
+-- Service bookings are read through authenticated API routes; all writes use
+-- service_role so callers cannot bypass slot validation or status transitions.
+ALTER TABLE public.service_bookings ENABLE ROW LEVEL SECURITY;
+REVOKE INSERT, UPDATE, DELETE ON public.service_bookings FROM anon, authenticated;
+GRANT SELECT ON public.service_bookings TO authenticated;
+GRANT ALL ON public.service_bookings TO service_role;
+DROP POLICY IF EXISTS service_bookings_select_participants ON public.service_bookings;
+CREATE POLICY service_bookings_select_participants
+  ON public.service_bookings
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR provider_id = auth.uid());
+
 CREATE OR REPLACE FUNCTION public.set_service_booking_slot()
 RETURNS TRIGGER
 LANGUAGE plpgsql
