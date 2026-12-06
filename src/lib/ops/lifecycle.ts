@@ -91,7 +91,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
       label: "заказ принят",
       event: "order.accepted",
       notification: "ORDER_ACCEPTED",
-      notify: ["customer"],
+      notify: ["customer", "confectioner"],
     },
     {
       to: "CANCELLED",
@@ -146,7 +146,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
       label: "передан в доставку",
       event: "order.delivery_started",
       notification: "ORDER_OUT_FOR_DELIVERY",
-      notify: ["customer"],
+      notify: ["customer", "confectioner"],
     },
     {
       // Самовывоз: подтверждение передачи клиенту (ТЗ §36 handoff)
@@ -155,7 +155,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
       label: "передан клиенту",
       event: "order.handed_off",
       notification: "ORDER_DELIVERED",
-      notify: ["customer"],
+      notify: ["customer", "confectioner"],
     },
     {
       to: "CANCELLED",
