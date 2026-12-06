@@ -459,6 +459,7 @@ export const LEGAL_TYPES: Record<
   string,
   { label: string; shortLabel: string; needsKpp: boolean; innLength: number; ogrnLength: number }
 > = {
+  SELF_EMPLOYED: { label: "Самозанятый (НПД)", shortLabel: "НПД", needsKpp: false, innLength: 12, ogrnLength: 0 },
   IP: { label: "Индивидуальный предприниматель (ИП)", shortLabel: "ИП", needsKpp: false, innLength: 12, ogrnLength: 15 },
   OOO: { label: "Общество с ограниченной ответственностью (ООО)", shortLabel: "ООО", needsKpp: true, innLength: 10, ogrnLength: 13 },
   PAO: { label: "Публичное акционерное общество (ПАО)", shortLabel: "ПАО", needsKpp: true, innLength: 10, ogrnLength: 13 },
