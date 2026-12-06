@@ -115,6 +115,54 @@ export async function POST(request: NextRequest): Promise<Response> {
 }
 
 async function processApplicationEvent(event: DomainEvent): Promise<void> {
+  if (event.event_type === "order.payment_status_changed") {
+    const orderId = typeof event.payload.orderId === "string"
+      ? event.payload.orderId
+      : event.aggregate_id;
+    const { data: order, error } = await supabaseAdmin
+      .from("orders")
+      .select("id,number,user_id,customer_id,confectioner_id,total")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (error) throw new Error(`Payment event order lookup failed: ${error.message}`);
+    if (!order) throw new Error("Payment event references a missing order");
+
+    const paymentStatus = typeof event.payload.paymentStatus === "string"
+      ? event.payload.paymentStatus
+      : event.payload.status;
+    const orderNumber = String(order.number || order.id.slice(0, 8));
+    const amount = Number(order.total || event.payload.amount || 0);
+
+    if (paymentStatus === "escrow" || paymentStatus === "succeeded" || paymentStatus === "released") {
+      const recipients = [
+        { userId: order.user_id || order.customer_id, dedupKey: `order-paid:${order.id}` },
+        { userId: order.confectioner_id, dedupKey: `order-paid-cf:${order.id}` },
+      ];
+      for (const recipient of recipients) {
+        if (!recipient.userId) continue;
+        await sendNotification({
+          userId: recipient.userId,
+          template: "PAYMENT_SUCCEEDED",
+          vars: { amount, orderNumber },
+          metadata: { orderId: order.id, domainEventId: event.id },
+          dedupKey: recipient.dedupKey,
+        });
+      }
+    } else if (paymentStatus === "failed") {
+      const userId = order.user_id || order.customer_id;
+      if (userId) {
+        await sendNotification({
+          userId,
+          template: "PAYMENT_FAILED",
+          vars: { orderNumber },
+          metadata: { orderId: order.id, domainEventId: event.id },
+          dedupKey: `payment-failed:${order.id}`,
+        });
+      }
+    }
+    return;
+  }
+
   if (event.event_type === "order.status_changed") {
     const orderId = typeof event.payload.orderId === "string"
       ? event.payload.orderId
