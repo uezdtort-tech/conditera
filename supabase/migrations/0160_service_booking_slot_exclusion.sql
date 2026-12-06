@@ -100,10 +100,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_booking_resource_reservat
 -- Backfill the internal reservation ledger from existing bookings.
 INSERT INTO public.service_booking_resource_reservations
   (booking_id, provider_id, resource_key, slot_start_at, slot_end_at, status)
-SELECT booking.id, booking.provider_id, resource_key,
+SELECT booking.id, booking.provider_id, resources.resource_key,
        booking.slot_start_at, booking.slot_end_at, booking.status
   FROM public.service_bookings booking
- CROSS JOIN LATERAL unnest(booking.resource_keys) AS resource_key
+ CROSS JOIN LATERAL (SELECT DISTINCT unnest(booking.resource_keys) AS resource_key) resources
  WHERE booking.provider_id IS NOT NULL
 ON CONFLICT (booking_id, resource_key) DO NOTHING;
 
@@ -140,7 +140,9 @@ ALTER TABLE public.service_booking_resource_reservations
 CREATE OR REPLACE FUNCTION public.set_service_booking_slot()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $$
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
 DECLARE
   parsed_start TIME;
   parsed_end TIME;
@@ -220,7 +222,9 @@ $$;
 CREATE OR REPLACE FUNCTION public.sync_service_booking_resource_reservations()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $$
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
 BEGIN
   DELETE FROM public.service_booking_resource_reservations
    WHERE booking_id = NEW.id;
