@@ -31,12 +31,6 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const base = (process.env.N8N_WEBHOOK_BASE_URL || "").trim().replace(/\/+$/, "");
   const secret = (process.env.N8N_WEBHOOK_SECRET || "").trim();
-  if (!base || !secret) {
-    return NextResponse.json(
-      { error: "N8N delivery is not configured; no events were claimed", code: "N8N_NOT_CONFIGURED" },
-      { status: 503 }
-    );
-  }
 
   const body = await request.json().catch(() => ({})) as { limit?: unknown };
   const limit = typeof body.limit === "number" && Number.isInteger(body.limit)
@@ -74,6 +68,9 @@ export async function POST(request: NextRequest): Promise<Response> {
       // orchestration. PostgreSQL remains the authority for every decision.
       await processApplicationEvent(event);
 
+      if (!base || !secret) {
+        throw new Error("N8N delivery is not configured; application side effects were persisted");
+      }
       const response = await fetch(`${base}/conditera-${event.event_type}`, {
         method: "POST",
         headers: {
@@ -115,6 +112,48 @@ export async function POST(request: NextRequest): Promise<Response> {
 }
 
 async function processApplicationEvent(event: DomainEvent): Promise<void> {
+  if (event.event_type === "order.status_changed") {
+    const orderId = typeof event.payload.orderId === "string"
+      ? event.payload.orderId
+      : event.aggregate_id;
+    const { data: order, error } = await supabaseAdmin
+      .from("orders")
+      .select("id,number,user_id,confectioner_id,status,delivery_type")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (error) throw new Error(`Order lookup failed: ${error.message}`);
+    if (!order) throw new Error("Order event references a missing order");
+
+    const templateByStatus: Record<string, "ORDER_CONFIRMED" | "ORDER_IN_PRODUCTION" | "ORDER_READY" | "ORDER_OUT_FOR_DELIVERY" | "ORDER_DELIVERED" | "ORDER_RECEIVED" | "ORDER_CANCELLED"> = {
+      CONFIRMED: "ORDER_CONFIRMED",
+      PREPARING: "ORDER_IN_PRODUCTION",
+      READY: "ORDER_READY",
+      IN_DELIVERY: "ORDER_OUT_FOR_DELIVERY",
+      DELIVERED: "ORDER_DELIVERED",
+      COMPLETED: "ORDER_RECEIVED",
+      CANCELLED: "ORDER_CANCELLED",
+    };
+    const template = templateByStatus[order.status];
+    if (!template) return;
+
+    const recipients = [order.user_id, order.confectioner_id].filter(
+      (userId): userId is string => typeof userId === "string" && userId.length > 0
+    );
+    for (const userId of [...new Set(recipients)]) {
+      await sendNotification({
+        userId,
+        template,
+        vars: {
+          orderNumber: String(order.number || order.id.slice(0, 8)),
+          pickupOrDelivery: order.delivery_type === "pickup" || order.delivery_type === "self_pickup" ? "pickup" : "delivery",
+        },
+        metadata: { orderId: order.id, domainEventId: event.id },
+        dedupKey: `order-status:${event.id}:${userId}`,
+      });
+    }
+    return;
+  }
+
   if (event.event_type !== "inventory.movement_recorded") return;
 
   const itemId = typeof event.payload.itemId === "string" ? event.payload.itemId : null;
