@@ -123,6 +123,21 @@ export function AdaptiveWorkspace({ role }: { role: "CUSTOMER" | "CONFECTIONER" 
               <ShieldCheck className="h-4 w-4" />
               Персонализация включена · сигналов за 30 дней: {state.signals.trackedInLast30Days}
             </div>
+            {state.signals.trackedInLast30Days > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 px-2 text-xs text-muted-foreground"
+                disabled={pending === "clear_history"}
+                onClick={() => {
+                  if (window.confirm("Удалить сохранённую историю интересов? Это действие нельзя отменить.")) {
+                    void mutate("clear_history");
+                  }
+                }}
+              >
+                Очистить историю интересов
+              </Button>
+            )}
 
             {state.profile.widgets.length > 0 && (
               <section>
