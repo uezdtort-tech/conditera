@@ -16,13 +16,14 @@ function check(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
 }
 
-async function createService(providerId, title, resourceKey) {
+async function createService(providerId, title, resourceKeys) {
+  const keys = [...new Set(resourceKeys)];
   const result = await setup.query(
     `INSERT INTO public.service_products
-       (provider_id, title, category, price_type, price, booking_resource_key, is_active)
-     VALUES ($1::uuid, $2, 'animator_show', 'per_hour', 100000, $3, TRUE)
+       (provider_id, title, category, price_type, price, booking_resource_key, booking_resource_keys, is_active)
+     VALUES ($1::uuid, $2, 'animator_show', 'per_hour', 100000, $3, $4::text[], TRUE)
      RETURNING id::text`,
-    [providerId, title, resourceKey]
+    [providerId, title, keys[0] ?? null, keys]
   );
   createdProducts.push(result.rows[0].id);
   return result.rows[0].id;
@@ -61,12 +62,14 @@ async function main() {
   const sharedKey = `acc-resource-shared-${runId}`;
   const independentKeyA = `acc-resource-a-${runId}`;
   const independentKeyB = `acc-resource-b-${runId}`;
-  const sharedA = await createService(providerId, `ACC booking shared A ${runId}`, sharedKey);
-  const sharedB = await createService(providerId, `ACC booking shared B ${runId}`, sharedKey);
-  const independentA = await createService(providerId, `ACC booking independent A ${runId}`, independentKeyA);
-  const independentB = await createService(providerId, `ACC booking independent B ${runId}`, independentKeyB);
-  const adjacent = await createService(providerId, `ACC booking adjacent ${runId}`, `acc-resource-adjacent-${runId}`);
-  const fullDay = await createService(providerId, `ACC booking full day ${runId}`, `acc-resource-full-day-${runId}`);
+  const sharedA = await createService(providerId, `ACC booking shared A ${runId}`, [sharedKey, `game-room-a-${runId}`]);
+  const sharedB = await createService(providerId, `ACC booking shared B ${runId}`, [sharedKey, `game-room-b-${runId}`]);
+  const roomA = await createService(providerId, `ACC booking room A ${runId}`, [`shared-room-${runId}`, `animator-a-${runId}`]);
+  const roomB = await createService(providerId, `ACC booking room B ${runId}`, [`shared-room-${runId}`, `projector-b-${runId}`]);
+  const independentA = await createService(providerId, `ACC booking independent A ${runId}`, [independentKeyA]);
+  const independentB = await createService(providerId, `ACC booking independent B ${runId}`, [independentKeyB]);
+  const adjacent = await createService(providerId, `ACC booking adjacent ${runId}`, [`acc-resource-adjacent-${runId}`]);
+  const fullDay = await createService(providerId, `ACC booking full day ${runId}`, [`acc-resource-full-day-${runId}`]);
 
   // Same provider + same shared resource + overlapping time, on independent DB connections.
   const race = await Promise.all([
@@ -77,6 +80,15 @@ async function main() {
   const raceConflicts = race.filter((result) => !result.ok && result.code === "23P01");
   check("одна общая игровая зона/команда не бронируется дважды параллельно", raceSuccess.length === 1 && raceConflicts.length === 1,
     `success=${raceSuccess.length}, exclusion_conflicts=${raceConflicts.length}, errors=${race.filter(x=>!x.ok).map(x=>x.code).join(",")}`);
+
+  const sharedRoom = await Promise.all([
+    createBooking(roomA, providerId, bookingDate, "13:00", "15:00", "room-a"),
+    createBooking(roomB, providerId, bookingDate, "13:30", "14:30", "room-b"),
+  ]);
+  check("общий зал блокирует бронь даже при разных аниматорах и оборудовании",
+    sharedRoom.filter((result) => result.ok).length === 1 &&
+    sharedRoom.filter((result) => !result.ok && result.code === "23P01").length === 1,
+    sharedRoom.map((result) => result.ok ? "ok" : result.code).join(","));
 
   // Different resources belonging to the same agency may operate in parallel.
   const independent = await Promise.all([
@@ -101,12 +113,13 @@ async function main() {
     `full_day=${fullDayResult.ok}, timed=${blockedByFullDay.ok ? "unexpected success" : blockedByFullDay.code}`);
 
   const resourceRows = await setup.query(
-    `SELECT count(DISTINCT resource_key)::int AS count
-       FROM public.service_bookings
-      WHERE comment LIKE $1`,
+    `SELECT count(DISTINCT reservation.resource_key)::int AS count
+       FROM public.service_booking_resource_reservations reservation
+       JOIN public.service_bookings booking ON booking.id = reservation.booking_id
+      WHERE booking.comment LIKE $1`,
     [`booking-slot-verify:${runId}:%`]
   );
-  check("ресурсный ключ фиксируется триггером БД", Number(resourceRows.rows[0]?.count) >= 4,
+  check("ресурсный ключ фиксируется триггером БД", Number(resourceRows.rows[0]?.count) >= 7,
     `distinct resources=${resourceRows.rows[0]?.count}`);
 
   const failed = checks.filter((item) => !item.ok);
