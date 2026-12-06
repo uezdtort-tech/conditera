@@ -133,7 +133,8 @@ async function processApplicationEvent(event: DomainEvent): Promise<void> {
       COMPLETED: "ORDER_RECEIVED",
       CANCELLED: "ORDER_CANCELLED",
     };
-    const template = templateByStatus[order.status];
+    const eventStatus = typeof event.payload.status === "string" ? event.payload.status : order.status;
+    const template = templateByStatus[eventStatus];
     if (!template) return;
 
     const recipients = [order.user_id, order.confectioner_id].filter(
