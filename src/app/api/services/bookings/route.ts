@@ -152,6 +152,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .single();
 
     if (insertErr || !booking) {
+      if (insertErr?.code === "40P01") {
+        return NextResponse.json({
+          error: "Ресурс одновременно бронируется другим клиентом. Обновите расписание и повторите попытку.",
+          code: "BOOKING_RESOURCE_BUSY_RETRY",
+        }, { status: 409 });
+      }
       if (insertErr?.code === "23P01") {
         return NextResponse.json({
           error: "Этот исполнитель или игровой ресурс уже занят на выбранное время",
