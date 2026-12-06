@@ -172,7 +172,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       if (req.method === "GET") {
         const rangeHeader = req.headers.get("range");
         if (rangeHeader) {
-          const match = /^bytes=(\\d*)-(\\d*)$/.exec(rangeHeader);
+          const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
           if (!match || rangeHeader.includes(",")) {
             return new NextResponse(null, {
               status: 416,
