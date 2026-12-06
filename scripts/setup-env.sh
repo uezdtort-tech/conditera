@@ -270,6 +270,21 @@ if [ "$MODE" = "prod" ]; then
   set_env_value SMTP_SECURE "$SMTP_SECURE_VALUE"
 fi
 
+# DaData: бесплатные подсказки адресов и поиск организаций по ИНН.
+# API key нужен для suggest/address, suggest/party и findById/party.
+# Значение вводится скрыто и сохраняется только в локальный .env-файл.
+echo ""
+info "DaData — адреса доставки и проверка реквизитов ИП/ООО (бесплатный лимит)"
+echo "  В бесплатном режиме используются подсказки и поиск по ИНН; Cleaner/стандартизация не вызывается."
+DADATA_TOKEN=$(ask_secret_value "DaData API key (Enter=оставить текущее/пропустить)" "DADATA_API_KEY" "")
+if [ -n "$DADATA_TOKEN" ]; then
+  set_env_value DADATA_API_KEY "$DADATA_TOKEN"
+  log "DADATA_API_KEY = [hidden]"
+fi
+if [ -n "${EXISTING_VALUES[DADATA_SECRET_KEY]:-}" ]; then
+  info "Существующий DADATA_SECRET_KEY сохранён; платные Cleaner-запросы не включаются."
+fi
+
 # Платёжный контур: режим STUB оставляет сайт и оформление заказов доступными,
 # но не подтверждает оплату и не списывает деньги. Настройка YooKassa — отдельный
 # этап обновления; установщик не запрашивает и не сохраняет платёжные секреты.
