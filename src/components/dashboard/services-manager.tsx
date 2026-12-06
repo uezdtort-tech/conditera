@@ -52,6 +52,7 @@ interface ServiceRow {
   age_min: number | null;
   age_max: number | null;
   city: string | null;
+  booking_resource_key: string | null;
   service_format: string;
   images: string[] | null;
   tags: string[] | null;
@@ -74,6 +75,7 @@ interface FormState {
   ageMin: string;
   ageMax: string;
   city: string;
+  bookingResourceKey: string;
   serviceFormat: string;
   includes: string;
   tags: string;
@@ -93,6 +95,7 @@ const EMPTY_FORM: FormState = {
   ageMin: "",
   ageMax: "",
   city: "",
+  bookingResourceKey: "",
   serviceFormat: "travel",
   includes: "",
   tags: "",
@@ -182,6 +185,7 @@ export function ServicesManager() {
       ageMin: s.age_min != null ? String(s.age_min) : "",
       ageMax: s.age_max != null ? String(s.age_max) : "",
       city: s.city || "",
+      bookingResourceKey: s.booking_resource_key || "",
       serviceFormat: s.service_format || "travel",
       includes: (s.includes || []).join(", "),
       tags: (s.tags || []).join(", "),
@@ -204,6 +208,7 @@ export function ServicesManager() {
     age_min: form.ageMin ? Number(form.ageMin) : null,
     age_max: form.ageMax ? Number(form.ageMax) : null,
     city: form.city.trim() || null,
+    booking_resource_key: form.bookingResourceKey.trim() || null,
     service_format: form.serviceFormat,
     includes: form.includes.split(",").map((s) => s.trim()).filter(Boolean),
     tags: form.tags.split(",").map((s) => s.trim()).filter(Boolean),
@@ -566,6 +571,20 @@ export function ServicesManager() {
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
                 placeholder="Москва"
               />
+            </div>
+
+            <div>
+              <Label htmlFor="svc-booking-resource">Общий ресурс для бронирования</Label>
+              <Input
+                id="svc-booking-resource"
+                value={form.bookingResourceKey}
+                onChange={(e) => setForm({ ...form, bookingResourceKey: e.target.value })}
+                placeholder="Например: аниматор-команда-1 или игровая-зона-2"
+                maxLength={120}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Оставьте пустым, если услуга использует собственный ресурс. Одинаковый ключ у нескольких объявлений означает, что они делят одного исполнителя, зал или оборудование и не могут бронироваться одновременно.
+              </p>
             </div>
 
             <div>
