@@ -139,11 +139,17 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     }
   }
 
+  // Разбираем юридические данные до выбора провайдера: taxMode=NPD может
+  // быть задан раньше заполнения legalInfo, поэтому отсутствие объекта не должно
+  // приводить к обращению к неинициализированной переменной или к автоодобрению.
+  const legal = coerceLegalInfo(confRow.legalInfo);
+
   // Самозанятые подтверждаются исключительно ФНС, а не DaData.
   // NPD — отдельный legalStatus/taxMode; PHYSICAL без НПД остаётся на ручной модерации.
-  const isNpd = legal.status === "NPD" || confRow.taxMode === "NPD" || legal.type === "SELF_EMPLOYED";
+  const isNpd = legal?.status === "NPD" || confRow.taxMode === "NPD" || legal?.type === "SELF_EMPLOYED";
   if (isNpd) {
-    if (!legal.inn) {
+    const npdInn = legal?.inn;
+    if (!npdInn) {
       return { autoApproved: false, reason: "Для подтверждения НПД укажите 12-значный ИНН", confectionerId, verificationStatus };
     }
 
@@ -153,7 +159,7 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
     }
 
     try {
-      const npd = await checkNpdStatus(legal.inn);
+      const npd = await checkNpdStatus(npdInn);
       const { error: auditError } = await supabaseAdmin.from("npd_status_checks").insert({
         user_id: confRow.userId,
         inn: npd.inn,
@@ -195,7 +201,6 @@ export async function tryAutoApprove(confectionerId: string): Promise<AutoApprov
   }
 
   // Проверка юр.статуса — авто-approve только для ИП и ООО
-  const legal = coerceLegalInfo(confRow.legalInfo);
   if (!legal) {
     return {
       autoApproved: false,
