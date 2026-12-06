@@ -92,6 +92,7 @@ function makeBuilder(table: string): unknown {
 }
 
 vi.mock("@/lib/supabase/admin", () => ({
+  isAdminConfigured: () => false,
   supabaseAdmin: {
     from: (table: string) => makeBuilder(table),
   },
