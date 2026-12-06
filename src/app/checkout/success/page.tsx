@@ -100,6 +100,7 @@ function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId") || "";
   const isDemo = searchParams.get("demo") === "true";
+  const isPaymentUpdateMode = searchParams.get("paymentMode") === "stub";
 
   const [order, setOrder] = useState<SuccessOrder | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -249,12 +250,17 @@ function CheckoutSuccessContent() {
                 {PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}
               </span>
             </p>
-            {isDemo && !paid && (
-              <p className="text-xs text-muted-foreground mt-2">
-                Демо-режим: платёжный шлюз не настроен. Оплатить можно позже из этого окна или
-                личного кабинета.
+            {isPaymentUpdateMode && !paid ? (
+              <p className="mt-3 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+                Сайт работает в режиме обновления платёжного модуля. Заказ сохранён и ожидает оплаты.
+                Сейчас деньги не списываются. После включения онлайн-оплаты возможность оплатить
+                заказ появится в личном кабинете.
               </p>
-            )}
+            ) : isDemo && !paid ? (
+              <p className="text-xs text-muted-foreground mt-2">
+                Демо-режим: заказ сохранён и ожидает оплаты.
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -339,7 +345,7 @@ function CheckoutSuccessContent() {
 
         {/* Действия */}
         <div className="flex flex-col sm:flex-row gap-2 pt-2">
-          {paymentPending && (
+          {paymentPending && !isPaymentUpdateMode && (
             <Button onClick={handlePay} disabled={paying} className="flex-1">
               {paying ? (
                 <Loader2 className="h-4 w-4 mr-1 animate-spin" />
