@@ -83,6 +83,10 @@ export async function createProductMediaAccessUrl(
   // disabled in production, so a public shim URL is safe only in that isolated
   // environment. Real production always uses a short-lived private signed URL.
   if (isLocalSupabaseShimAllowed()) {
+    const probe = await bucket.download(storagePath);
+    if (probe.error || !probe.data) {
+      throw new Error(`Local Storage object not found: ${probe.error?.message ?? storagePath}`);
+    }
     const { data } = bucket.getPublicUrl(storagePath);
     if (!data?.publicUrl) throw new Error("Local Storage shim returned an empty URL");
     return data.publicUrl;
