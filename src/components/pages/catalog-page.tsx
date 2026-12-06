@@ -64,7 +64,7 @@ export function CatalogPage() {
   const confectioners = useAppStore((s) => s.confectioners);
   const nav = useAppStore((s) => s.nav);
   const userCity = useAppStore((s) => s.userCity);
-  const searchCities = useAppStore((s) => s.searchCities);
+  const searchCities = useAppStore((s) => s.searchCities) ?? [];
 
   // ZV31-017: витрина рендерит только live-данные /api/products.
   // Mock-товары из store больше не показываются (demo-escape-hatch —
