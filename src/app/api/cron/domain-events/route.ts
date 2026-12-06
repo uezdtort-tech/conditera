@@ -31,6 +31,12 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const base = (process.env.N8N_WEBHOOK_BASE_URL || "").trim().replace(/\/+$/, "");
   const secret = (process.env.N8N_WEBHOOK_SECRET || "").trim();
+  if (!base || !secret) {
+    return NextResponse.json(
+      { error: "N8N delivery is not configured; no events were claimed", code: "N8N_NOT_CONFIGURED" },
+      { status: 503 }
+    );
+  }
 
   const body = await request.json().catch(() => ({})) as { limit?: unknown };
   const limit = typeof body.limit === "number" && Number.isInteger(body.limit)
@@ -68,9 +74,6 @@ export async function POST(request: NextRequest): Promise<Response> {
       // orchestration. PostgreSQL remains the authority for every decision.
       await processApplicationEvent(event);
 
-      if (!base || !secret) {
-        throw new Error("N8N delivery is not configured; application side effects were persisted");
-      }
       const response = await fetch(`${base}/conditera-${event.event_type}`, {
         method: "POST",
         headers: {
