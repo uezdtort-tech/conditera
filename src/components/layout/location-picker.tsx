@@ -125,7 +125,10 @@ export function LocationPicker() {
     try {
       const local = JSON.parse(localStorage.getItem("conditera_city_preferences") || "{}") as Record<string, CityPreference>;
       setCityPreferences(local);
-      useAppStore.setState({ searchCities: Object.values(local).filter((item) => item.includeInSearch).map((item) => item.city.name) });
+      useAppStore.setState({
+        searchCities: Object.values(local).filter((item) => item.includeInSearch).map((item) => item.city.name),
+        favoriteCities: Object.values(local).filter((item) => item.isFavorite).map((item) => item.city.name),
+      });
     } catch { setCityPreferences({}); }
     fetch("/api/profile/locations", { cache: "no-store" })
       .then(async (response) => response.ok ? response.json() : null)
@@ -140,7 +143,10 @@ export function LocationPicker() {
           };
         }
         setCityPreferences(saved);
-        useAppStore.setState({ searchCities: Object.values(saved).filter((item) => item.includeInSearch).map((item) => item.city.name) });
+        useAppStore.setState({
+          searchCities: Object.values(saved).filter((item) => item.includeInSearch).map((item) => item.city.name),
+          favoriteCities: Object.values(saved).filter((item) => item.isFavorite).map((item) => item.city.name),
+        });
         try { localStorage.setItem("conditera_city_preferences", JSON.stringify(saved)); } catch { /* storage optional */ }
       })
       .catch(() => undefined);
@@ -181,7 +187,10 @@ export function LocationPicker() {
       const searchCities = Object.values(updated)
         .filter((item) => item.includeInSearch)
         .map((item) => item.city.name);
-      useAppStore.setState({ searchCities });
+      const favoriteCities = Object.values(updated)
+        .filter((item) => item.isFavorite)
+        .map((item) => item.city.name);
+      useAppStore.setState({ searchCities, favoriteCities });
       try { localStorage.setItem("conditera_city_preferences", JSON.stringify(updated)); } catch { /* storage optional */ }
       return updated;
     });
