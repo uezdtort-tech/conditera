@@ -603,10 +603,9 @@ export async function sendNotification(input: SendInput): Promise<{
 
     notificationIds.push(notif.id);
 
-    if (!input.scheduledFor) {
-      // Deliver immediately
-      await deliverNotification(notif.id, channel, user);
-    }
+    // Delivery is intentionally asynchronous: the database trigger has already
+    // inserted a durable queue row in the same transaction as this notification.
+    // The authenticated worker applies retries without blocking the business request.
   }
 
   return { notificationIds };
