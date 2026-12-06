@@ -401,6 +401,7 @@ export type ServiceCategory =
   | "animator_show" // шоу-программы
   | "animator_facepaint" // аквагрим
   | "animator_quest" // квесты
+  | "game_zone" // игровые зоны и интерактивные пространства
   | "photographer" // фотограф
   | "videographer" // видеограф
   | "music" // музыканты, диджей
