@@ -49,7 +49,7 @@ function suggestionsFor(role: Role, events: Array<{ event_type: string; context_
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const user = await getUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 });
-  const role = roleFor(user.roles);
+  const role = roleFor(user.roles, request.nextUrl.searchParams.get("role"));
   if (!role) return NextResponse.json({ error: "Для этой роли адаптивное пространство пока недоступно" }, { status: 403 });
 
   const { error: seedError } = await supabaseAdmin
