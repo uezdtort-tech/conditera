@@ -173,7 +173,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const city = (formData.get("city") as string | null)?.trim();
   const phone = (formData.get("phone") as string | null)?.trim();
   const legalStatusRaw = (formData.get("legalStatus") as string | null)?.trim();
-  const inn = (formData.get("inn") as string | null)?.replace(/\\s+/g, "").trim() || "";
+  const inn = (formData.get("inn") as string | null)?.replace(/\s+/g, "").trim() || "";
   const specializationRaw = formData.get("specialization") as string | null;
   const selfPickupRaw = (formData.get("selfPickup") as string | null) ?? "true";
 
@@ -202,7 +202,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const legalStatus = legalStatusRaw as "NPD" | "IP" | "OOO" | "PHYSICAL";
 
   // Для НПД обязателен действительный 12-значный ИНН: без него ФНС не сможет подтвердить статус.
-  if (legalStatus === "NPD" && (!/^\\d{12}$/.test(inn) || !validateInnChecksum(inn))) {
+  if (legalStatus === "NPD" && (!/^\d{12}$/.test(inn) || !validateInnChecksum(inn))) {
     return NextResponse.json(
       { error: "Для самозанятого укажите корректный 12-значный ИНН", field: "inn" },
       { status: 400 }
