@@ -643,7 +643,11 @@ export function ConfectionerDashboard() {
                 <div className="space-y-3">
                   {myOrders.map((order) => {
                     const status = ORDER_STATUS_LABELS[order.status];
-                    const payment = PAYMENT_STATUS_LABELS[order.paymentStatus];
+                    const payment = order.settlementStatus === "seller_confirmed_received"
+                      ? { label: "Кондитер подтвердил получение", color: "bg-emerald-100 text-emerald-800" }
+                      : order.settlementStatus === "buyer_marked_sent"
+                        ? { label: "Покупатель отметил отправку", color: "bg-amber-100 text-amber-800" }
+                        : PAYMENT_STATUS_LABELS[order.paymentStatus];
                     return (
                       <Card
                         key={order.id}
