@@ -33,13 +33,12 @@ export const FAQ_TOPICS_EN: FaqTopicEn[] = [
     id: "payment",
     keywords: ["pay", "payment", "card", "sbp", "cash", "installment", "how to pay"],
     answer:
-      "💳 Payment methods:\n" +
-      "  • Bank card (Visa, Mastercard, MIR) — via YooKassa\n" +
-      "  • SBP — QR code payment\n" +
-      "  • Cash on delivery (not all confectioners)\n" +
-      "  • Installment: Split, Tinkoff, Sber, Alfa, VTB\n" +
-      "  • Gift certificate\n\n" +
-      "🔒 All online payments are 3-D Secure protected.",
+      "💳 At this stage, the buyer pays the confectioner directly, for example by SBP transfer.\n\n" +
+      "  1. Agree on the details with the confectioner in the order chat.\n" +
+      "  2. Transfer the agreed amount directly to the confectioner.\n" +
+      "  3. You may mark the transfer as sent in the order.\n" +
+      "  4. The confectioner manually confirms actual receipt.\n\n" +
+      "Conditera does not receive, hold, transfer or refund money. User acknowledgements are not bank verification."
     quickReplies: [
       { label: "What is escrow?", action: "faq:escrow" },
       { label: "Installment", action: "faq:installment" },
@@ -49,12 +48,8 @@ export const FAQ_TOPICS_EN: FaqTopicEn[] = [
     id: "escrow",
     keywords: ["escrow", "safe", "secure", "guarantee", "protection"],
     answer:
-      "🛡️ Escrow is an intermediate account where your money stays for 24 hours after delivery.\n\n" +
-      "How it works:\n" +
-      "  1. You pay → money goes to escrow\n" +
-      "  2. You receive and check the order\n" +
-      "  3. If all good → after 24h money goes to confectioner\n" +
-      "  4. If problem → open dispute, money stays in escrow until resolved",
+      "Conditera does not use escrow or hold funds at this stage. The buyer transfers the agreed amount directly to the confectioner.\n\n" +
+      "The buyer may mark the transfer as sent; the confectioner manually confirms actual receipt. These are user statements, not bank verification. Any refund or further settlement is handled directly between the parties."
     quickReplies: [
       { label: "Open dispute", action: "dispute:open" },
       { label: "Refund timeline", action: "faq:refund" },
@@ -82,12 +77,7 @@ export const FAQ_TOPICS_EN: FaqTopicEn[] = [
     id: "cancel_order",
     keywords: ["cancel", "refund", "stop", "don't need"],
     answer:
-      "❌ Cancellation depends on status:\n\n" +
-      "  • PENDING / CONFIRMED — full refund\n" +
-      "  • IN_PROGRESS — only with deduction for expenses\n" +
-      "  • READY / DELIVERING — cannot cancel (already cooked)\n" +
-      "  • After delivery — open dispute within 24h\n\n" +
-      "Refund: 3 business days to the same card used for payment.",
+      "❌ Cancellation is available from the order card when its current status allows it. If a transfer has already been marked as sent or received, the buyer and confectioner must agree directly on any refund or further settlement. Conditera does not move or refund money."
     quickReplies: [
       { label: "Cancel order", action: "order:cancel" },
       { label: "Contact support", action: "human:operator" },
