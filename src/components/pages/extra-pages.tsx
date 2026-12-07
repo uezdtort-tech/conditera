@@ -995,19 +995,18 @@ export function AboutPage() {
       <Card className="p-6 lg:p-8 mb-8">
         <h2 className="font-display text-xl lg:text-2xl font-bold mb-2">Тарифы для кондитеров</h2>
         <p className="text-muted-foreground mb-6">
-          Выберите подходящий тариф. Комиссия включает все платежи и услуги
-          платформы — каталог, коммуникации, согласование заказов, статусы и поддержку.
-          Смена тарифа — в любой момент в личном кабинете.
+          На первом этапе каталог и инструменты заказа доступны без комиссии с прямого перевода
+          и без автоматических списаний. Тарифные программы будут включаться отдельным этапом.
         </p>
         <div className="grid sm:grid-cols-3 gap-4">
           {Object.entries(TARIFFS).map(([key, t]) => (
             <Card key={key} className="p-5 border-2 hover:border-primary/40 hover:shadow-lg transition-all">
               <div className="font-display font-bold text-lg mb-1">{t.name}</div>
               <div className="text-3xl font-bold text-primary mb-1">
-                {Math.round(t.commission * 100)}%
+                Без комиссии
               </div>
               <div className="text-xs text-muted-foreground mb-3">
-                комиссия + {Math.round(t.yookassa * 100)}% YooKassa
+                прямой расчёт сторон — вне Conditera
               </div>
               {t.monthly > 0 && (
                 <div className="text-sm font-medium mb-3">
@@ -2597,12 +2596,9 @@ export function ForConfectionersPage() {
 
   // Income calculator
   const monthlyRevenue = calcOrders * calcAvgCheck * 4; // 4 weeks
-  const platformCommission = monthlyRevenue * TARIFFS[calcTariff].commission;
-  // Первый этап: прямой перевод между пользователями, комиссия эквайринга Conditera отсутствует.
-  const yookassaFee = 0;
-  const monthlySubscription = TARIFFS[calcTariff].monthly;
-  const taxNPD = monthlyRevenue * 0.04; // 4% NPD for individuals
-  const netIncome = monthlyRevenue - platformCommission - yookassaFee - monthlySubscription - taxNPD;
+  // Первый этап: Conditera не удерживает комиссию и не списывает подписку из заказа.
+  const taxNPD = monthlyRevenue * 0.04; // illustrative NPD estimate for an eligible seller
+  const netIncome = monthlyRevenue - taxNPD;
 
   return (
     <div className="container mx-auto px-4 py-6 lg:py-10 max-w-5xl">
@@ -2729,7 +2725,7 @@ export function ForConfectionersPage() {
                         : "border-border hover:border-primary/30"
                     }`}
                   >
-                    {TARIFFS[key].name} ({Math.round(TARIFFS[key].commission * 100)}%)
+                    {TARIFFS[key].name}
                   </button>
                 ))}
               </div>
@@ -2740,20 +2736,9 @@ export function ForConfectionersPage() {
             <div className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Выручка в месяц</div>
             <div className="text-2xl font-bold mb-4">{formatCurrency(monthlyRevenue)}</div>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Комиссия платформы</span>
-                <span className="text-red-600">−{formatCurrency(platformCommission)}</span>
+              <div className="text-xs text-muted-foreground">
+                Комиссия Conditera и автоматические списания на первом этапе не применяются.
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Комиссия платёжного провайдера Conditera</span>
-                <span className="text-red-600">−{formatCurrency(yookassaFee)}</span>
-              </div>
-              {monthlySubscription > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Подписка</span>
-                  <span className="text-red-600">−{formatCurrency(monthlySubscription)}</span>
-                </div>
-              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Налог НПД (4%)</span>
                 <span className="text-red-600">−{formatCurrency(taxNPD)}</span>
@@ -2790,7 +2775,7 @@ export function ForConfectionersPage() {
                 {Math.round(t.commission * 100)}%
               </div>
               <div className="text-xs text-muted-foreground mb-3">
-                комиссия по тарифу
+                на первом этапе плата не удерживается
               </div>
               {t.monthly > 0 && (
                 <div className="text-sm font-medium mb-3">
