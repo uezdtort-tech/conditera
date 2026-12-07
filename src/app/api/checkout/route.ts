@@ -771,16 +771,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         delivery_date: deliveryDate,
         delivery_type: deliveryType,
         notes,
-        payment_method: paymentMethod || "sbp",
-        promo_code: appliedPromoCode,
-        promo_discount: discount,
         tariff_snapshot: snapshot.tariffSnapshot,
         // Прямой расчёт сторон: комиссия Conditera с суммы заказа не удерживается.
         commission_rate_snapshot: 0,
-        legal_status_snapshot: snapshot.legalStatusSnapshot,
         metadata: {
           cart_items: cartItems.map((c) => c.id ?? c.product_id ?? "custom").slice(0, 50),
           idempotency_key: idempotencyKey ?? null,
+          // Фактическая схема orders хранит расширяемые атрибуты в metadata;
+          // не требуем отсутствующих колонок payment_method/promo/legal snapshot.
+          payment_method: paymentMethod || "sbp",
+          promo: {
+            code: appliedPromoCode,
+            discountRub: discount,
+            promoCodeId: appliedPromoId,
+            freeDelivery: promoFreeDelivery,
+          },
+          legal_status_snapshot: snapshot.legalStatusSnapshot,
           request_fingerprint: requestFingerprint,
           contact: { name, phone },
           // PR-2C: аудит привязки цен (версии цены + серверная доставка)
