@@ -180,6 +180,13 @@ async function verifyEventWithProvider(
 
 export async function POST(request: NextRequest) {
   try {
+    // Legacy YooKassa webhook выключен для этапа прямого расчёта.
+    // Явное включение возможно только отдельным решением при подключении
+    // платёжного адаптера; новые direct-settlement заказы не обрабатываются.
+    if (process.env.ENABLE_LEGACY_YOOKASSA_WEBHOOK !== "true") {
+      return NextResponse.json({ success: true, skipped: "platform_payments_disabled" });
+    }
+
     // Верификация webhook
     if (!verifyWebhook(request)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
