@@ -80,6 +80,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   useRealOrders,
+  useDirectSettlementAction,
   useCreateRefundRequest,
   useRefunds,
   type RefundRow,
@@ -123,6 +124,7 @@ export function CustomerDashboard() {
 
   // Реальные заказы (GET /api/orders). Fallback на store-заказы только если API недоступен.
   const { orders: realOrders, isStale: ordersStale } = useRealOrders();
+  const directSettlementApi = useDirectSettlementAction();
   const orders = ordersStale ? storeOrders : realOrders || storeOrders;
 
   // ZV33-4 §B6: реальный счётчик ожидающих ответа предложений (GET /api/inquiries);
@@ -716,7 +718,11 @@ export function CustomerDashboard() {
                   <div className="space-y-3">
                     {myOrders.map((order) => {
                       const status = ORDER_STATUS_LABELS[order.status];
-                      const payment = PAYMENT_STATUS_LABELS[order.paymentStatus];
+                      const payment = order.settlementStatus === "seller_confirmed_received"
+                        ? { label: "Кондитер подтвердил получение", color: "bg-emerald-100 text-emerald-800" }
+                        : order.settlementStatus === "buyer_marked_sent"
+                          ? { label: "Вы отметили отправку перевода", color: "bg-amber-100 text-amber-800" }
+                          : PAYMENT_STATUS_LABELS[order.paymentStatus];
                       return (
                         <Card
                           key={order.id}
@@ -815,10 +821,22 @@ export function CustomerDashboard() {
                             <OrderTimelineEvents orderId={order.id} />
                           </div>
                           <div className="mt-3 flex gap-2 flex-wrap">
+                            {order.paymentMethod === "sbp" &&
+                              (order.status === "PENDING" || order.status === "NEGOTIATING") &&
+                              order.settlementStatus !== "buyer_marked_sent" &&
+                              order.settlementStatus !== "seller_confirmed_received" && (
+                                <Button
+                                  size="sm"
+                                  disabled={directSettlementApi.isPending}
+                                  onClick={() => directSettlementApi.mutate({ orderId: order.id, action: "buyer_sent" })}
+                                >
+                                  Отметить, что перевод отправлен
+                                </Button>
+                              )}
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => openOrderChat(order.id)}
+                              onClick={() => openOrderChat(order.id)
                               disabled={openingChatOrderId === order.id}
                             >
                               {openingChatOrderId === order.id ? (
@@ -859,7 +877,7 @@ export function CustomerDashboard() {
                                   <AlertDialogHeader>
                                     <AlertDialogTitle>Отменить заказ {order.number}?</AlertDialogTitle>
                                     <AlertDialogDescription>
-                                      Заказ будет отменён, кондитер получит уведомление. Если заказ уже оплачен — деньги вернутся автоматически (срок зачисления зависит от банка).
+                                      Заказ будет отменён, кондитер получит уведомление. Если вы уже перевели деньги напрямую, дальнейший возврат или взаиморасчёт нужно согласовать с кондитером. Conditera не переводит деньги.
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
                                   <AlertDialogFooter>
@@ -874,10 +892,11 @@ export function CustomerDashboard() {
                                 </AlertDialogContent>
                               </AlertDialog>
                             )}
-                            {(order.paymentStatus === "escrow" ||
-                              order.paymentStatus === "released" ||
-                              order.status === "DELIVERED" ||
-                              order.status === "COMPLETED") &&
+                            {order.paymentMethod !== "sbp" &&
+                              (order.paymentStatus === "escrow" ||
+                                order.paymentStatus === "released" ||
+                                order.status === "DELIVERED" ||
+                                order.status === "COMPLETED") &&
                               !refundsByOrder.get(order.id)?.length && (
                                 <Button
                                   size="sm"
