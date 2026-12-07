@@ -151,7 +151,6 @@ export async function GET(
       .select(`
         *,
         items:order_items(*),
-        payment:payments(*),
         delivery:deliveries(*)
       `)
       .eq("id", orderId)
