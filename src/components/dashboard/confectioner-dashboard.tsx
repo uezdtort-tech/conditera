@@ -53,7 +53,6 @@ import {
   Printer,
   Check,
   Clock,
-  AlertCircle,
   ShieldCheck,
   Gift,
   ChefHat,
@@ -94,10 +93,8 @@ import {
   PAYMENT_STATUS_LABELS,
   TARIFFS,
   TRUST_LEVELS,
-  LEGAL_STATUS_INFO,
   formatCurrency,
   formatDate,
-  calculateTaxByLegalStatus,
 } from "@/lib/finance";
 import {
   computeMonthlyRevenue,
