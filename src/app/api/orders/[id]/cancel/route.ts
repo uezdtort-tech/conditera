@@ -121,14 +121,14 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
     }
 
     // Для прямого СБП Conditera не вызывает провайдера и не инициирует возврат.
-    // Если кондитер уже подтвердил получение, дальнейший денежный расчёт по отмене
+    // Если одна из сторон уже отметила перевод, дальнейший денежный расчёт по отмене
     // стороны согласуют самостоятельно.
     let refundPending = false;
     let directSettlementRequiresResolution = false;
     if (order.payment_method === "sbp") {
       const receipt = await getPool().query(
         `SELECT 1 FROM public.order_settlement_events
-          WHERE order_id = $1::uuid AND event_type = 'seller_received'
+          WHERE order_id = $1::uuid AND event_type IN ('buyer_sent', 'seller_received')
           LIMIT 1`,
         [orderId]
       );
