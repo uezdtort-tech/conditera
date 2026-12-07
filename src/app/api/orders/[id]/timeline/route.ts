@@ -1,9 +1,8 @@
 /**
  * GET /api/orders/[id]/timeline — таймлайн заказа (ТЗ §41).
  *
- * Источник — СУЩЕСТВУЮЩИЙ Event Engine: domain_events (entity=order)
- * + order_status_history (audit-записи переходов). Параллельной истории
- * НЕ создаём.
+ * Источники: domain_events, order_status_history и неизменяемые отметки
+ * прямого расчёта сторон. Платёжная/банковская транзакция здесь не моделируется.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -27,7 +26,9 @@ interface TimelineItem {
 
 const EVENT_TITLES: Record<string, string> = {
   "order.created": "Заказ создан",
-  "order.paid": "Оплата получена",
+  "order.paid": "Платёжный провайдер подтвердил оплату",
+  "settlement.buyer_sent": "Покупатель отметил отправку прямого перевода",
+  "settlement.seller_received": "Кондитер подтвердил получение прямого перевода",
   "order.accepted": "Заказ принят",
   "order.assigned": "Назначен кондитер",
   "order.reassigned": "Кондитер переназначен",
@@ -95,6 +96,23 @@ export async function GET(
       [id]
     );
 
+    const settlementEvents = await pool.query<{
+      at: Date;
+      event_type: "buyer_sent" | "seller_received";
+      actor: string;
+      amount: string | number;
+      currency: string;
+      method: string;
+    }>(
+      `SELECT created_at AS at, event_type, actor_id::text AS actor,
+              amount_rub::numeric AS amount, currency, method
+         FROM public.order_settlement_events
+        WHERE order_id = $1::uuid
+        ORDER BY created_at ASC
+        LIMIT 20`,
+      [id]
+    );
+
     const history = await pool.query<{
       at: Date;
       from: string | null;
@@ -121,6 +139,26 @@ export async function GET(
         title: EVENT_TITLES[e.type] ?? e.type,
         source: e.source,
         payload: e.payload ?? {},
+        kind: "event",
+        actor: e.actor,
+      });
+    }
+
+    for (const e of settlementEvents.rows) {
+      const type = e.event_type === "buyer_sent"
+        ? "settlement.buyer_sent"
+        : "settlement.seller_received";
+      items.push({
+        at: new Date(e.at).toISOString(),
+        type,
+        title: EVENT_TITLES[type],
+        source: "direct-settlement",
+        payload: {
+          amount: Number(e.amount),
+          currency: e.currency,
+          method: e.method,
+          bankVerified: false,
+        },
         kind: "event",
         actor: e.actor,
       });
