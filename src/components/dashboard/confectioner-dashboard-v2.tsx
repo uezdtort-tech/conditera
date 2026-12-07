@@ -44,7 +44,7 @@ const TABS = [
   { id: "orders", label: "Заказы", icon: ShoppingBag },
   { id: "products", label: "Товары", icon: Package },
   { id: "production", label: "Карты и партии", icon: Factory },
-  { id: "earnings", label: "Финансы", icon: Coins },
+  { id: "earnings", label: "Расчёты сторон", icon: Coins },
   { id: "settings", label: "Настройки", icon: Settings },
 ];
 
