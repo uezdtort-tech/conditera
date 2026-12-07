@@ -9,7 +9,7 @@
  * Чистая функция computeOrderRisk(): детерминированно, без LLM (ТЗ §54).
  * Коды причин (ТЗ §12): LOW_STOCK, NO_CONFECTIONER, CAPACITY_EXCEEDED,
  * PRODUCTION_NOT_STARTED, DEADLINE_TOO_CLOSE, DELIVERY_RISK,
- * PAYMENT_NOT_CONFIRMED, MISSING_PRODUCT_DATA.
+ * PAYMENT_NOT_CONFIRMED, SETTLEMENT_NOT_ACKNOWLEDGED, MISSING_PRODUCT_DATA.
  */
 
 import {
@@ -90,7 +90,7 @@ export function computeOrderRisk(input: RiskInput): RiskResult {
     return { level: "GREEN", reasons: [], details: [] };
   }
 
-  // 1. PAYMENT_NOT_CONFIRMED (не оплачен и ещё не отменён)
+  // 1. Проверка факта расчёта: провайдер для legacy-заказов или отметка кондитера для СБП.
   if (order.paymentMethod === "sbp") {
     if (order.settlementReceived !== true) {
       reasons.push("SETTLEMENT_NOT_ACKNOWLEDGED");
@@ -206,7 +206,7 @@ function pickLevel(
   const hasHard =
     hasUnconfirmedSettlement === false && reasons.some((r) => hard.has(r));
 
-  // Не оплачен → максимум YELLOW (заказ ещё не принят в работу).
+  // Расчёт ещё не подтверждён → максимум YELLOW (заказ ещё не принят в работу).
   if (hasUnconfirmedSettlement && !hasHard) return "YELLOW";
 
   // Запас до latest safe start для тонкой градации
