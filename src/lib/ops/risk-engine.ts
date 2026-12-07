@@ -70,6 +70,7 @@ export async function computeRiskSnapshotsBulk(
     number: string;
     status: string;
     payment_status: string;
+    payment_method: string | null;
     settlement_received: boolean;
     confectioner_id: string | null;
     confectioner_name: string | null;
@@ -89,7 +90,7 @@ export async function computeRiskSnapshotsBulk(
     ready_photo_required: boolean | null;
     stored_risk_level: string | null;
   }>(
-    `SELECT o.id::text, o.number, o.status::text, o.payment_status::text,
+    `SELECT o.id::text, o.number, o.status::text, o.payment_status::text, o.payment_method,
             COALESCE(settlement.seller_received, false) AS settlement_received,
             o.confectioner_id::text, cf."businessName" AS confectioner_name,
             to_char(o.delivery_date, 'YYYY-MM-DD') AS delivery_date,
@@ -160,6 +161,7 @@ export async function computeRiskSnapshotsBulk(
       order: {
         status: r.status,
         paymentStatus: r.payment_status,
+        paymentMethod: r.payment_method,
         settlementReceived: r.settlement_received,
         confectionerId: r.confectioner_id,
         deliveryDate: r.delivery_date,
