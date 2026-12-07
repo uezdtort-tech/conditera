@@ -93,6 +93,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         { status: 401 }
       );
     }
+    return NextResponse.json(
+      {
+        error: "Этот устаревший способ создания заказа отключён. Используйте основное оформление: заказ с прямым расчётом по СБП, серверной проверкой цены и защитой от повторного создания.",
+        code: "CHECKOUT_REQUIRED",
+      },
+      { status: 409 }
+    );
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -282,7 +289,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 }
 
 /**
- * POST /api/orders — создать заказ.
+ * POST /api/orders — legacy endpoint, disabled; new orders must use idempotent /api/checkout.
  *
  * Тело запроса:
  *  {
