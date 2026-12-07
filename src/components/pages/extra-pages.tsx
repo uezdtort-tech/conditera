@@ -1008,11 +1008,6 @@ export function AboutPage() {
               <div className="text-xs text-muted-foreground mb-3">
                 прямой расчёт сторон — вне Conditera
               </div>
-              {t.monthly > 0 && (
-                <div className="text-sm font-medium mb-3">
-                  + {formatCurrency(t.monthly)} / мес
-                </div>
-              )}
               <ul className="space-y-1.5 text-xs">
                 {t.benefits.map((b) => (
                   <li key={b} className="flex items-start gap-1.5">
@@ -2772,16 +2767,11 @@ export function ForConfectionersPage() {
               )}
               <div className="font-display font-bold text-lg mb-1">{t.name}</div>
               <div className="text-3xl font-bold text-primary mb-1">
-                {Math.round(t.commission * 100)}%
+                Без комиссии
               </div>
               <div className="text-xs text-muted-foreground mb-3">
                 на первом этапе плата не удерживается
               </div>
-              {t.monthly > 0 && (
-                <div className="text-sm font-medium mb-3">
-                  + {formatCurrency(t.monthly)} / мес
-                </div>
-              )}
               <ul className="space-y-1.5 text-xs">
                 {t.benefits.map((b) => (
                   <li key={b} className="flex items-start gap-1.5">
