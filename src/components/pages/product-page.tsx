@@ -963,7 +963,7 @@ export function ProductPage() {
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="flex items-center gap-1.5 text-muted-foreground">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              Эскроу 24ч
+              СБП напрямую
             </div>
             <div className="flex items-center gap-1.5 text-muted-foreground">
               <Check className="h-4 w-4 text-primary" />
@@ -975,112 +975,20 @@ export function ProductPage() {
             </div>
           </div>
 
-          {/* Payment & Installment options */}
-          {(() => {
-            const opts = getProductPaymentOptions(product, confectioner);
-            return (
-              <Card className="p-4 bg-gradient-to-br from-rose-50/50 to-amber-50/30 border-rose-200">
-                <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-                  <CreditCard className="h-4 w-4 text-primary" />
-                  Способы оплаты
-                </h3>
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  {opts.card && (
-                    <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[10px]">
-                      💳 Картой
-                    </Badge>
-                  )}
-                  {opts.sbp && (
-                    <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-[10px]">
-                      ⚡ СБП
-                    </Badge>
-                  )}
-                  {opts.cash && (
-                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
-                      💵 Наличными
-                    </Badge>
-                  )}
-                  {opts.split && (
-                    <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-[10px]">
-                      🔀 Сплит
-                    </Badge>
-                  )}
-                  <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px]">
-                    🛡️ Эскроу
-                  </Badge>
-                </div>
-
-                {/* Installment plans */}
-                {opts.installment && opts.installments.length > 0 && (
-                  <div className="pt-3 border-t border-rose-200">
-                    <div className="text-xs font-semibold text-rose-800 mb-2 flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5" />
-                      Доступна рассрочка от {confectioner?.businessName}
-                    </div>
-                    <div className="space-y-2">
-                      {opts.installments.map((plan) => {
-                        const calc = calculateInstallmentPayment(finalPrice, plan);
-                        const provider = INSTALLMENT_PROVIDERS[plan.provider];
-                        return (
-                          <div
-                            key={plan.id}
-                            className="p-2.5 bg-card border border-rose-200 rounded-lg text-xs"
-                          >
-                            <div className="flex items-start justify-between gap-2 mb-1">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-base">{provider?.icon || "📅"}</span>
-                                <div>
-                                  <div className="font-semibold text-sm">{plan.name}</div>
-                                  <div className="text-[10px] text-muted-foreground">
-                                    {provider?.label}
-                                  </div>
-                                </div>
-                              </div>
-                              {plan.interestRate === 0 ? (
-                                <Badge className="bg-emerald-500 text-white text-[10px]">
-                                  0% переплаты
-                                </Badge>
-                              ) : (
-                                <Badge variant="outline" className="text-[10px]">
-                                  +{plan.interestRate}% переплата
-                                </Badge>
-                              )}
-                            </div>
-                            {plan.description && (
-                              <p className="text-[10px] text-muted-foreground mb-2">
-                                {plan.description}
-                              </p>
-                            )}
-                            <div className="grid grid-cols-3 gap-2 text-[10px]">
-                              {calc.downPayment > 0 && (
-                                <div>
-                                  <div className="text-muted-foreground">Первый взнос</div>
-                                  <div className="font-semibold">{formatCurrency(calc.downPayment)}</div>
-                                  <div className="text-muted-foreground">({plan.downPaymentPercent}%)</div>
-                                </div>
-                              )}
-                              <div>
-                                <div className="text-muted-foreground">Ежемесячно</div>
-                                <div className="font-semibold text-primary">{formatCurrency(calc.monthlyPayment)}</div>
-                                <div className="text-muted-foreground">{plan.months} мес</div>
-                              </div>
-                              <div>
-                                <div className="text-muted-foreground">Всего</div>
-                                <div className="font-semibold">{formatCurrency(calc.totalToPay)}</div>
-                                {calc.overpayment > 0 && (
-                                  <div className="text-muted-foreground">+{formatCurrency(calc.overpayment)}</div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </Card>
-            );
-          })()}
+          <Card className="p-4 border-border">
+            <h3 className="font-semibold text-sm mb-2 flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-primary" />
+              Прямой расчёт с кондитером
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              После согласования заказа покупатель переводит сумму кондитеру напрямую по СБП.
+              Реквизиты стороны согласуют в чате. Conditera не принимает, не хранит и не переводит деньги.
+            </p>
+            <p className="text-xs text-muted-foreground mt-2">
+              Отправку может отметить покупатель; фактическое получение подтверждает сам кондитер.
+              Эти отметки не являются банковской проверкой.
+            </p>
+          </Card>
         </div>
       </div>
 
@@ -1179,13 +1087,13 @@ export function ProductPage() {
             <div>
               <h3 className="font-display font-semibold mb-2 flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                Безопасная оплата
+                Расчёт напрямую между сторонами
               </h3>
               <ul className="text-sm text-muted-foreground space-y-1 ml-7 list-disc">
-                <li>Эскроу-счёт: средства холдируются 24 часа после доставки</li>
-                <li>Принимаем: Visa, Mastercard, Мир, СБП</li>
-                <li>Платёжный шлюз YooKassa</li>
-                <li>Возврат средств при обоснованной претензии</li>
+                <li>Покупатель переводит согласованную сумму кондитеру напрямую по СБП</li>
+                <li>Получение средств кондитер подтверждает вручную в заказе</li>
+                <li>Conditera не принимает, не хранит, не переводит и не возвращает деньги</li>
+                <li>Спорные вопросы стороны обсуждают напрямую при поддержке сервиса</li>
               </ul>
             </div>
           </Card>
