@@ -39,11 +39,13 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
 
     const { data: order } = await supabaseAdmin
       .from("orders")
-      .select("id, number, status, user_id, confectioner_id, payment_status, payment_method, total, payout_reserved_at, payout_request_id")
+      .select("id, number, status, user_id, confectioner_id, payment_status, total, payout_reserved_at, payout_request_id, metadata")
       .eq("id", orderId)
       .maybeSingle();
 
     if (!order) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
+    const orderMetadata = (order.metadata ?? {}) as Record<string, unknown>;
+    const paymentMethod = typeof orderMetadata.payment_method === "string" ? orderMetadata.payment_method : null;
 
     const adminCheck = await isAdmin(user.id);
     const isAssignedConfectioner =
@@ -74,7 +76,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
     // pay4: эскроу уже релизнут кондитеру — деньги вне эскроу; отмена/возврат —
     // только ручная процедура через поддержку (прежде заказ отменялся,
     // оставаясь payment_status='released', и попадал в состав выплаты)
-    if (order.payment_method !== "sbp" && order.payment_status === "released") {
+    if (paymentMethod !== "sbp" && order.payment_status === "released") {
       return NextResponse.json(
         { error: "Эскроу уже выплачен кондитеру. Отмена возможна только через поддержку." },
         { status: 409 }
@@ -133,7 +135,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
     // стороны согласуют самостоятельно.
     let refundPending = false;
     let directSettlementRequiresResolution = false;
-    if (order.payment_method === "sbp") {
+    if (paymentMethod === "sbp") {
       const receipt = await getPool().query(
         `SELECT 1 FROM public.order_settlement_events
           WHERE order_id = $1::uuid AND event_type IN ('buyer_sent', 'seller_received')
