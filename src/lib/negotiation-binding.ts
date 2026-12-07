@@ -53,6 +53,7 @@ export function kopecksToRubles(kopecks: number): number {
 export interface NegotiationRecord {
   id: string;
   user_id: string;
+  confectioner_id: string;
   status: string | null;
   quoted_price: number | null;
   quoted_delivery_cost: number | null;
