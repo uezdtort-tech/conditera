@@ -90,7 +90,7 @@ export function mapApiOrderToStoreOrder(raw: ApiOrder): Order {
     deliveryTime: raw.delivery_time || undefined,
     deliveryCost: Number(raw.delivery_cost) || 0,
     createdAt: raw.created_at,
-    paymentMethod: (["card", "cash", "split"].includes(method) ? method : "card") as Order["paymentMethod"],
+    paymentMethod: (["card", "cash", "split", "sbp"].includes(method) ? method : "sbp") as Order["paymentMethod"],
     paymentStatus: (VALID_PAYMENT_STATUSES.has(paymentStatus)
       ? PAYMENT_STATUS_ALIASES[paymentStatus] || paymentStatus
       : "pending") as Order["paymentStatus"],
