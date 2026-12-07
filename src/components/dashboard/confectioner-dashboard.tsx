@@ -438,7 +438,7 @@ export function ConfectionerDashboard() {
                 <SidebarTab icon={Store} label="Моё ателье" active={activeTab === "atelier"} onClick={() => setActiveTab("atelier")} />
                 <SidebarTab icon={School} label="Уроки и МК" active={activeTab === "lessons"} onClick={() => setActiveTab("lessons")} />
                 <SidebarTab icon={Settings} label="Настройки" active={activeTab === "settings"} onClick={() => setActiveTab("settings")} />
-                <SidebarTab icon={CreditCard} label="Расчёты сторон" active={activeTab === "payment"} onClick={() => setActiveTab("payment")} />
+                <SidebarTab icon={CreditCard} label="Инструкция по СБП" active={activeTab === "payment"} onClick={() => setActiveTab("payment")} />
               </div>
 
               <div className="pt-4 mt-4 border-t">
