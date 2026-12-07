@@ -933,7 +933,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       orderNumber: order.number,
       settlement: {
         method: "sbp_direct",
-        status: "awaiting_party_confirmation",
+        status: "awaiting_transfer",
         amount: total,
         currency: "RUB",
         note: "Покупатель и кондитер рассчитываются напрямую. Conditera не принимает и не переводит деньги. Отметка покупателя об отправке не подтверждает получение средств.",
