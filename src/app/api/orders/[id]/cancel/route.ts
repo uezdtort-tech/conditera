@@ -22,6 +22,7 @@ import { getUserFromRequest } from "@/lib/auth";
 import { isAdmin } from "@/lib/role-guards";
 import { emitEvent } from "@/lib/n8n";
 import { handleRouteError } from "@/lib/http-helpers";
+import { getPool } from "@/lib/postgrest/pool";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
 
     const { data: order } = await supabaseAdmin
       .from("orders")
-      .select("id, number, status, user_id, payment_status, total, payout_reserved_at, payout_request_id")
+      .select("id, number, status, user_id, payment_status, payment_method, total, payout_reserved_at, payout_request_id")
       .eq("id", orderId)
       .maybeSingle();
 
@@ -119,9 +120,22 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       console.error("[orders/:id/cancel] history insert failed:", historyError.message);
     }
 
-    // Refund if paid — подтверждённый статус пишет только refund.succeeded webhook.
+    // Для прямого СБП Conditera не вызывает провайдера и не инициирует возврат.
+    // Если кондитер уже подтвердил получение, дальнейший денежный расчёт по отмене
+    // стороны согласуют самостоятельно.
     let refundPending = false;
-    {
+    let directSettlementRequiresResolution = false;
+    if (order.payment_method === "sbp") {
+      const receipt = await getPool().query(
+        `SELECT 1 FROM public.order_settlement_events
+          WHERE order_id = $1::uuid AND event_type = 'seller_received'
+          LIMIT 1`,
+        [orderId]
+      );
+      directSettlementRequiresResolution = receipt.rowCount > 0;
+    } else {
+      // Refund if paid — подтверждённый статус пишет только refund.succeeded webhook.
+      {
       // Webhook мог подтвердить платёж, но ещё не успеть обновить orders.payment_status.
       const { data: payment, error: paymentLookupError } = await supabaseAdmin
         .from("payments")
@@ -182,6 +196,8 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       }
     }
 
+    }
+
     // Notify (non-blocking)
     try {
       const { sendNotification } = await import("@/lib/notifications");
@@ -193,7 +209,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       });
     } catch {}
 
-    return NextResponse.json({ success: true, orderId, status: "CANCELLED", refundPending });
+    return NextResponse.json({ success: true, orderId, status: "CANCELLED", refundPending, directSettlementRequiresResolution });
   } catch (error: unknown) {
     return handleRouteError(error, {
       route: "/api/orders/[id]/cancel",
