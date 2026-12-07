@@ -15,7 +15,7 @@
  *      Неизвестный модификатор → 422 (не молчаливое игнорирование).
  *      PR-2C: order_items.price_version_id + metadata.pricing (аудит привязки).
  *   4. Промокод — серверная истина (lib/promo-codes): discount в рублях,
- *      free_delivery → delivery_cost = 0; orders.promo_code/promo_discount.
+ *      free_delivery → delivery_cost = 0; промоснимок сохраняется в orders.metadata.
  *   5. Доставка: calculateDelivery (единая формула с клиентом); pickup → 0.
  *   6. Суммы в РУБЛЯХ. order + order_items (снапшот цен + selected_attributes).
  *   7. Conditera не создаёт платёж и не инициирует перевод; расчёт прямой.
@@ -844,7 +844,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .insert(
         orderItems.map((item) => ({
           order_id: order.id,
-          ...item,
+          product_id: item.product_id,
+          product_title: item.product_title,
+          unit_price: item.unit_price,
+          quantity: item.quantity,
+          selected_attributes: item.selected_attributes,
+          total: item.total,
         }))
       );
 
@@ -928,7 +933,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       console.warn("[checkout] new-order notification failed (non-blocking):", (e as Error).message);
     }
 
-    // 5c. Промокод: привязка (promo_code/promo_discount уже в insert) + used_count
+    // 5c. Промокод: серверная запись usage + used_count; снимок сохранён в metadata.
     if (appliedPromoCode) {
       try {
         await applyPromoCodeToOrder({
