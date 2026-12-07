@@ -91,7 +91,6 @@ export function ConfectionerDashboardV2(): React.JSX.Element {
     const stats = data?.stats;
     const inquiries = data?.incomingInquiries || [];
     const orders = data?.activeOrders || [];
-    const products = data?.recentEarnings || [];
 
     switch (activeTab) {
       case "overview":
@@ -112,7 +111,7 @@ export function ConfectionerDashboardV2(): React.JSX.Element {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <SidebarStat icon={MessageSquare} label="Новых запросов" value={String(stats?.pendingInquiries || 0)} color="text-purple-600 bg-purple-100" />
               <SidebarStat icon={ShoppingBag} label="Активных заказов" value={String(stats?.activeOrders || 0)} color="text-blue-600 bg-blue-100" />
-              <SidebarStat icon={Coins} label="Заработано" value={formatCurrency(stats?.totalEarnings || 0)} color="text-emerald-600 bg-emerald-100" />
+              <SidebarStat icon={Coins} label="Активных заказов" value={String(orders.length)} color="text-emerald-600 bg-emerald-100" />
               <SidebarStat icon={Star} label="Рейтинг" value={String(stats?.rating || "—")} color="text-amber-600 bg-amber-100" />
             </div>
 
@@ -383,32 +382,27 @@ export function ConfectionerDashboardV2(): React.JSX.Element {
       case "earnings":
         return (
           <div className="space-y-4">
-            <h1 className="font-display text-2xl font-bold">Финансы</h1>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <SidebarStat icon={Coins} label="Всего заработано" value={formatCurrency(stats?.totalEarnings || 0)} color="text-emerald-600 bg-emerald-100" />
-              <SidebarStat icon={ShoppingBag} label="Завершено заказов" value={String(stats?.completedOrders || 0)} color="text-blue-600 bg-blue-100" />
-              <SidebarStat icon={TrendingUp} label="Средний чек" value={formatCurrency(stats?.completedOrders ? Math.round((stats.totalEarnings || 0) / stats.completedOrders) : 0)} color="text-purple-600 bg-purple-100" />
+            <h1 className="font-display text-2xl font-bold">Расчёты между сторонами</h1>
+            <p className="text-sm text-muted-foreground">
+              Conditera не хранит деньги, не ведёт баланс для выплат и не переводит средства.
+              Покупатель рассчитывается с вами напрямую; фактическое получение вы подтверждаете вручную в карточке заказа.
+            </p>
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+              <SidebarStat icon={ShoppingBag} label="Активных заказов" value={String(orders.length)} color="text-blue-600 bg-blue-100" />
+              <SidebarStat icon={Check} label="Завершено заказов" value={String(stats?.completedOrders || 0)} color="text-emerald-600 bg-emerald-100" />
               <SidebarStat icon={Star} label="Рейтинг" value={String(stats?.rating || "—")} color="text-amber-600 bg-amber-100" />
             </div>
             <Card className="p-4">
-              <h3 className="font-semibold mb-3">Последние выплаты</h3>
-              <div className="space-y-2">
-                {products.map((payment) => (
-                  <div key={payment.id} className="flex items-center justify-between p-2 border border-border rounded text-sm">
-                    <div>
-                      <div className="font-medium">{payment.order?.number || "—"}</div>
-                      <div className="text-xs text-muted-foreground">{formatDate(payment.created_at)}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-semibold text-emerald-600">{formatCurrency(payment.amount)}</div>
-                      <Badge variant="outline" className="text-[10px]">{payment.status}</Badge>
-                    </div>
-                  </div>
-                ))}
-                {products.length === 0 && (
-                  <p className="text-sm text-muted-foreground py-4 text-center">Нет выплат</p>
-                )}
-              </div>
+              <h3 className="font-semibold mb-2">Как фиксируется расчёт</h3>
+              <ol className="list-decimal pl-5 space-y-2 text-sm text-muted-foreground">
+                <li>Покупатель самостоятельно переводит согласованную сумму вам по СБП.</li>
+                <li>Покупатель может отметить отправку перевода в карточке заказа.</li>
+                <li>Только вы вручную подтверждаете фактическое получение средств.</li>
+                <li>После вашей отметки заказ можно принять и перевести в производство.</li>
+              </ol>
+              <p className="text-xs text-muted-foreground mt-3">
+                Отметки участников не являются банковской проверкой. Conditera не инициирует возвраты или выплаты.
+              </p>
             </Card>
           </div>
         );
