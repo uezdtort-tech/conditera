@@ -185,6 +185,39 @@ export function useRealUpdateOrderStatus(options?: { onSuccess?: () => void }) {
   });
 }
 
+/** Отметки сторон о прямом расчёте; это не банковская проверка и не платёжная операция. */
+export function useDirectSettlementAction(options?: { onSuccess?: () => void }) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { orderId: string; action: "buyer_sent" | "seller_received" }) => {
+      const headers = await getSessionAuthHeaders(await getCsrfToken());
+      headers["Idempotency-Key"] = `settlement:${input.orderId}:${input.action}`;
+      const res = await fetch(`/api/orders/${input.orderId}/settlement`, {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({ action: input.action }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
+      return body as { recorded: boolean; idempotentReplay?: boolean; bankVerified: false };
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["orders-real"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      toast.success(
+        variables.action === "buyer_sent"
+          ? "Отметка об отправке перевода сохранена"
+          : "Подтверждение получения средств сохранено"
+      );
+      options?.onSuccess?.();
+    },
+    onError: (error: Error) => {
+      toast.error("Не удалось сохранить отметку", { description: error.message });
+    },
+  });
+}
+
 /** Заявка на возврат: POST /api/payment/refund { paymentId, amount, reason } */
 export function useCreateRefundRequest() {
   const queryClient = useQueryClient();
