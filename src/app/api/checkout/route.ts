@@ -275,7 +275,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // (повторный checkout с новым Idempotency-Key → 409, ДО создания заказа).
       const { data: negRow } = await supabaseAdmin
         .from("negotiations")
-        .select("id, user_id, status, quoted_price, quoted_delivery_cost, valid_until, order_id")
+        .select("id, user_id, confectioner_id, status, quoted_price, quoted_delivery_cost, valid_until, order_id")
         .eq("id", negotiationId)
         .maybeSingle();
       if (!negRow) {
@@ -592,16 +592,40 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const subtotal = orderItems.reduce((sum, item) => sum + item.total, 0);
 
-    // Confectioner_id — из первого ТОВАРНОГО товара (custom-позиции без кондитера)
-    const confectionerId =
-      (productItems.length > 0
+    // Исполнитель определяется по товарной позиции либо по принятому предложению.
+    // Для custom-позиции из переговоров продавец берётся из negotiations.confectioner_id,
+    // а не из клиентского тела запроса.
+    const productConfectionerId =
+      productItems.length > 0
         ? productsMap.get(productItems[0].product_id)?.confectioner_id ?? null
-        : null) ?? null;
+        : null;
+    if (
+      productConfectionerId &&
+      negotiationBinding?.confectioner_id &&
+      productConfectionerId !== negotiationBinding.confectioner_id
+    ) {
+      return NextResponse.json(
+        { error: "Согласованное предложение относится к другому кондитеру", code: "NEGOTIATION_SELLER_MISMATCH" },
+        { status: 409 }
+      );
+    }
+    const confectionerId = productConfectionerId ?? negotiationBinding?.confectioner_id ?? null;
+    if (!confectionerId) {
+      return NextResponse.json(
+        { error: "Не удалось определить кондитера заказа. Выберите товар или оформите принятое предложение." },
+        { status: 422 }
+      );
+    }
 
-    // 3a-1. Тарифная/комиссионная/legal снапшоты кондитера (ЕДИНЫЙ хелпер с
-    // POST /api/orders): ищем confectioners по "userId" (auth.users UUID) и
-    // только approved; иначе payout-math падает в дефолт вместо тарифа.
+    // Первый этап: только физические лица и самозанятые; ИП/ООО подключаются
+    // отдельным этапом. Неизвестный статус не пропускаем.
     const snapshot = await loadConfectionerOrderSnapshot(confectionerId);
+    if (!snapshot.legalStatusSnapshot || !["NPD", "PHYSICAL"].includes(snapshot.legalStatusSnapshot.toUpperCase())) {
+      return NextResponse.json(
+        { error: "На первом этапе заказы доступны физическим лицам и самозанятым кондитерам. ИП и юридические лица будут подключены на следующем этапе.", code: "LEGAL_ENTITY_STAGE_NOT_AVAILABLE" },
+        { status: 409 }
+      );
+    }
 
     // 3.5 P0.5 §29: Acceptance Engine — проверка выполнимости ДО создания заказа.
     // Блокируем ТОЛЬКО недоступность; предупреждения не блокируют оплату.
