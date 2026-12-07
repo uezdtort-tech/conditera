@@ -24,6 +24,7 @@ import { marginMinutes } from "./deadline";
 export interface RiskOrderSnapshot {
   status: string; // orders.status
   paymentStatus: string; // orders.payment_status
+  settlementReceived?: boolean; // ручное подтверждение кондитера, не банковская проверка
   confectionerId: string | null;
   deliveryDate: string | null; // YYYY-MM-DD
   deliveryType: string | null;
@@ -89,10 +90,11 @@ export function computeOrderRisk(input: RiskInput): RiskResult {
   }
 
   // 1. PAYMENT_NOT_CONFIRMED (не оплачен и ещё не отменён)
-  const paid = ["escrow", "succeeded", "released"].includes(order.paymentStatus);
-  if (!paid) {
+  const settlementConditionSatisfied =
+    order.settlementReceived === true || ["escrow", "succeeded", "released"].includes(order.paymentStatus);
+  if (!settlementConditionSatisfied) {
     reasons.push("PAYMENT_NOT_CONFIRMED");
-    details.push("Оплата не подтверждена.");
+    details.push("Получение расчёта кондитером ещё не подтверждено.");
   }
 
   // 2. NO_CONFECTIONER
