@@ -34,7 +34,6 @@ import {
   Minus,
   ShieldCheck,
   Truck,
-  Calendar,
   CreditCard,
   Info,
   AlertCircle,
@@ -53,9 +52,6 @@ import {
   formatCurrency,
   calculateDelivery,
   TRUST_LEVELS,
-  getProductPaymentOptions,
-  calculateInstallmentPayment,
-  INSTALLMENT_PROVIDERS,
 } from "@/lib/finance";
 // PR-4 (Z-v32 Этап 6): дата актуальности цены + защита от фиктивных скидок
 import { formatPriceEffectiveFrom, hasRealDiscount } from "@/lib/price-display";
