@@ -200,6 +200,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
         console.warn(
           `[orders/:id/cancel] order ${orderId}: confirmed payment without provider payment ID; manual reconciliation required`
         );
+      }
     }
 
     // Notify (non-blocking)
