@@ -28,7 +28,7 @@ export function organizationJsonLd() {
     logo: APP_LOGO,
     image: APP_LOGO,
     description:
-      "Уездный кондитер — от торта до сладкого стола. Конструктор тортов, безопасные платежи с эскроу, доставка.",
+      "Уездный кондитер — от торта до сладкого стола. Конструктор тортов, прямой расчёт покупателя с кондитером, доставка.",
     foundingDate: "2024",
     email: "support@conditera.ru",
     contactPoint: [
