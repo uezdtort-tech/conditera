@@ -227,7 +227,7 @@ export function HomePage() {
               )}
 
               {/* ZV31-001: подзаголовок из CMS (hero_subtitle); нет ключа — хардкод */}
-              {!cmsHero || !cmsHero.subtitle ? (
+              {!cmsHero || !cmsHero.subtitle || /эскроу|yookassa|visa|mastercard|рассрочк/i.test(cmsHero.subtitle) ? (
                 <p className="text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0">
                   Заказывайте домашние торты напрямую у проверенных кондитеров
                   со всей России. Конструктор тортов, прямой расчёт покупателя с кондитером и доставка в ваш город.
