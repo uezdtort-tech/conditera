@@ -373,6 +373,50 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     >();
 
     if (productIds.length > 0) {
+      // Не создаём заказ, если фактическая БД ещё не содержит контракт
+      // производственного цикла. Проверка выполняется до любых INSERT.
+      const readiness = await getPool().query<{ missing: string[] }>(`
+        SELECT COALESCE(array_agg(name ORDER BY name), ARRAY[]::text[]) AS missing
+        FROM (VALUES
+          ('products.fillings', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='products' AND column_name='fillings'
+          )),
+          ('products.recipe_id', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='products' AND column_name='recipe_id'
+          )),
+          ('products.production_time_hours', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='products' AND column_name='production_time_hours'
+          )),
+          ('recipe_ingredients', to_regclass('public.recipe_ingredients') IS NOT NULL),
+          ('confectioner_capacity', to_regclass('public.confectioner_capacity') IS NOT NULL),
+          ('capacity_reservations', to_regclass('public.capacity_reservations') IS NOT NULL),
+          ('purchase_drafts.expected_eta', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='purchase_drafts' AND column_name='expected_eta'
+          )),
+          ('purchase_draft_items', to_regclass('public.purchase_draft_items') IS NOT NULL),
+          ('order_production', to_regclass('public.order_production') IS NOT NULL),
+          ('order_production_checklist', to_regclass('public.order_production_checklist') IS NOT NULL),
+          ('order_media', to_regclass('public.order_media') IS NOT NULL),
+          ('domain_events', to_regclass('public.domain_events') IS NOT NULL)
+        ) AS requirements(name, present)
+        WHERE NOT present
+      `);
+      const missingSchema = readiness.rows[0]?.missing ?? [];
+      if (missingSchema.length > 0) {
+        console.error("[checkout] production schema is incomplete:", missingSchema);
+        return NextResponse.json(
+          {
+            error: "Оформление заказа временно недоступно: схема производственного цикла ещё не подготовлена.",
+            code: "ORDER_SCHEMA_NOT_READY",
+            missing: missingSchema,
+          },
+          { status: 503 }
+        );
+      }
       const { data: products, error: productsError } = await supabaseAdmin
         .from("products")
         .select("id, title, price, status, confectioner_id, fillings")
