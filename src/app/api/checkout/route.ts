@@ -854,13 +854,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         entityId: order.id,
         actorId: user.id,
         dedupKey: `order-created:${order.id}`,
-        payload: { number: order.number, total, source: "checkout" },
+        payload: { number: order.number, total, source: "checkout", settlementMode: "sbp_direct", platformPayment: false },
       });
       const { emitEvent } = await import("@/lib/n8n");
       void emitEvent("order.created", {
         orderId: order.id,
         orderNumber: order.number,
         total,
+        settlementMode: "sbp_direct",
+        platformPayment: false,
       }).catch(() => {});
     } catch (e) {
       console.warn("[checkout] order.created event failed (non-blocking):", (e as Error).message);
