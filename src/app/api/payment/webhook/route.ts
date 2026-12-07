@@ -255,6 +255,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid orderId in webhook metadata" }, { status: 400 });
     }
 
+    // Старый провайдерский webhook не должен создавать ledger-записи,
+    // подтверждать оплату или запускать возвраты для заказов прямого расчёта.
+    const { data: preflightOrder, error: preflightError } = await supabaseAdmin
+      .from("orders")
+      .select("id, metadata")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (preflightError) {
+      console.error("[webhook] direct-settlement preflight failed:", preflightError.message);
+      return NextResponse.json({ error: "DB error", code: "WEBHOOK_ORDER_PREFLIGHT" }, { status: 500 });
+    }
+    const preflightMetadata = (preflightOrder?.metadata ?? {}) as Record<string, unknown>;
+    if (preflightMetadata.payment_method === "sbp") {
+      console.warn(`[webhook] provider event ignored for direct-settlement order=${orderId}`);
+      return NextResponse.json({ success: true, skipped: "direct_settlement_order" });
+    }
+
     // === IDEMPOTENCY CHECK ===
     // payment.succeeded и refund.succeeded всегда проходят повторную проверку:
     // конкурентная отмена/компенсация не должна быть скрыта ранним ack.
@@ -274,7 +291,6 @@ export async function POST(request: NextRequest) {
         id,
         number,
         total,
-        payment_method,
         payment_status,
         status,
         customer_id,
