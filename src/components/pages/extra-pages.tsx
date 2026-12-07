@@ -178,7 +178,7 @@ export function ReadyMadePage() {
         <div className="grid sm:grid-cols-4 gap-4">
           {[
             { num: "1", title: "Выберите торт", text: "Из каталога готовых изделий. Все торты уже приготовлены и ждут." },
-            { num: "2", title: "Оплатите онлайн", text: "Картой, СБП или наличными при получении. Деньги на эскроу 24 часа." },
+            { num: "2", title: "Рассчитайтесь напрямую", text: "Покупатель переводит согласованную сумму кондитеру напрямую. Получение подтверждает сам кондитер." },
             { num: "3", title: "Доставка сегодня", text: "По Москве — курьер в день заказа. По России — СДЭК 1–2 дня." },
             { num: "4", title: "Подтвердите получение", text: "Чек и эскроу-период 24 часа. Если что-то не так — откройте спор." },
           ].map((step) => (
@@ -1172,7 +1172,7 @@ export function AboutPage() {
             { layer: "Database", tech: "PostgreSQL 18, Supabase, 188 таблиц, 27 SQL RPC функций" },
             { layer: "Auth & RLS", tech: "Supabase Auth, JWT, 2FA TOTP, Row-Level Security на 80+ таблиц" },
             { layer: "Search", tech: "Meilisearch, триграммный поиск (pg_trgm), GIN-индексы" },
-            { layer: "Payments", tech: "YooKassa, СБП, 3-D Secure, идемпотентные вебхуки" },
+            { layer: "Settlement", tech: "Прямой расчёт сторон, подтверждения участников, неизменяемая история действий" },
             { layer: "AI", tech: "GLM-4 (LLM), VLM визуальный поиск, sentiment analysis, dialogue engine" },
             { layer: "Automation", tech: "n8n (брошенная корзина, дайджест, бонусы), Supabase Edge Functions" },
             { layer: "Infrastructure", tech: "Docker, Docker Compose, standalone Next.js build, Caddy reverse proxy" },
@@ -1283,7 +1283,7 @@ export function FaqPage() {
     {
       cat: "orders",
       q: "Поддерживается ли оплата картой?",
-      a: "Да, мы принимаем Visa, Mastercard, Мир, а также оплату через СБП. Платёжный шлюз — YooKassa. Все операции защищены по стандарту 3-D Secure. Для заказов от 5 000 ₽ доступна оплата частями (сплит) и рассрочка через Долями или Сбербанк.",
+      a: "На первом этапе покупатель и кондитер рассчитываются напрямую, например переводом по СБП. Conditera не принимает, не хранит и не переводит деньги и не подтверждает банковские операции. Факт получения средств в заказе вручную отмечает кондитер.",
     },
     {
       cat: "orders",
