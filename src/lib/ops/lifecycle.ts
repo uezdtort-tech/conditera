@@ -46,7 +46,7 @@ export interface TransitionDef {
   to: string;
   roles: OrderRole[];
   /** Условия выполнения (кроме ролей). */
-  condition?: "payment_confirmed_or_cash" | "assignment_required";
+  condition?: "seller_receipt_required" | "assignment_required";
   /** Человекочитаемое имя для событий/уведомлений. */
   label: string;
   /** Доменное событие (ops event log). */
@@ -350,8 +350,6 @@ interface OrderRow {
   status: string;
   user_id: string;
   confectioner_id: string | null;
-  payment_status: string;
-  payment_method: string | null;
   delivery_type: string | null;
   delivery_address: string | null;
   category_slug: string | null;
@@ -377,8 +375,7 @@ export async function applyOrderTransition(
     await client.query("BEGIN");
     const res = await client.query<Omit<OrderRow, "category_slug">>(
       `SELECT o.id::text, o.number, o.status::text, o.user_id::text,
-              o.confectioner_id::text, o.payment_status::text,
-              o.payment_method, o.delivery_type, o.delivery_address
+              o.confectioner_id::text, o.delivery_type, o.delivery_address
        FROM public.orders o
        WHERE o.id = $1::uuid
        LIMIT 1
