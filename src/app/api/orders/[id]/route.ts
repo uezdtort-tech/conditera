@@ -114,6 +114,7 @@ export async function PATCH(
           err.code === "FORBIDDEN_ROLE" ? 403 :
           err.code === "DELIVERY_ADDRESS_REQUIRED" ||
           err.code === "SETTLEMENT_NOT_ACKNOWLEDGED" ||
+          err.code === "PAYMENT_NOT_CONFIRMED" ||
           err.code === "QC_GATE_FAILED" ||
           err.code === "READY_PHOTO_REQUIRED" ? 422 : 409;
         return NextResponse.json(
