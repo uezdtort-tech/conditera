@@ -48,6 +48,19 @@ export async function GET(
       );
     }
 
+    const settlementEvents = await getPool().query<{ event_type: string }>(
+      `SELECT event_type FROM public.order_settlement_events
+        WHERE order_id = $1::uuid`,
+      [id]
+    );
+    const sellerReceiptConfirmed = settlementEvents.rows.some((event) => event.event_type === "seller_received");
+    const buyerMarkedSent = settlementEvents.rows.some((event) => event.event_type === "buyer_sent");
+    const settlementStatus = sellerReceiptConfirmed
+      ? "seller_confirmed_received"
+      : buyerMarkedSent
+        ? "buyer_marked_sent"
+        : "awaiting_transfer";
+
     // Пересчёт риска (лёгкий, один заказ; пишет order_production)
     const snapshot = await recalculateOrderRisk(id);
 
@@ -93,6 +106,8 @@ export async function GET(
     const nextAction = deriveNextAction({
       status: order.status,
       paymentStatus: order.payment_status,
+      paymentMethod: order.payment_method,
+      settlementReceived: sellerReceiptConfirmed,
       confectionerId: order.confectioner_id,
       hasReservation: Boolean(reservation),
       qcDone,
@@ -119,6 +134,9 @@ export async function GET(
         number: order.number,
         status: order.status,
         payment_status: order.payment_status,
+        payment_method: order.payment_method,
+        settlement_status: settlementStatus,
+        settlement_bank_verified: false,
         delivery_date: order.delivery_date,
         delivery_time_window: order.delivery_time_window,
         delivery_time: order.delivery_time,
