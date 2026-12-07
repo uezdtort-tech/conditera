@@ -161,7 +161,7 @@ export async function loadOrderItemsData(orderId: string): Promise<{
   }>(
     `SELECT o.number, o.confectioner_id::text,
             to_char(o.delivery_date, 'YYYY-MM-DD') AS delivery_date,
-            o.delivery_time_window, o.delivery_time,
+            o.delivery_time_window, NULL::text AS delivery_time,
             oi.product_id::text,
             COALESCE(NULLIF(oi.product_title, ''), NULLIF(oi.title, ''), p.title, 'Товар') AS title,
             oi.quantity,
