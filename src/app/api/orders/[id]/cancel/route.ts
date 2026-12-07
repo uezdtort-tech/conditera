@@ -39,15 +39,23 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
 
     const { data: order } = await supabaseAdmin
       .from("orders")
-      .select("id, number, status, user_id, payment_status, payment_method, total, payout_reserved_at, payout_request_id")
+      .select("id, number, status, user_id, confectioner_id, payment_status, payment_method, total, payout_reserved_at, payout_request_id")
       .eq("id", orderId)
       .maybeSingle();
 
     if (!order) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
 
     const adminCheck = await isAdmin(user.id);
-    if (order.user_id !== user.id && !adminCheck) {
+    const isAssignedConfectioner =
+      user.roles?.includes("CONFECTIONER") && order.confectioner_id === user.id;
+    if (order.user_id !== user.id && !adminCheck && !isAssignedConfectioner) {
       return NextResponse.json({ error: "Нет доступа" }, { status: 403 });
+    }
+    if (isAssignedConfectioner && !["PENDING", "NEGOTIATING"].includes(order.status)) {
+      return NextResponse.json(
+        { error: "Кондитер может отклонить только ещё не принятый заказ" },
+        { status: 409 }
+      );
     }
 
     if (order.status === "COMPLETED" || order.status === "CANCELLED") {
