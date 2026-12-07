@@ -1514,7 +1514,7 @@ export function CheckoutPage() {
   // «Перейти к оформлению заказа» во вкладке «Предложения кондитеров»).
   const pendingNegotiationId = useAppStore((s) => s.pendingNegotiationId);
   const [step, setStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "sbp">("card");
+  const paymentMethod = "sbp" as const;
   // Получение: доставка / самовывоз (уходит в POST /api/checkout как deliveryType)
   const [deliveryType, setDeliveryType] = useState<"delivery" | "pickup">("delivery");
   // Данные получателя (controlled — уходят в POST /api/checkout как customerName/customerPhone)
@@ -1532,9 +1532,8 @@ export function CheckoutPage() {
   const [orderResult, setOrderResult] = useState<{
     orderId: string;
     orderNumber: string;
-    paymentUrl: string;
     total: number;
-    isStub: boolean;
+    settlement?: { method: string; status: string; note: string };
   } | null>(null);
 
   // Город получения: сначала основной город профиля, затем сохранённые локации.
@@ -1582,7 +1581,7 @@ export function CheckoutPage() {
     return out;
   };
 
-  /** POST /api/checkout: создаёт заказ + платёж (schema: cartItems/customerName/…) */
+  /** POST /api/checkout: фиксирует заказ; расчёт стороны выполняют напрямую. */
   let activeIdemAttempt: { key: string } | null = null;
   async function submitCheckout() {
     if (!user) {
@@ -1667,9 +1666,8 @@ export function CheckoutPage() {
       const data = (await res.json().catch(() => null)) as {
         orderId?: string;
         orderNumber?: string;
-        paymentUrl?: string;
+        settlement?: { method: string; status: string; note: string };
         total?: number;
-        isStub?: boolean;
         error?: string;
         alternativeWindows?: Array<{ date: string; start: string; end: string }>;
       } | null;
@@ -1720,9 +1718,8 @@ export function CheckoutPage() {
       setOrderResult({
         orderId: data.orderId,
         orderNumber: data.orderNumber || "",
-        paymentUrl: data.paymentUrl || "",
         total: data.total ?? total,
-        isStub: !!data.isStub,
+        settlement: data.settlement,
       });
       clearCart();
       setStep(3);
@@ -1992,25 +1989,13 @@ export function CheckoutPage() {
                 </div>
               </div>
 
-              {/* ===== Способ оплаты ===== */}
-              <div className="space-y-2">
-                {[
-                  { id: "card" as const, label: "Банковской картой онлайн", desc: "Visa, Mastercard, Мир — редирект на защищённую страницу" },
-                  { id: "sbp" as const, label: "СБП — Система быстрых платежей", desc: "Оплата через защищённую страницу YooKassa" },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setPaymentMethod(m.id)}
-                    className={`w-full text-left p-3 rounded-lg border-2 transition-colors ${
-                      paymentMethod === m.id
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-primary/40"
-                    }`}
-                  >
-                    <div className="font-medium text-sm">{m.label}</div>
-                    <div className="text-xs text-muted-foreground">{m.desc}</div>
-                  </button>
-                ))}
+              {/* Прямой расчёт сторон — вне платёжного контура Conditera. */}
+              <div className="rounded-lg border border-border p-3 space-y-1">
+                <div className="font-medium text-sm">СБП — напрямую кондитеру</div>
+                <div className="text-xs text-muted-foreground">
+                  После оформления заказа согласуйте реквизиты с кондитером в чате
+                  и переведите ему сумму самостоятельно. Conditera не принимает и не переводит деньги.
+                </div>
               </div>
 
               {blockedNotice && (
@@ -2037,7 +2022,7 @@ export function CheckoutPage() {
                   className="flex-1 btn-primary-gradient"
                   disabled={submitting}
                 >
-                  {submitting ? "Оформляем…" : "Оплатить"}{" "}
+                  {submitting ? "Оформляем…" : "Перейти к оформлению заказа"}{" "}
                   {!submitting && formatCurrency(total)}
                 </Button>
               </div>
@@ -2058,19 +2043,11 @@ export function CheckoutPage() {
                     Номер заказа: <span className="font-semibold text-foreground">{orderResult.orderNumber}</span>
                     {" "}· Сумма: <span className="font-semibold text-foreground tnum">{formatCurrency(orderResult.total)}</span>
                   </p>
-                  {orderResult.isStub ? (
-                    <p className="text-xs text-muted-foreground">
-                      Платёж создан в демо-режиме (YooKassa не настроена в dev) — статус оплаты «ожидает оплаты».
-                      Оплатить можно позже из личного кабинета.
-                    </p>
-                  ) : (
-                    <a
-                      href={orderResult.paymentUrl}
-                      className="inline-flex items-center justify-center rounded-md bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                      Перейти к оплате
-                    </a>
-                  )}
+                  <p className="text-sm text-muted-foreground">
+                    Переведите согласованную сумму кондитеру напрямую по СБП.
+                    Отметить отправку перевода можно в карточке заказа; получение подтвердит сам кондитер.
+                    Conditera не проводит и не подтверждает банковские операции.
+                  </p>
                   <div>
                     <Button onClick={() => navigate("dashboard-customer", { tab: "orders" })}>
                       Мои заказы в личном кабинете
