@@ -255,8 +255,12 @@ export function ConfectionerDashboardV2(): React.JSX.Element {
                             onClick={async () => {
                               // Явное действие кондитера: сначала он подтверждает,
                               // что действительно получил перевод, затем принимает заказ.
-                              await directSettlementApi.mutateAsync({ orderId: order.id, action: "seller_received" });
-                              updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" });
+                              try {
+                                await directSettlementApi.mutateAsync({ orderId: order.id, action: "seller_received" });
+                                updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" });
+                              } catch {
+                                // Ошибка уже показана mutation-hook; заказ не принимаем.
+                              }
                             }}
                           >
                             <Check className="h-4 w-4 mr-1" /> Получил СБП — принять
