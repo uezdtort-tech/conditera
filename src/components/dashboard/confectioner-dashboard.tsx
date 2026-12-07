@@ -97,8 +97,6 @@ import {
   LEGAL_STATUS_INFO,
   formatCurrency,
   formatDate,
-  calculateCommission,
-  calculateConfectionerPayout,
   calculateTaxByLegalStatus,
 } from "@/lib/finance";
 import {
@@ -365,12 +363,13 @@ export function ConfectionerDashboard() {
   // ZV33-4 §A11: мок-вкладка «Согласование» (ConfectionerNegotiationTab) снята с рендера —
   // реальные индивидуальные предложения живут во вкладке «Заявки из конструктора».
 
-  const totalRevenue = myOrders
-    .filter((o) => o.paymentStatus === "released")
-    .reduce((sum, o) => sum + o.total, 0);
-  const pendingPayout = myOrders
-    .filter((o) => o.paymentStatus === "escrow")
-    .reduce((sum, o) => sum + o.total, 0);
+  const directReceiptOrders = myOrders.filter(
+    (o) => o.settlementStatus === "seller_confirmed_received"
+  );
+  const directReceiptTotal = directReceiptOrders.reduce((sum, o) => sum + o.total, 0);
+  const buyerMarkedSentCount = myOrders.filter(
+    (o) => o.settlementStatus === "buyer_marked_sent"
+  ).length;
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -439,7 +438,7 @@ export function ConfectionerDashboard() {
                 <SidebarTab icon={Store} label="Моё ателье" active={activeTab === "atelier"} onClick={() => setActiveTab("atelier")} />
                 <SidebarTab icon={School} label="Уроки и МК" active={activeTab === "lessons"} onClick={() => setActiveTab("lessons")} />
                 <SidebarTab icon={Settings} label="Настройки" active={activeTab === "settings"} onClick={() => setActiveTab("settings")} />
-                <SidebarTab icon={CreditCard} label="Оплата и рассрочка" active={activeTab === "payment"} onClick={() => setActiveTab("payment")} />
+                <SidebarTab icon={CreditCard} label="Расчёты сторон" active={activeTab === "payment"} onClick={() => setActiveTab("payment")} />
               </div>
 
               <div className="pt-4 mt-4 border-t">
@@ -489,8 +488,8 @@ export function ConfectionerDashboard() {
 
                 {/* Stats */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <StatCard icon={Coins} label="Баланс" value={formatCurrency(confectioner.balance || 0)} color="text-emerald-600 bg-emerald-100" />
-                  <StatCard icon={TrendingUp} label="За месяц" value={formatCurrency(confectioner.monthlyEarnings || 0)} color="text-primary bg-primary/10" />
+                  <StatCard icon={Coins} label="Сумма по отметкам о получении" value={formatCurrency(directReceiptTotal)} color="text-emerald-600 bg-emerald-100" />
+                  <StatCard icon={TrendingUp} label="Получение подтверждено" value={String(directReceiptOrders.length)} color="text-primary bg-primary/10" />
                   <StatCard icon={ShoppingBag} label="Активных заказов" value={String(myOrders.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.status)).length)} color="text-amber-600 bg-amber-100" />
                   <StatCard icon={Star} label="Рейтинг" value={`${confectioner.rating.toFixed(1)} ★`} color="text-purple-600 bg-purple-100" />
                 </div>
@@ -514,10 +513,10 @@ export function ConfectionerDashboard() {
                       <Badge className="bg-primary/10 text-primary">{tariff.name}</Badge>
                     </div>
                     <div className="text-xs text-muted-foreground mb-2">
-                      Комиссия: {Math.round(tariff.commission * 100)}% + {Math.round(tariff.yookassa * 100)}% YooKassa
+                      Прямой расчёт сторон. Conditera не удерживает комиссию и не управляет выплатами.
                     </div>
-                    <Button size="sm" variant="outline" className="w-full" onClick={() => setShowTariffDialog(true)}>
-                      Сменить тариф
+                    <Button size="sm" variant="outline" className="w-full" disabled>
+                      Тарифные программы — следующий этап
                     </Button>
                   </Card>
                 </div>
@@ -669,7 +668,7 @@ export function ConfectionerDashboard() {
                           </div>
                           <div className="text-right">
                             <div className="font-display font-bold">{formatCurrency(order.total)}</div>
-                            <div className="text-xs text-muted-foreground">комиссия: {formatCurrency(calculateCommission(order.total, confectioner.tariff).totalFee)}</div>
+                            <div className="text-xs text-muted-foreground">Расчёт выполняется напрямую между покупателем и кондитером</div>
                           </div>
                         </div>
                         <div className="space-y-2 mb-3">
@@ -826,48 +825,39 @@ export function ConfectionerDashboard() {
 
             {activeTab === "finance" && (
               <div className="space-y-4">
-                <h1 className="font-display text-2xl font-bold">Финансы</h1>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <StatCard icon={Coins} label="Доступно к выводу" value={formatCurrency(confectioner.balance || 0)} color="text-emerald-600 bg-emerald-100" />
-                  <StatCard icon={Clock} label="В эскроу" value={formatCurrency(pendingPayout)} color="text-amber-600 bg-amber-100" />
-                  <StatCard icon={TrendingUp} label="За месяц" value={formatCurrency(confectioner.monthlyEarnings || 0)} color="text-primary bg-primary/10" />
-                  <StatCard icon={FileText} label="За всё время" value={formatCurrency(confectioner.totalEarnings || 0)} color="text-purple-600 bg-purple-100" />
-                </div>
-
-                <Card className="p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-semibold">Транзакции</h3>
-                    {/* Этап 10 §D1: финансовый контур выплат не подключён в этой среде —
-                    кнопка честно неактивна вместо молчаливого ничего-не-делания.
-                    Подключение /api/payouts/request — решение владельца (см. отчёт §E). */}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled
-                      title="Вывод средств появится после подключения платёжного провайдера"
-                    >
-                      Вывести средства
-                    </Button>
+                <h1 className="font-display text-2xl font-bold">Расчёты между сторонами</h1>
+                <Card className="p-4 space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Conditera не хранит деньги, не ведёт баланс для выплат и не переводит средства.
+                    Покупатель рассчитывается с вами напрямую; вы вручную подтверждаете фактическое получение.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <StatCard icon={Coins} label="Сумма по подтверждениям" value={formatCurrency(directReceiptTotal)} color="text-emerald-600 bg-emerald-100" />
+                    <StatCard icon={Check} label="Получение подтверждено" value={String(directReceiptOrders.length)} color="text-primary bg-primary/10" />
+                    <StatCard icon={Clock} label="Покупатель отметил отправку" value={String(buyerMarkedSentCount)} color="text-amber-600 bg-amber-100" />
                   </div>
+                </Card>
+                <Card className="p-4">
+                  <h3 className="font-semibold mb-3">История заказов с прямым расчётом</h3>
                   <div className="space-y-2">
-                    {myOrders.map((o) => {
-                      const payout = calculateConfectionerPayout(o.total, confectioner);
-                      return (
-                        <div key={o.id} className="flex items-center justify-between p-3 border border-border rounded-lg text-sm">
-                          <div>
-                            <div className="font-medium">{o.number}</div>
-                            <div className="text-xs text-muted-foreground">{formatDate(o.createdAt)} • {o.customerName}</div>
-                            <div className="text-[10px] text-muted-foreground mt-0.5">{payout.taxDetails}</div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-semibold text-emerald-600">+{formatCurrency(payout.netPayout)}</div>
-                            <div className="text-xs text-muted-foreground">
-                              комиссия {formatCurrency(payout.platformCommission + payout.yookassaFee)} • налог {formatCurrency(payout.tax)}
-                            </div>
+                    {myOrders.filter((o) => o.paymentMethod === "sbp").map((o) => (
+                      <div key={o.id} className="flex items-center justify-between gap-3 p-3 border border-border rounded-lg text-sm">
+                        <div>
+                          <div className="font-medium">{o.number}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {o.settlementStatus === "seller_confirmed_received"
+                              ? "Вы подтвердили получение"
+                              : o.settlementStatus === "buyer_marked_sent"
+                                ? "Покупатель отметил отправку"
+                                : "Ожидается расчёт сторон"}
                           </div>
                         </div>
-                      );
-                    })}
+                        <div className="font-semibold tnum">{formatCurrency(o.total)}</div>
+                      </div>
+                    ))}
+                    {myOrders.every((o) => o.paymentMethod !== "sbp") && (
+                      <p className="text-sm text-muted-foreground">Заказов с прямым расчётом пока нет.</p>
+                    )}
                   </div>
                 </Card>
               </div>
@@ -1417,7 +1407,7 @@ export function ConfectionerDashboard() {
                 <DialogHeader>
                   <DialogTitle>Смена тарифа</DialogTitle>
                   <DialogDescription>
-                    Выберите подходящий тариф. Комиссия включает все услуги платформы.
+                    Тарифные программы пока не применяются к прямым расчётам пользователей и будут включены отдельным этапом.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-2">
@@ -1427,7 +1417,7 @@ export function ConfectionerDashboard() {
                       onClick={() => {
                         updateConfectionerTariff(confectioner.id, key as any);
                         toast.success(`Тариф изменён на «${t.name}»!`, {
-                          description: `Комиссия: ${Math.round(t.commission * 100)}% + ${Math.round(t.yookassa * 100)}% YooKassa`,
+                          description: "Тарифные условия будут включены отдельным этапом.",
                         });
                         setShowTariffDialog(false);
                       }}
@@ -1446,11 +1436,10 @@ export function ConfectionerDashboard() {
                         )}
                       </div>
                       <div className="text-2xl font-bold text-primary">
-                        {Math.round(t.commission * 100)}%
+                        Без комиссии
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        + {Math.round(t.yookassa * 100)}% YooKassa
-                        {t.monthly > 0 && ` + ${formatCurrency(t.monthly)}/мес`}
+                        Тарифные условия пока не применяются
                       </div>
                       <ul className="text-xs text-muted-foreground mt-2 space-y-0.5">
                         {t.benefits.map((b) => (
