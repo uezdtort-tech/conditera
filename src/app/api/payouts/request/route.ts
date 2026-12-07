@@ -115,6 +115,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const user = await getUserFromRequest(req);
     if (!user) throw new HttpError(401, "Не авторизован");
+    return NextResponse.json(
+      {
+        error: "Conditera не принимает и не переводит деньги. Расчёты выполняются напрямую между покупателем и кондитером; выплаты платформой отключены.",
+        code: "DIRECT_SETTLEMENT_NO_PLATFORM_PAYOUT",
+      },
+      { status: 409 }
+    );
 
     const { data: body, error: parseErr } = await safeJsonBody<PayoutBody>(req);
     if (parseErr) {
