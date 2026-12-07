@@ -106,9 +106,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
     if (!isYookassaConfigured()) {
-      // P1: повторная оплата из кабинета/success. Вне production, как и
-      // /api/checkout (STUB_PAYMENT_URL), отдаём stub-редирект на success,
-      // а не 503 — иначе «оплатить позже» из кабинета в dev невозможна.
+      // Legacy provider flow for non-direct orders only. New marketplace
+      // orders use direct settlement and are rejected by the guard above.
       // В production жёсткий 503: без шлюза деньги не имитируем.
       if (process.env.NODE_ENV !== "production" || isPaymentStubModeEnabled()) {
         return NextResponse.json({
