@@ -70,6 +70,7 @@ export async function computeRiskSnapshotsBulk(
     number: string;
     status: string;
     payment_status: string;
+    settlement_received: boolean;
     confectioner_id: string | null;
     confectioner_name: string | null;
     delivery_date: string | null;
@@ -89,6 +90,7 @@ export async function computeRiskSnapshotsBulk(
     stored_risk_level: string | null;
   }>(
     `SELECT o.id::text, o.number, o.status::text, o.payment_status::text,
+            COALESCE(settlement.seller_received, false) AS settlement_received,
             o.confectioner_id::text, cf."businessName" AS confectioner_name,
             to_char(o.delivery_date, 'YYYY-MM-DD') AS delivery_date,
             o.delivery_time_window, o.delivery_time, o.delivery_type,
@@ -101,6 +103,12 @@ export async function computeRiskSnapshotsBulk(
      FROM public.orders o
      LEFT JOIN public.order_production p ON p.order_id = o.id
      LEFT JOIN public.confectioners cf ON cf."userId" = o.confectioner_id::text
+     LEFT JOIN LATERAL (
+       SELECT EXISTS (
+         SELECT 1 FROM public.order_settlement_events e
+          WHERE e.order_id = o.id AND e.event_type = 'seller_received'
+       ) AS seller_received
+     ) settlement ON true
      LEFT JOIN LATERAL (
        SELECT count(*)::int AS active_reservation
        FROM public.capacity_reservations cr
@@ -152,6 +160,7 @@ export async function computeRiskSnapshotsBulk(
       order: {
         status: r.status,
         paymentStatus: r.payment_status,
+        settlementReceived: r.settlement_received,
         confectionerId: r.confectioner_id,
         deliveryDate: r.delivery_date,
         deliveryType: r.delivery_type,
