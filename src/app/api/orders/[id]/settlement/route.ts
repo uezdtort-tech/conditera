@@ -3,6 +3,7 @@ import { getUserFromRequest } from "@/lib/auth";
 import { getPool } from "@/lib/postgrest/pool";
 
 type SettlementAction = "buyer_sent" | "seller_received";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function responseStatus(events: Array<{ event_type: string }>) {
   if (events.some((event) => event.event_type === "seller_received")) return "seller_confirmed_received";
@@ -17,6 +18,7 @@ export async function GET(
   const user = await getUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
   const { id } = await params;
+  if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Некорректный идентификатор заказа" }, { status: 400 });
   const pool = getPool();
   const result = await pool.query(
     `SELECT o.id, o.user_id::text, o.confectioner_id::text, o.total::numeric AS total
@@ -55,6 +57,7 @@ export async function POST(
   const user = await getUserFromRequest(request);
   if (!user) return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
   const { id } = await params;
+  if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Некорректный идентификатор заказа" }, { status: 400 });
   const body = await request.json().catch(() => null) as { action?: unknown } | null;
   const action = body?.action;
   if (action !== "buyer_sent" && action !== "seller_received") {
