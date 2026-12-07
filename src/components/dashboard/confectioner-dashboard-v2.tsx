@@ -30,7 +30,7 @@ import { useConfectionerDashboard } from "@/lib/supabase/use-dashboards";
 import { ConfectionerTodayTab } from "@/components/dashboard/confectioner-today-tab";
 import { ConfectionerScaleSettings } from "@/components/dashboard/confectioner-scale-settings";
 import { OrderBreakdownDialog } from "@/components/dashboard/order-breakdown-dialog";
-import { useRealUpdateOrderStatus } from "@/lib/use-real-orders";
+import { useDirectSettlementAction, useRealUpdateOrderStatus } from "@/lib/use-real-orders";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -64,6 +64,7 @@ export function ConfectionerDashboardV2(): React.JSX.Element {
   const updateOrderStatusApi = useRealUpdateOrderStatus({
     onSuccess: () => void refetch(),
   });
+  const directSettlementApi = useDirectSettlementAction();
 
   if (!user) {
     return (
@@ -250,12 +251,15 @@ export function ConfectionerDashboardV2(): React.JSX.Element {
                             size="sm"
                             variant="outline"
                             className="flex-1"
-                            disabled={updateOrderStatusApi.isPending}
-                            onClick={() =>
-                              updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" })
-                            }
+                            disabled={updateOrderStatusApi.isPending || directSettlementApi.isPending}
+                            onClick={async () => {
+                              // Явное действие кондитера: сначала он подтверждает,
+                              // что действительно получил перевод, затем принимает заказ.
+                              await directSettlementApi.mutateAsync({ orderId: order.id, action: "seller_received" });
+                              updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" });
+                            }}
                           >
-                            <Check className="h-4 w-4 mr-1" /> Подтвердить
+                            <Check className="h-4 w-4 mr-1" /> Получил СБП — принять
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
