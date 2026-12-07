@@ -126,7 +126,7 @@ export async function POST(
       `INSERT INTO public.order_settlement_events
          (order_id, event_type, actor_id, actor_role, amount_rub, currency, method, idempotency_key)
        VALUES ($1::uuid, $2, $3::uuid, $4, $5::numeric, 'RUB', 'sbp_direct', $6)
-       ON CONFLICT (order_id, event_type) DO NOTHING
+       ON CONFLICT DO NOTHING
        RETURNING id, event_type, actor_id::text, actor_role, amount_rub::numeric AS amount_rub, created_at`,
       [id, action, user.id, actorRole, order.total, idempotencyKey]
     );
