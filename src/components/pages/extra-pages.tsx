@@ -958,7 +958,7 @@ export function AboutPage() {
             {
               date: "Июнь 2023",
               title: "MVP и первые 1 000 заказов",
-              text: "Запустили первую версию платформы на Next.js + Supabase. Эскроу-счета, конструктор тортов, верификация кондитеров через DaData. За лето — 1 000 заказов и первый раунд инвестиций.",
+              text: "Запустили первую версию платформы на Next.js + Supabase: каталог, конструктор тортов, профили кондитеров и оформление заказов.",
             },
             {
               date: "Декабрь 2023",
@@ -1091,7 +1091,7 @@ export function AboutPage() {
             { name: "Анна Уездная", role: "CEO и основатель", bio: "Кондитер с 8-летним стажем, ex-маркетинг SberMarket" },
             { name: "Дмитрий Карамов", role: "CTO", bio: "ex-Tech Lead Авито, 12 лет в e-commerce" },
             { name: "Мария Захарова", role: "Head of Product", bio: "ex-Yandex.Eda, эксперт по foodtech" },
-            { name: "Игорь Печкин", role: "Lead Backend", bio: "Supabase & PostgreSQL, архитектор эскроу" },
+            { name: "Игорь Печкин", role: "Lead Backend", bio: "Supabase & PostgreSQL, архитектор серверной логики заказов" },
             { name: "Елена Сладкая", role: "Head of Support", bio: "24/7 поддержка, разрешение споров" },
             { name: "Артем Бисквитов", role: "ML Engineer", bio: "AI-консультант, VLM визуальный поиск" },
             { name: "Ольга Тортова", role: "Куратор кондитеров", bio: "Верификация, онбординг, обучение" },
@@ -1125,7 +1125,7 @@ export function AboutPage() {
               source: "Forbes Russia",
               date: "Октябрь 2024",
               title: "«Уездный кондитер»: как домохозяйки построили маркетплейс на 280 млн ₽",
-              text: "Анна Уездная за два года превратила telegram-чат в федеральную платформу с 2 400 кондитерами в 190 городах. Секрет роста — эскроу и AI-подбор торта.",
+              text: "Анна Уездная развивает платформу для взаимодействия покупателей и кондитеров: каталог, согласование индивидуальных заказов и AI-подбор торта.",
             },
             {
               source: "РБК Daily",
@@ -2598,7 +2598,8 @@ export function ForConfectionersPage() {
   // Income calculator
   const monthlyRevenue = calcOrders * calcAvgCheck * 4; // 4 weeks
   const platformCommission = monthlyRevenue * TARIFFS[calcTariff].commission;
-  const yookassaFee = monthlyRevenue * TARIFFS[calcTariff].yookassa;
+  // Первый этап: прямой перевод между пользователями, комиссия эквайринга Conditera отсутствует.
+  const yookassaFee = 0;
   const monthlySubscription = TARIFFS[calcTariff].monthly;
   const taxNPD = monthlyRevenue * 0.04; // 4% NPD for individuals
   const netIncome = monthlyRevenue - platformCommission - yookassaFee - monthlySubscription - taxNPD;
@@ -2744,7 +2745,7 @@ export function ForConfectionersPage() {
                 <span className="text-red-600">−{formatCurrency(platformCommission)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Эквайринг YooKassa</span>
+                <span className="text-muted-foreground">Комиссия платёжного провайдера Conditera</span>
                 <span className="text-red-600">−{formatCurrency(yookassaFee)}</span>
               </div>
               {monthlySubscription > 0 && (
@@ -2775,7 +2776,7 @@ export function ForConfectionersPage() {
         <h2 className="font-display text-xl lg:text-2xl font-bold mb-2">Тарифы и комиссии</h2>
         <p className="text-muted-foreground mb-6">
           Выберите подходящий тариф. Комиссия включает все платежи и услуги платформы
-          — эквайринг, эскроу, поддержку, использование конструктора. Смена тарифа —
+          — инструменты маркетплейса, поддержку и использование конструктора. Смена тарифа —
           в любой момент в личном кабинете.
         </p>
         <div className="grid sm:grid-cols-3 gap-4">
@@ -2789,7 +2790,7 @@ export function ForConfectionersPage() {
                 {Math.round(t.commission * 100)}%
               </div>
               <div className="text-xs text-muted-foreground mb-3">
-                комиссия + {Math.round(t.yookassa * 100)}% эквайринг
+                комиссия по тарифу
               </div>
               {t.monthly > 0 && (
                 <div className="text-sm font-medium mb-3">
@@ -2855,7 +2856,7 @@ export function ForConfectionersPage() {
               city: "Казань",
               specialty: "Свадебные торты",
               income: "320 000 ₽/мес",
-              text: "Перешла с инстаграма — забыла про головную боль с оплатами и доставкой. Эскроу даёт уверенность, что деньги точно придут. Платформа берёт на себя чеки и налоги.",
+              text: "Перешла с инстаграма — стало проще согласовывать заказы и вести общение с покупателями. Расчёт за изделие покупатель выполняет напрямую мне.",
               avatar: "MB",
             },
             {
@@ -2942,7 +2943,7 @@ export function ForConfectionersPage() {
             <div className="text-sm">
               <strong className="font-medium">Платформа берёт на себя:</strong> формирование чеков,
               передачу данных в ФНС, налоговую отчётность, юридическое сопровождение сделок,
-              эскроу-гарантии, разрешение споров. Вам остаётся только готовить торты и
+              инструменты согласования заказов и поддержку сторон. Вам остаётся готовить торты и
               развивать своё мастерство!
             </div>
           </div>
@@ -3369,7 +3370,7 @@ export function ForSuppliersPage() {
         <h2 className="font-display text-xl lg:text-2xl font-bold mb-4">Частые вопросы поставщиков</h2>
         <div className="space-y-4">
           {[
-            { q: "Какая комиссия платформы для поставщиков?", a: "Комиссия — 5% с каждой продажи. Без ежемесячных платежей. Вы платите только за реальные продажи. Дополнительно 2.5% — эквайринг YooKassa." },
+            { q: "Какая комиссия платформы для поставщиков?", a: "Условия тарифов и продвижения указываются отдельно. В первом этапе Conditera не удерживает комиссию из прямого перевода покупателя кондитеру и не взимает плату за эквайринг такого перевода." },
             { q: "Как происходит оплата?", a: "Покупатель и кондитер рассчитываются напрямую. Conditera не принимает деньги и не организует выплаты; получение средств кондитер подтверждает вручную." },
             { q: "Можно ли продавать оптом?", a: "Да. У каждого товара можно указать оптовые цены (от 10 кг, от 50 кг и т.д.). Кондитеры видят розничную и оптовую цену при заказе." },
             { q: "Нужны ли сертификаты?", a: "Обязательны для пищевых продуктов: декларация соответствия, сертификат качества. Загрузите их в профиле — проверенные поставщики получают приоритет." },
