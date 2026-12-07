@@ -200,16 +200,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const result = (orders || []).map((o: any) => {
       const { metadata, ...safeOrder } = o;
       return {
-      ...safeOrder,
-      payment_method:
-        typeof metadata?.payment_method === "string" ? metadata.payment_method : null,
-      delivery_time: o.delivery_time_window ?? null,
-      comment: o.notes ?? null,
-      confectioner: o.confectioner_id ? confByKey.get(o.confectioner_id) || null : null,
-      customer_name: customerNames.get(o.user_id) || "",
-      settlement_status: settlementByOrder.get(o.id) || "awaiting_transfer",
-      settlement_bank_verified: false,
-      items: itemsByOrder.get(o.id) || [],
+        ...safeOrder,
+        payment_method:
+          typeof metadata?.payment_method === "string" ? metadata.payment_method : null,
+        delivery_time: o.delivery_time_window ?? null,
+        comment: o.notes ?? null,
+        confectioner: o.confectioner_id ? confByKey.get(o.confectioner_id) || null : null,
+        customer_name: customerNames.get(o.user_id) || "",
+        settlement_status: settlementByOrder.get(o.id) || "awaiting_transfer",
+        settlement_bank_verified: false,
+        items: itemsByOrder.get(o.id) || [],
       };
     });
 
