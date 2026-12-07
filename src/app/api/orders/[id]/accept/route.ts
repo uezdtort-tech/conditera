@@ -76,7 +76,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
         const status =
           err.code === "ORDER_NOT_FOUND" ? 404 :
           err.code === "FORBIDDEN_ROLE" ? 403 :
-          err.code === "SETTLEMENT_NOT_ACKNOWLEDGED" ? 422 : 409;
+          (err.code === "SETTLEMENT_NOT_ACKNOWLEDGED" || err.code === "PAYMENT_NOT_CONFIRMED") ? 422 : 409;
         return NextResponse.json(
           { error: err.code, message: err.message, detail: err.detail },
           { status }
