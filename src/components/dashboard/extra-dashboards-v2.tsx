@@ -754,8 +754,8 @@ export function InspectorDashboard() {
     { id: "overview", label: "Обзор", icon: LayoutDashboard },
     { id: "auditLog", label: "Аудит-лог", icon: Database, badge: "1.2K" },
     { id: "fraud", label: "Антифрод", icon: ShieldAlert, badge: "5" },
-    { id: "payouts", label: "Выплаты", icon: DollarSign, badge: "12" },
-    { id: "taxReports", label: "Налоги", icon: FileText },
+    { id: "payouts", label: "Расчёты сторон", icon: Users },
+    { id: "taxReports", label: "Налоговые обязанности", icon: FileText },
     { id: "violations", label: "Нарушения", icon: AlertTriangle },
     { id: "settings", label: "Настройки", icon: Settings },
   ];
@@ -764,7 +764,7 @@ export function InspectorDashboard() {
     <DashboardShell
       user={user}
       logout={logout}
-      title="Кабинет внутреннего инспектора"
+      title="Операционная панель"
       role="INSPECTOR"
       icon={ShieldCheck}
       gradient="from-slate-700 via-red-700 to-rose-900"
@@ -777,7 +777,7 @@ export function InspectorDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <StatCard icon={Database} label="Аудит-записей" value="1 247" change="+89" color="text-slate-600" />
             <StatCard icon={ShieldAlert} label="Подозрительных" value="5" change="+2" color="text-red-500" />
-            <StatCard icon={DollarSign} label="Сумма выплат" value="2.4M ₽" color="text-emerald-600" />
+            <StatCard icon={Users} label="Расчёты через платформу" value="Не проводятся" color="text-muted-foreground" />
             <StatCard icon={AlertTriangle} label="Нарушений" value="3" color="text-amber-500" />
           </div>
 
@@ -787,10 +787,10 @@ export function InspectorDashboard() {
               <div className="flex-1">
                 <h3 className="font-semibold text-red-900">Требует внимания</h3>
                 <ul className="text-sm text-red-800 mt-2 space-y-1">
-                  <li>• 2 выплаты превышают средний чек кондитера в 5 раз — проверить</li>
+                  <li>• Денежные расчёты выполняются напрямую между покупателем и кондитером</li>
                   <li>• 3 заказа с одного IP за 24ч — возможный мультиаккаунтинг</li>
                   <li>• Кондитер «Сладкая уездная» — рост заказов +400% (анализировать маркетинг или накрутку)</li>
-                  <li>• Возврат 18 000₽ без указания причины — ручная проверка</li>
+                  <li>• Поддержка фиксирует обращения по заказам, но не управляет возвратами</li>
                 </ul>
               </div>
             </div>
@@ -800,10 +800,10 @@ export function InspectorDashboard() {
             <h3 className="font-semibold mb-3">Последние аудит-события</h3>
             <div className="space-y-2">
               {[
-                { type: "payout_request", user: "Сладкая уездная", amount: 45000, time: "5 мин назад", severity: "info" },
-                { type: "refund_processed", user: "Мария С.", amount: 3500, time: "12 мин назад", severity: "warning" },
+                { type: "settlement.buyer_sent", user: "Покупатель", amount: 0, time: "5 мин назад", severity: "info" },
+                { type: "settlement.seller_received", user: "Кондитер", amount: 0, time: "12 мин назад", severity: "info" },
                 { type: "fraud_block", user: "suspicious_user_42", amount: 0, time: "1 час назад", severity: "critical" },
-                { type: "tax_report_generated", user: "Сахарный Лебедь", amount: 0, time: "2 часа назад", severity: "info" },
+                { type: "order.status_changed", user: "Уездный кондитер", amount: 0, time: "2 часа назад", severity: "info" },
                 { type: "large_order", user: "ООО Ромашка", amount: 87000, time: "3 часа назад", severity: "warning" },
               ].map((e, i) => (
                 <div key={i} className="flex items-center gap-3 p-3 border-b last:border-0">
@@ -862,8 +862,8 @@ export function InspectorDashboard() {
               { user: "guest_8472", reason: "3 заказа с одного IP за 24ч", risk: 78, action: "block" },
               { user: "Сладкая уездная", reason: "Рост заказов +400% за неделю", risk: 65, action: "review" },
               { user: "user_3921", reason: "Возврат без причины 18 000₽", risk: 55, action: "review" },
-              { user: "unknown_42", reason: "Карта в чёрном списке Yookassa", risk: 95, action: "block" },
-              { user: "Татьяна-К.", reason: " payout > 5× средний чек", risk: 45, action: "review" },
+              { user: "unknown_42", reason: "Массовые повторные действия с заказами", risk: 95, action: "block" },
+              { user: "Татьяна-К.", reason: "Частые отмены после согласования заказа", risk: 45, action: "review" },
             ].map((f, i) => (
               <div key={i} className="flex items-center gap-3 p-3 border border-border/60 rounded-lg">
                 <ShieldAlert className={`w-5 h-5 ${
@@ -892,69 +892,32 @@ export function InspectorDashboard() {
       )}
 
       {tab === "payouts" && (
-        <Card className="p-5 border-border/60">
-          <h3 className="font-semibold mb-3">Запросы на выплату (на проверке: 12)</h3>
-          <div className="space-y-2">
-            {[
-              { confectioner: "Сладкая уездная", amount: 45000, average: 8000, multiplier: "5.6×", status: "review" },
-              { confectioner: "Татьяна-Кондитер", amount: 28000, average: 5000, multiplier: "5.6×", status: "review" },
-              { confectioner: "Сахарный Лебедь", amount: 67000, average: 15000, multiplier: "4.5×", status: "review" },
-              { confectioner: "Кондитерская Купец", amount: 120000, average: 30000, multiplier: "4×", status: "approved" },
-            ].map((p, i) => (
-              <div key={i} className="flex items-center gap-3 p-3 border-b last:border-0">
-                <DollarSign className="w-5 h-5 text-emerald-500" />
-                <div className="flex-1">
-                  <div className="text-sm font-medium">{p.confectioner}</div>
-                  <div className="text-xs text-muted-foreground">
-                    Средний чек: {formatCurrency(p.average)} • Запрос: {p.multiplier} от среднего
-                  </div>
-                </div>
-                <div className="font-semibold">{formatCurrency(p.amount)}</div>
-                <Badge variant={p.status === "approved" ? "default" : "secondary"}>
-                  {p.status === "approved" ? "✓ Одобрено" : "На ревью"}
-                </Badge>
-                {p.status !== "approved" && (
-                  <>
-                    <Button size="sm" variant="outline">Одобрить</Button>
-                    <Button size="sm" variant="destructive">Отклонить</Button>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
+        <Card className="p-5 border-border/60 space-y-3">
+          <h3 className="font-semibold">Прямые расчёты между пользователями</h3>
+          <p className="text-sm text-muted-foreground">
+            Conditera не принимает, не хранит, не переводит и не возвращает деньги.
+            Покупатель рассчитывается с кондитером напрямую; платформа фиксирует только
+            пользовательские отметки об отправке и получении.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Эта панель не содержит очереди выплат и не предоставляет действий по одобрению,
+            удержанию или перечислению денежных средств.
+          </p>
         </Card>
       )}
 
       {tab === "taxReports" && (
-        <Card className="p-5 border-border/60">
-          <h3 className="font-semibold mb-3">Налоговые отчёты за период</h3>
-          <div className="space-y-2">
-            {[
-              { period: "Q2 2026", confectioners: 47, grossIncome: 2840000, tax: 284000, status: "verified" },
-              { period: "Q1 2026", confectioners: 38, grossIncome: 1920000, tax: 192000, status: "verified" },
-              { period: "Q4 2025", confectioners: 32, grossIncome: 2150000, tax: 215000, status: "verified" },
-              { period: "Q3 2025", confectioners: 28, grossIncome: 1680000, tax: 168000, status: "anomaly" },
-            ].map((t, i) => (
-              <div key={i} className="flex items-center gap-3 p-3 border-b last:border-0">
-                <FileText className="w-5 h-5 text-blue-500" />
-                <div className="flex-1">
-                  <div className="text-sm font-medium">{t.period}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {t.confectioners} кондитеров • Валовый доход: {formatCurrency(t.grossIncome)}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-sm font-semibold">Налог: {formatCurrency(t.tax)}</div>
-                  {t.status === "anomaly" && (
-                    <div className="text-[10px] text-amber-600">⚠ Аномалия: рост +45%</div>
-                  )}
-                </div>
-                <Button size="sm" variant="outline">
-                  <FileSearch className="w-4 h-4" />
-                </Button>
-              </div>
-            ))}
-          </div>
+        <Card className="p-5 border-border/60 space-y-3">
+          <h3 className="font-semibold">Налоговые обязанности пользователей</h3>
+          <p className="text-sm text-muted-foreground">
+            Conditera не рассчитывает, не удерживает и не перечисляет налоги пользователей,
+            не формирует за них налоговые отчёты и не выступает налоговым агентом.
+            Каждый пользователь самостоятельно определяет и исполняет применимые к нему обязанности.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Платформа хранит сведения, необходимые для работы сервиса и истории заказов,
+            и исполняет обязательные требования законодательства в пределах своей роли.
+          </p>
         </Card>
       )}
 
@@ -1007,7 +970,7 @@ export function InspectorDashboard() {
               <div className="font-medium">ACCA, CIA</div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">Заморозка счетов</div>
+              <div className="text-xs text-muted-foreground">Ограничение доступа к аккаунту</div>
               <div className="font-medium text-emerald-600">✓ Разрешено</div>
             </div>
             <div>
