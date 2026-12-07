@@ -60,7 +60,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (orderId) {
       const { data: order, error: orderErr } = await supabaseAdmin
         .from("orders")
-        .select("id, user_id")
+        .select("id, user_id, metadata")
         .eq("id", orderId)
         .maybeSingle();
       if (orderErr || !order) {
@@ -68,6 +68,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
       if (order.user_id !== user.id && !isAdmin) {
         return forbiddenResponse("Нет доступа к возвратам этого заказа");
+      }
+      const orderMetadata = (order.metadata ?? {}) as Record<string, unknown>;
+      if (orderMetadata.payment_method === "sbp") {
+        return NextResponse.json({ refunds: [], payment: null, directSettlement: true });
       }
 
       const { data: refunds } = await supabaseAdmin
@@ -186,11 +190,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const { data: order, error: orderErr } = await supabaseAdmin
       .from("orders")
-      .select("id, user_id, number")
+      .select("id, user_id, number, metadata")
       .eq("id", payment.order_id)
       .single();
     if (orderErr || !order) {
       return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
+    }
+    const orderMetadata = (order.metadata ?? {}) as Record<string, unknown>;
+    if (orderMetadata.payment_method === "sbp") {
+      return NextResponse.json(
+        {
+          error: "Этот заказ рассчитан напрямую между покупателем и кондитером. Conditera не принимает и не исполняет возвраты по таким расчётам.",
+          code: "DIRECT_SETTLEMENT_NO_PLATFORM_REFUND",
+        },
+        { status: 409 }
+      );
     }
 
     const isAdmin = user.roles.some((r: string) => REFUND_EXECUTOR_ROLES.includes(r));
