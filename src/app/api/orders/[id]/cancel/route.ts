@@ -74,7 +74,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
     // pay4: эскроу уже релизнут кондитеру — деньги вне эскроу; отмена/возврат —
     // только ручная процедура через поддержку (прежде заказ отменялся,
     // оставаясь payment_status='released', и попадал в состав выплаты)
-    if (order.payment_status === "released") {
+    if (order.payment_method !== "sbp" && order.payment_status === "released") {
       return NextResponse.json(
         { error: "Эскроу уже выплачен кондитеру. Отмена возможна только через поддержку." },
         { status: 409 }
@@ -143,7 +143,6 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       directSettlementRequiresResolution = receipt.rowCount > 0;
     } else {
       // Refund if paid — подтверждённый статус пишет только refund.succeeded webhook.
-      {
       // Webhook мог подтвердить платёж, но ещё не успеть обновить orders.payment_status.
       const { data: payment, error: paymentLookupError } = await supabaseAdmin
         .from("payments")
@@ -201,9 +200,6 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
         console.warn(
           `[orders/:id/cancel] order ${orderId}: confirmed payment without provider payment ID; manual reconciliation required`
         );
-      }
-    }
-
     }
 
     // Notify (non-blocking)
