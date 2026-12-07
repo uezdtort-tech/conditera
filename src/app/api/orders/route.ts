@@ -42,6 +42,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getUserFromRequest } from "@/lib/auth";
+import { getPool } from "@/lib/postgrest/pool";
 import { loadConfectionerOrderSnapshot } from "@/lib/confectioner-tariff";
 import { buildAcceptanceSnapshot, type AcceptanceSnapshot } from "@/lib/ops/snapshot";
 import { safeJsonBody, HttpError, handleRouteError } from "@/lib/http-helpers";
@@ -165,6 +166,34 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
     }
 
+    // Состояние прямого расчёта — только отметки участников, не банковские данные.
+    const settlementByOrder = new Map<string, "awaiting_transfer" | "buyer_marked_sent" | "seller_confirmed_received">();
+    if (orderIds.length > 0) {
+      const settlementEvents = await getPool().query<{ order_id: string; event_type: string }>(
+        `SELECT order_id::text, event_type
+           FROM public.order_settlement_events
+          WHERE order_id = ANY($1::uuid[])`,
+        [orderIds]
+      );
+      const eventsByOrder = new Map<string, string[]>();
+      for (const event of settlementEvents.rows) {
+        const list = eventsByOrder.get(event.order_id) || [];
+        list.push(event.event_type);
+        eventsByOrder.set(event.order_id, list);
+      }
+      for (const orderId of orderIds) {
+        const events = eventsByOrder.get(orderId) || [];
+        settlementByOrder.set(
+          orderId,
+          events.includes("seller_received")
+            ? "seller_confirmed_received"
+            : events.includes("buyer_sent")
+              ? "buyer_marked_sent"
+              : "awaiting_transfer"
+        );
+      }
+    }
+
     // Safe enrich: инфо о кондитере вторым запросом (без FK/embed).
     // confectioners.id — text ('c0'), orders.confectioner_id — uuid пользователя,
     // поэтому маппинг по "userId"; фолбэк — по id. Ошибка обогащения не роняет список.
@@ -239,6 +268,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       ...o,
       confectioner: o.confectioner_id ? confByKey.get(o.confectioner_id) || null : null,
       customer_name: customerNames.get(o.user_id) || "",
+      settlement_status: settlementByOrder.get(o.id) || "awaiting_transfer",
+      settlement_bank_verified: false,
       items: itemsByOrder.get(o.id) || [],
     }));
 
