@@ -973,17 +973,29 @@ async function buildReplayResponse(existing: {
   delivery_cost: number | null;
   discount: number | null;
 }): Promise<Record<string, unknown>> {
-  const { data: items } = await supabaseAdmin
-    .from("order_items")
-    .select("product_title, quantity, unit_price, total, selected_attributes")
-    .eq("order_id", existing.id);
+  const [{ data: items }, settlementResult] = await Promise.all([
+    supabaseAdmin
+      .from("order_items")
+      .select("product_title, quantity, unit_price, total, selected_attributes")
+      .eq("order_id", existing.id),
+    getPool().query<{ event_type: string }>(
+      `SELECT event_type FROM public.order_settlement_events
+        WHERE order_id = $1::uuid`,
+      [existing.id]
+    ),
+  ]);
+  const settlementStatus = settlementResult.rows.some((event) => event.event_type === "seller_received")
+    ? "seller_confirmed_received"
+    : settlementResult.rows.some((event) => event.event_type === "buyer_sent")
+      ? "buyer_marked_sent"
+      : "awaiting_party_confirmation";
 
   return {
     orderId: existing.id,
     orderNumber: existing.number,
     settlement: {
       method: "sbp_direct",
-      status: "awaiting_party_confirmation",
+      status: settlementStatus,
       amount: existing.total,
       currency: "RUB",
       note: "Расчёт выполняется покупателем и кондитером напрямую. Conditera не принимает и не переводит деньги.",
