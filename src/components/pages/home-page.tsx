@@ -230,8 +230,7 @@ export function HomePage() {
               {!cmsHero || !cmsHero.subtitle ? (
                 <p className="text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0">
                   Заказывайте домашние торты напрямую у проверенных кондитеров
-                  со всей России. Конструктор тортов, безопасные платежи с
-                  эскроу, доставка в ваш город.
+                  со всей России. Конструктор тортов, прямой расчёт покупателя с кондитером и доставка в ваш город.
                 </p>
               ) : (
                 <p className="text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0">
@@ -293,7 +292,7 @@ export function HomePage() {
               <div className="marketplace-trust-points flex flex-wrap gap-2.5 justify-center lg:justify-start pt-2 text-sm">
                 <div className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-2 text-xs sm:text-sm">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span><strong className="font-semibold">Эскроу-защита</strong> 24 часа</span>
+                  <span><strong className="font-semibold">Прямой расчёт</strong> по СБП</span>
                 </div>
                 <div className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-2 text-xs sm:text-sm">
                   <Truck className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -301,7 +300,7 @@ export function HomePage() {
                 </div>
                 <div className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-2 text-xs sm:text-sm">
                   <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span>Оплата <strong className="font-semibold">картой и СБП</strong></span>
+                  <span>Перевод <strong className="font-semibold">напрямую кондитеру</strong></span>
                 </div>
               </div>
             </motion.div>
@@ -488,8 +487,8 @@ export function HomePage() {
           {[
             {
               icon: ShieldCheck,
-              title: "Безопасные платежи",
-              text: "Эскроу 24 часа, возврат средств",
+              title: "Прямой расчёт",
+              text: "Покупатель переводит деньги напрямую кондитеру",
               color: "text-emerald-600 bg-emerald-100",
             },
             {
@@ -506,8 +505,8 @@ export function HomePage() {
             },
             {
               icon: CreditCard,
-              title: "Оплата картой и СБП",
-              text: "YooKassa, Visa, Mastercard, Мир",
+              title: "СБП напрямую",
+              text: "Без участия платёжного посредника",
               color: "text-orange-700 bg-orange-100",
             },
           ].map((item, i) => {
@@ -887,8 +886,8 @@ export function HomePage() {
             : [
             {
               icon: ShieldCheck,
-              title: "Эскроу-система расчётов",
-              text: "Средства холдируются 24 часа после доставки. Если что-то не так — возвращаем деньги. Безопасно для обеих сторон.",
+              title: "Прямой расчёт сторон",
+              text: "Покупатель переводит согласованную сумму кондитеру напрямую. Получение подтверждает кондитер вручную в заказе.",
               color: "text-emerald-600 bg-emerald-100",
             },
             {
@@ -1007,8 +1006,8 @@ export function HomePage() {
             },
             {
               num: "03",
-              title: "Оплатите безопасно",
-              text: "Деньги на эскроу-счёте 24 часа — гарантия получения заказа",
+              title: "Рассчитайтесь напрямую",
+              text: "Переведите согласованную сумму кондитеру по СБП. Conditera не принимает деньги.",
               icon: CreditCard,
             },
             {
@@ -1200,8 +1199,8 @@ export function HomePage() {
                 // Z-v20 (UX D3): бизнес-модель — факты (5% / 24ч / 4%),
                 // метрики платформы — реальные счётчики вместо выдуманных
                 // «190+ городов» и «120K заказов в год»
-                { val: "5%", label: "Старт комиссии" },
-                { val: "24ч", label: "Эскроу-холд" },
+                { val: "0%", label: "Комиссия с прямого перевода" },
+                { val: "СБП", label: "Прямой расчёт" },
                 { val: "4%", label: "НПД с физлиц" },
                 { val: verifiedCount > 0 ? String(verifiedCount) : "—", label: "Проверенных кондитеров" },
                 { val: productCount > 0 ? String(productCount) : "—", label: "Товаров в каталоге" },
