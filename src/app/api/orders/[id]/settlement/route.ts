@@ -21,12 +21,13 @@ export async function GET(
   if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Некорректный идентификатор заказа" }, { status: 400 });
   const pool = getPool();
   const result = await pool.query(
-    `SELECT o.id, o.user_id::text, o.confectioner_id::text, o.total::numeric AS total
+    `SELECT o.id, o.user_id::text, o.confectioner_id::text, o.total::numeric AS total, o.payment_method
        FROM public.orders o WHERE o.id = $1::uuid LIMIT 1`,
     [id]
   );
   const order = result.rows[0] as { id: string; user_id: string; confectioner_id: string | null; total: string | number } | undefined;
   if (!order) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
+  if (order.payment_method !== "sbp") return NextResponse.json({ error: "Для этого заказа не включён режим прямого расчёта" }, { status: 409 });
   if (order.user_id !== user.id && order.confectioner_id !== user.id) {
     return NextResponse.json({ error: "Нет доступа к этому заказу" }, { status: 403 });
   }
@@ -75,16 +76,20 @@ export async function POST(
   try {
     await client.query("BEGIN");
     const orderResult = await client.query(
-      `SELECT id, user_id::text, confectioner_id::text, total::numeric AS total, status::text AS status
+      `SELECT id, user_id::text, confectioner_id::text, total::numeric AS total, payment_method, status::text AS status
          FROM public.orders WHERE id = $1::uuid FOR UPDATE`,
       [id]
     );
     const order = orderResult.rows[0] as {
-      id: string; user_id: string; confectioner_id: string | null; total: string | number; status: string;
+      id: string; user_id: string; confectioner_id: string | null; total: string | number; payment_method: string | null; status: string;
     } | undefined;
     if (!order) {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
+    }
+    if (order.payment_method !== "sbp") {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "Для этого заказа не включён режим прямого расчёта" }, { status: 409 });
     }
 
     const isBuyer = action === "buyer_sent" && order.user_id === user.id && roles.includes("CUSTOMER");
