@@ -1189,6 +1189,7 @@ export interface Order {
   createdAt: string;
   paymentMethod: "card" | "cash" | "split" | "sbp";
   paymentStatus: "pending" | "paid" | "escrow" | "released" | "refunded";
+  settlementStatus?: "awaiting_transfer" | "buyer_marked_sent" | "seller_confirmed_received";
   comment?: string;
 }
 
