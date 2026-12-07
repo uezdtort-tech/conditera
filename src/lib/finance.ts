@@ -540,7 +540,7 @@ export const ORDER_STATUS_LABELS: Record<string, { label: string; color: string 
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  pending: { label: "Расчёт напрямую — ожидается подтверждение кондитера", color: "bg-amber-100 text-amber-800" },
+  pending: { label: "Ожидает оплаты", color: "bg-amber-100 text-amber-800" },
   waiting_for_capture: { label: "Ожидает подтверждения", color: "bg-amber-100 text-amber-800" },
   succeeded: { label: "Оплачен", color: "bg-blue-100 text-blue-800" },
   paid: { label: "Оплачен", color: "bg-blue-100 text-blue-800" },
