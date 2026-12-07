@@ -46,6 +46,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const user = await getUserFromRequest(request);
     if (!user) return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
 
+    if (process.env.ENABLE_LEGACY_YOOKASSA_CHECKOUT !== "true") {
+      return NextResponse.json(
+        {
+          error: "В первом этапе Conditera не принимает и не переводит деньги. Расчёт выполняется напрямую между покупателем и кондитером.",
+          code: "PLATFORM_PAYMENTS_DISABLED",
+        },
+        { status: 409 }
+      );
+    }
+
     const body = (await request.json().catch(() => null)) as {
       orderId?: unknown;
       installmentPlanId?: unknown;
