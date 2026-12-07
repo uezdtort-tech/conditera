@@ -378,7 +378,7 @@ export async function applyOrderTransition(
     await client.query("BEGIN");
     const res = await client.query<Omit<OrderRow, "category_slug">>(
       `SELECT o.id::text, o.number, o.status::text, o.user_id::text,
-              o.confectioner_id::text, o.payment_status::text, o.payment_method::text,
+              o.confectioner_id::text, o.payment_status::text, o.metadata->>'payment_method' AS payment_method,
               o.delivery_type, o.delivery_address
        FROM public.orders o
        WHERE o.id = $1::uuid
