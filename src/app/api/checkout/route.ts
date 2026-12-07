@@ -18,8 +18,8 @@
  *      free_delivery → delivery_cost = 0; orders.promo_code/promo_discount.
  *   5. Доставка: calculateDelivery (единая формула с клиентом); pickup → 0.
  *   6. Суммы в РУБЛЯХ. order + order_items (снапшот цен + selected_attributes).
- *   7. Платёж через lib/yookassa — детерминированный Idempotence-Key.
- *   8. Корзину чистим ТОЛЬКО после успешного создания платежа.
+ *   7. Conditera не создаёт платёж и не инициирует перевод; расчёт прямой.
+ *   8. Корзину очищаем только после успешной фиксации заказа и позиций.
  *
  * Возвращает: { orderId, orderNumber, settlement, total, subtotal,
  *               deliveryCost, discount, appliedPromoCode, items[] }
