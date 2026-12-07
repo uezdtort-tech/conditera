@@ -144,7 +144,7 @@ import { ConfectionerLessonsTab } from "@/components/dashboard/confectioner-less
 import { GamificationWidget } from "@/components/gamification/gamification-widget";
 import { AiPhotoGenerator } from "@/components/ai/ai-photo-generator";
 import { toast } from "sonner";
-import { useRealOrders, useRealUpdateOrderStatus } from "@/lib/use-real-orders";
+import { useDirectSettlementAction, useRealOrders, useRealUpdateOrderStatus } from "@/lib/use-real-orders";
 import { useRealInventory } from "@/lib/use-real-inventory";
 import { ConfectionerTodayTab } from "@/components/dashboard/confectioner-today-tab";
 import { ConfectionerScaleSettings } from "@/components/dashboard/confectioner-scale-settings";
@@ -264,6 +264,7 @@ export function ConfectionerDashboard() {
   const { realItems, isStale: inventoryStale } = useRealInventory();
   // Смена статуса через PATCH /api/orders/[id] (реальная стейт-машина STATUS_TRANSITIONS)
   const updateOrderStatusApi = useRealUpdateOrderStatus();
+  const directSettlementApi = useDirectSettlementAction();
   const updateConfectionerTariff = useAppStore((s) => s.updateConfectionerTariff);
   // Чат по заказу (p1-b): find-or-create order-комната → фокус в ChatWidget
   const [openingChatOrderId, setOpeningChatOrderId] = useState<string | null>(null);
@@ -694,11 +695,19 @@ export function ConfectionerDashboard() {
                             <Button
                               size="sm"
                               data-testid="order-action-confirm"
-                              disabled={updateOrderStatusApi.isPending}
-                              onClick={() => updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" })}
+                              disabled={updateOrderStatusApi.isPending || directSettlementApi.isPending}
+                              onClick={async () => {
+                                // Подтверждение выполняется вручную только после фактического получения перевода.
+                                try {
+                                  await directSettlementApi.mutateAsync({ orderId: order.id, action: "seller_received" });
+                                  updateOrderStatusApi.mutate({ orderId: order.id, status: "CONFIRMED" });
+                                } catch {
+                                  // Ошибка уже показана mutation-hook; статус заказа не меняем.
+                                }
+                              }}
                             >
                               <Check className="h-4 w-4 mr-1" />
-                              Подтвердить
+                              Получил СБП — принять
                             </Button>
                           )}
                           {order.status === "PENDING" && (
