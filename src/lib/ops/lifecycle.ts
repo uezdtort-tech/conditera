@@ -46,7 +46,7 @@ export interface TransitionDef {
   to: string;
   roles: OrderRole[];
   /** Условия выполнения (кроме ролей). */
-  condition?: "seller_receipt_required" | "assignment_required";
+  condition?: "settlement_condition_required" | "assignment_required";
   /** Человекочитаемое имя для событий/уведомлений. */
   label: string;
   /** Доменное событие (ops event log). */
@@ -67,7 +67,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
     {
       to: "CONFIRMED",
       roles: ["CONFECTIONER", "ADMIN", "SUPER_ADMIN"],
-      condition: "seller_receipt_required",
+      condition: "settlement_condition_required",
       label: "заказ принят",
       event: "order.accepted",
       notification: "ORDER_CONFIRMED",
@@ -207,6 +207,7 @@ export type LifecycleErrorCode =
   | "INVALID_TRANSITION"
   | "FORBIDDEN_ROLE"
   | "SETTLEMENT_NOT_ACKNOWLEDGED"
+  | "PAYMENT_NOT_CONFIRMED"
   | "ASSIGNMENT_REQUIRED"
   | "QC_GATE_FAILED"
   | "READY_PHOTO_REQUIRED"
@@ -350,6 +351,8 @@ interface OrderRow {
   status: string;
   user_id: string;
   confectioner_id: string | null;
+  payment_status: string;
+  payment_method: string | null;
   delivery_type: string | null;
   delivery_address: string | null;
   category_slug: string | null;
@@ -375,7 +378,8 @@ export async function applyOrderTransition(
     await client.query("BEGIN");
     const res = await client.query<Omit<OrderRow, "category_slug">>(
       `SELECT o.id::text, o.number, o.status::text, o.user_id::text,
-              o.confectioner_id::text, o.delivery_type, o.delivery_address
+              o.confectioner_id::text, o.payment_status::text, o.payment_method::text,
+              o.delivery_type, o.delivery_address
        FROM public.orders o
        WHERE o.id = $1::uuid
        LIMIT 1
@@ -445,24 +449,36 @@ export async function applyOrderTransition(
       );
     }
 
-    if (def.condition === "seller_receipt_required") {
-      // Не доверяем orders.payment_status/payments: Conditera не является
-      // платёжным провайдером. Нужна явная отметка кондитера о фактическом
-      // получении денег, записанная отдельным append-only событием.
-      const receipt = await client.query(
-        `SELECT 1
-           FROM public.order_settlement_events
-          WHERE order_id = $1::uuid
-            AND event_type = 'seller_received'
-          LIMIT 1`,
-        [input.orderId]
-      );
-      if (receipt.rowCount === 0) {
-        throw new LifecycleError(
-          "SETTLEMENT_NOT_ACKNOWLEDGED",
-          "Кондитер ещё не подтвердил получение расчёта напрямую от покупателя",
-          "seller_receipt_acknowledgement_missing"
+    if (def.condition === "settlement_condition_required") {
+      if (order.payment_method === "sbp") {
+        // Для новых заказов Conditera не является платёжным провайдером:
+        // требуется только ручная отметка кондитера о фактическом получении.
+        const receipt = await client.query(
+          `SELECT 1
+             FROM public.order_settlement_events
+            WHERE order_id = $1::uuid
+              AND event_type = 'seller_received'
+            LIMIT 1`,
+          [input.orderId]
         );
+        if (receipt.rowCount === 0) {
+          throw new LifecycleError(
+            "SETTLEMENT_NOT_ACKNOWLEDGED",
+            "Кондитер ещё не подтвердил получение расчёта напрямую от покупателя",
+            "seller_receipt_acknowledgement_missing"
+          );
+        }
+      } else {
+        // Сохраняем совместимость с ранее созданными заказами старых способов.
+        const legacyPaid = LEGACY_PAID_PAYMENT_STATUSES.has(order.payment_status);
+        const cash = order.payment_method === "cash";
+        if (!legacyPaid && !cash) {
+          throw new LifecycleError(
+            "PAYMENT_NOT_CONFIRMED",
+            "Платёж по старому способу расчёта не подтверждён",
+            `payment_status=${order.payment_status}`
+          );
+        }
       }
     }
 
@@ -816,7 +832,7 @@ export function deriveNextAction(params: {
 }): NextAction {
   const settlementSatisfied = params.paymentMethod === "sbp"
     ? params.settlementReceived === true
-    : LEGACY_PAID_PAYMENT_STATUSES.has(params.paymentStatus);
+    : params.paymentMethod === "cash" || LEGACY_PAID_PAYMENT_STATUSES.has(params.paymentStatus);
   switch (params.status) {
     case "PENDING":
     case "NEGOTIATING":
