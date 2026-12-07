@@ -751,7 +751,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         promo_code: appliedPromoCode,
         promo_discount: discount,
         tariff_snapshot: snapshot.tariffSnapshot,
-        commission_rate_snapshot: snapshot.commissionRateSnapshot,
+        // Прямой расчёт сторон: комиссия Conditera с суммы заказа не удерживается.
+        commission_rate_snapshot: 0,
         legal_status_snapshot: snapshot.legalStatusSnapshot,
         metadata: {
           cart_items: cartItems.map((c) => c.id ?? c.product_id ?? "custom").slice(0, 50),
