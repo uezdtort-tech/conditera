@@ -27,6 +27,8 @@ import { supabaseAdmin } from "./supabase/admin";
 
 export type Template =
   | "ORDER_CREATED"
+  | "SETTLEMENT_SENT"
+  | "SETTLEMENT_RECEIVED"
   | "ORDER_CONFIRMED"
   | "ORDER_STATUS_CHANGED"
   | "ORDER_ACCEPTED"
@@ -124,6 +126,20 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     body: (v) =>
       `Ваш заказ на сумму ${v.total} ₽ создан. Согласуйте детали прямого расчёта с кондитером в чате; Conditera не принимает и не переводит деньги.`,
     defaultChannels: ["in_app", "push", "email"],
+  },
+  SETTLEMENT_SENT: {
+    category: "orderUpdates",
+    title: (v) => `Покупатель отметил перевод по заказу #${v.orderNumber}`,
+    body: () =>
+      "Покупатель отметил отправку прямого перевода. Проверьте фактическое поступление в своём банке; отметка покупателя не является банковским подтверждением.",
+    defaultChannels: ["in_app", "push"],
+  },
+  SETTLEMENT_RECEIVED: {
+    category: "orderUpdates",
+    title: (v) => `Кондитер подтвердил получение по заказу #${v.orderNumber}`,
+    body: () =>
+      "Кондитер вручную подтвердил фактическое получение прямого перевода. Заказ принят и может перейти к производству.",
+    defaultChannels: ["in_app", "push"],
   },
   ORDER_CONFIRMED: {
     category: "orderUpdates",
