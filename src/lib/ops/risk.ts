@@ -23,7 +23,8 @@ import { marginMinutes } from "./deadline";
 
 export interface RiskOrderSnapshot {
   status: string; // orders.status
-  paymentStatus: string; // orders.payment_status
+  paymentStatus: string; // legacy provider payment status
+  paymentMethod?: string | null;
   settlementReceived?: boolean; // ручное подтверждение кондитера, не банковская проверка
   confectionerId: string | null;
   deliveryDate: string | null; // YYYY-MM-DD
@@ -90,11 +91,14 @@ export function computeOrderRisk(input: RiskInput): RiskResult {
   }
 
   // 1. PAYMENT_NOT_CONFIRMED (не оплачен и ещё не отменён)
-  const settlementConditionSatisfied =
-    order.settlementReceived === true || ["escrow", "succeeded", "released"].includes(order.paymentStatus);
-  if (!settlementConditionSatisfied) {
+  if (order.paymentMethod === "sbp") {
+    if (order.settlementReceived !== true) {
+      reasons.push("SETTLEMENT_NOT_ACKNOWLEDGED");
+      details.push("Кондитер ещё не подтвердил получение прямого перевода.");
+    }
+  } else if (!["escrow", "succeeded", "released"].includes(order.paymentStatus)) {
     reasons.push("PAYMENT_NOT_CONFIRMED");
-    details.push("Получение расчёта кондитером ещё не подтверждено.");
+    details.push("Платёж через платёжный провайдер не подтверждён.");
   }
 
   // 2. NO_CONFECTIONER
@@ -195,14 +199,15 @@ function pickLevel(
     "NO_CONFECTIONER",
     "DELIVERY_RISK",
   ]);
-  const hasPayment = reasons.includes("PAYMENT_NOT_CONFIRMED");
+  const hasUnconfirmedSettlement =
+    reasons.includes("PAYMENT_NOT_CONFIRMED") || reasons.includes("SETTLEMENT_NOT_ACKNOWLEDGED");
   const hasNotReserved = reasons.includes("CAPACITY_NOT_RESERVED");
   // Неоплаченный заказ ещё не принят в работу: NO_CONFECTIONER — мягкая причина
   const hasHard =
-    hasPayment === false && reasons.some((r) => hard.has(r));
+    hasUnconfirmedSettlement === false && reasons.some((r) => hard.has(r));
 
   // Не оплачен → максимум YELLOW (заказ ещё не принят в работу).
-  if (hasPayment && !hasHard) return "YELLOW";
+  if (hasUnconfirmedSettlement && !hasHard) return "YELLOW";
 
   // Запас до latest safe start для тонкой градации
   let margin = Number.POSITIVE_INFINITY;
