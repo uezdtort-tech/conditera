@@ -650,7 +650,7 @@ export function useCreateOrder() {
         throw new Error(error.error || `HTTP ${response.status}`);
       }
 
-      return response.json() as Promise<{ orderId: string; paymentUrl: string }>;
+      return response.json() as Promise<{ orderId: string; orderNumber: string; total: number; settlement: { method: string; status: string; amount: number; currency: string; note: string } }>;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cart"] });
