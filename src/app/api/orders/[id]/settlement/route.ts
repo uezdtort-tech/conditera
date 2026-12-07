@@ -25,12 +25,12 @@ export async function GET(
        FROM public.orders o WHERE o.id = $1::uuid LIMIT 1`,
     [id]
   );
-  const order = result.rows[0] as { id: string; user_id: string; confectioner_id: string | null; total: string | number } | undefined;
+  const order = result.rows[0] as { id: string; user_id: string; confectioner_id: string | null; total: string | number; payment_method: string | null } | undefined;
   if (!order) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
-  if (order.payment_method !== "sbp") return NextResponse.json({ error: "Для этого заказа не включён режим прямого расчёта" }, { status: 409 });
   if (order.user_id !== user.id && order.confectioner_id !== user.id) {
     return NextResponse.json({ error: "Нет доступа к этому заказу" }, { status: 403 });
   }
+  if (order.payment_method !== "sbp") return NextResponse.json({ error: "Для этого заказа не включён режим прямого расчёта" }, { status: 409 });
   const eventsResult = await pool.query(
     `SELECT event_type, actor_id::text, actor_role, amount_rub::numeric AS amount_rub,
             currency, method, created_at
@@ -87,16 +87,15 @@ export async function POST(
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
     }
-    if (order.payment_method !== "sbp") {
-      await client.query("ROLLBACK");
-      return NextResponse.json({ error: "Для этого заказа не включён режим прямого расчёта" }, { status: 409 });
-    }
-
     const isBuyer = action === "buyer_sent" && order.user_id === user.id && roles.includes("CUSTOMER");
     const isSeller = action === "seller_received" && order.confectioner_id === user.id && roles.includes("CONFECTIONER");
     if (!isBuyer && !isSeller) {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Это действие недоступно для вашей роли в данном заказе" }, { status: 403 });
+    }
+    if (order.payment_method !== "sbp") {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "Для этого заказа не включён режим прямого расчёта" }, { status: 409 });
     }
 
     const existing = await client.query(
