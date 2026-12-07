@@ -622,7 +622,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const snapshot = await loadConfectionerOrderSnapshot(confectionerId);
     if (!snapshot.legalStatusSnapshot || !["NPD", "PHYSICAL"].includes(snapshot.legalStatusSnapshot.toUpperCase())) {
       return NextResponse.json(
-        { error: "На первом этапе заказы доступны физическим лицам и самозанятым кондитерам. ИП и юридические лица будут подключены на следующем этапе.", code: "LEGAL_ENTITY_STAGE_NOT_AVAILABLE" },
+        { error: "Не удалось подтвердить статус частного кондитера или самозанятого. Профиль должен быть заполнен и подтверждён; ИП и юридические лица подключатся на следующем этапе.", code: "LEGAL_ENTITY_STAGE_NOT_AVAILABLE" },
         { status: 409 }
       );
     }
