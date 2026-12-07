@@ -44,7 +44,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         `
         id, number, status, total, delivery_address, delivery_date,
         delivery_time_window, delivery_cost, payment_status,
-        notes, metadata, confectioner_id, user_id, created_at
+        comment:notes, payment_method:metadata->>payment_method,
+        confectioner_id, user_id, created_at
       `
       );
 
@@ -199,10 +200,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const result = (orders || []).map((o: any) => ({
       ...o,
-      payment_method:
-        typeof o.metadata?.payment_method === "string" ? o.metadata.payment_method : null,
       delivery_time: o.delivery_time_window ?? null,
-      comment: o.notes ?? null,
       confectioner: o.confectioner_id ? confByKey.get(o.confectioner_id) || null : null,
       customer_name: customerNames.get(o.user_id) || "",
       settlement_status: settlementByOrder.get(o.id) || "awaiting_transfer",
