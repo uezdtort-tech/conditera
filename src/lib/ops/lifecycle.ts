@@ -86,7 +86,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
     {
       to: "CONFIRMED",
       roles: ["CONFECTIONER", "ADMIN", "SUPER_ADMIN"],
-      condition: "seller_receipt_required",
+      condition: "settlement_condition_required",
       label: "заказ принят",
       event: "order.accepted",
       notification: "ORDER_ACCEPTED",
