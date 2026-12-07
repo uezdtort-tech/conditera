@@ -122,14 +122,14 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
     category: "orderUpdates",
     title: (v) => `Заказ #${v.orderNumber} создан`,
     body: (v) =>
-      `Ваш заказ на сумму ${v.total} ₽ принят. Кондитер скоро свяжется с вами для подтверждения.`,
+      `Ваш заказ на сумму ${v.total} ₽ создан. Согласуйте детали прямого расчёта с кондитером в чате; Conditera не принимает и не переводит деньги.`,
     defaultChannels: ["in_app", "push", "email"],
   },
   ORDER_CONFIRMED: {
     category: "orderUpdates",
     title: (v) => `Заказ #${v.orderNumber} подтверждён`,
     body: (v) =>
-      `${v.confectionerName || "Кондитер"} подтвердил заказ.${v.deliveryDate ? ` Дата доставки: ${v.deliveryDate}.` : ""}`,
+      `${v.confectionerName || "Кондитер"} подтвердил получение прямого расчёта и принял заказ.${v.deliveryDate ? ` Дата доставки: ${v.deliveryDate}.` : ""}`,
     defaultChannels: ["in_app", "push", "email", "sms"],
   },
   ORDER_STATUS_CHANGED: {
@@ -231,7 +231,7 @@ export const TEMPLATES: Record<Template, TemplateDef> = {
   NEGOTIATION_APPROVED: {
     category: "messages",
     title: () => `Запрос одобрен`,
-    body: (v) => `${v.customerName || "Клиент"} одобрил ваше предложение. Можно переходить к оплате.`,
+    body: (v) => `${v.customerName || "Клиент"} одобрил ваше предложение. Можно перейти к оформлению заказа и согласовать прямой расчёт.`,
     defaultChannels: ["in_app", "push"],
   },
   NEGOTIATION_REJECTED: {
