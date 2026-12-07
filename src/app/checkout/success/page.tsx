@@ -1,19 +1,11 @@
 "use client";
 
 /**
- * /checkout/success — статус заказа после оформления/оплаты.
+ * /checkout/success — статус заказа и отметки сторон о прямом расчёте.
  *
- * Сюда ведут:
- *   • return_url YooKassa:  /checkout/success?orderId=<uuid>   (POST /api/checkout)
- *   • stub payment URL:     /checkout/success?orderId=<uuid>&demo=true (dev без YooKassa)
- *
- * Показывает: номер заказа, состав с параметрами (кастомизация товаров и
- * снимок конфига конструктора), дату/способ получения, СЕРВЕРНЫЕ суммы,
- * человеческие статусы оплаты/заказа. Если оплата ещё pending — кнопка
- * «Оплатить» → POST /api/payment/create {orderId} → redirect на paymentUrl.
- *
- * Данные: GET /api/orders/[id] (auth Bearer/cookie; только свой заказ —
- * ownership-проверка на сервере).
+ * Покупатель отмечает только факт отправки перевода. Получение подтверждает
+ * кондитер вручную; страница никогда не считает это банковской проверкой.
+ * Данные заказа и отметки загружаются с сервера.
  */
 
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -65,15 +57,11 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   REFUNDED: "Возврат оформлен",
 };
 
-const PAYMENT_STATUS_LABELS: Record<string, string> = {
-  pending: "Ожидает оплаты",
-  waiting_for_capture: "Платёж обрабатывается",
-  succeeded: "Оплачено",
-  escrow: "Оплачено (деньги на защищённом счёте)",
-  released: "Оплачено",
-  cancelled: "Платёж отменён",
-  refunded: "Возвращено",
-};
+interface SettlementState {
+  status: "awaiting_transfer" | "buyer_marked_sent" | "seller_confirmed_received";
+  bankVerified: false;
+  events: Array<{ event_type: string; created_at: string }>;
+}
 
 /** custom-позиция: order_items.selected_attributes = снимок конфига конструктора. */
 function isBuilderConfigSnapshot(attrs: Record<string, unknown>): boolean {
@@ -99,13 +87,12 @@ function CheckoutSuccessContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId") || "";
-  const isDemo = searchParams.get("demo") === "true";
-  const isPaymentUpdateMode = searchParams.get("paymentMode") === "stub";
 
   const [order, setOrder] = useState<SuccessOrder | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [paying, setPaying] = useState(false);
+  const [markingSent, setMarkingSent] = useState(false);
+  const [settlement, setSettlement] = useState<SettlementState | null>(null);
 
   const loadOrder = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -131,6 +118,8 @@ function CheckoutSuccessContent() {
         if (data.order) {
           setOrder(data.order);
           setLoadError(null);
+          const settlementRes = await csrfFetch(`/api/orders/${encodeURIComponent(orderId)}/settlement`, { headers });
+          if (settlementRes.ok) setSettlement(await settlementRes.json() as SettlementState);
         } else if (!opts?.silent) {
           setLoadError("Заказ не найден");
         }
@@ -147,60 +136,41 @@ function CheckoutSuccessContent() {
     void loadOrder();
   }, [loadOrder]);
 
-  // P1.1 §9: лёгкий ограниченный polling пока платёж pending. Возврат с
-  // платёжного шлюза часто опережает webhook — раньше страница навсегда
-  // показывала «Ожидает оплаты» до ручного refresh. Ограничение: 15 попыток
-  // × 4 с (~1 мин), потом останавливается (не бесконечный). Refresh страницы
-  // перезапускает цикл — результат не ломается.
-  const paymentPendingRaw = order ? order.payment_status === "pending" : false;
+  // Обновляем только пользовательские отметки, не пытаясь опрашивать банк.
   useEffect(() => {
-    if (!paymentPendingRaw || isPaymentUpdateMode) return;
+    if (!orderId || settlement?.status === "seller_confirmed_received") return;
     let attempts = 0;
-    let cancelled = false;
     const timer = setInterval(() => {
       attempts += 1;
-      if (attempts > 15) {
+      if (attempts > 12) {
         clearInterval(timer);
         return;
       }
-      void loadOrder({ silent: true }).then(() => {
-        if (cancelled) return;
-        // loadOrder обновит order → payment_status изменится → эффект
-        // перезапустится/остановится сам
-      });
-    }, 4000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-    // NB: намеренно НЕ зависим от loadOrder-identity — цикл держится, пока
-    // платёж pending (loadOrder стабилен: useCallback([orderId]))
-  }, [paymentPendingRaw, isPaymentUpdateMode]);
+      void loadOrder({ silent: true });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [orderId, settlement?.status, loadOrder]);
 
-  const paymentPending = paymentPendingRaw;
-
-  async function handlePay() {
-    if (!orderId || paying) return;
-    setPaying(true);
+  async function handleBuyerSent() {
+    if (!orderId || markingSent) return;
+    setMarkingSent(true);
     try {
       const headers = await getSessionAuthHeaders();
-      const res = await csrfFetch("/api/payment/create", {
+      const res = await csrfFetch(`/api/orders/${encodeURIComponent(orderId)}/settlement`, {
         method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId }),
+        headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": `settlement:${orderId}:buyer_sent` },
+        body: JSON.stringify({ action: "buyer_sent" }),
       });
-      const data = (await res.json().catch(() => null)) as
-        | { paymentUrl?: string; error?: string }
-        | null;
-      if (res.ok && data?.paymentUrl) {
-        window.location.href = data.paymentUrl;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        alert(data?.error || "Не удалось сохранить отметку");
         return;
       }
-      alert(data?.error || "Не удалось создать платёж");
+      await loadOrder({ silent: true });
     } catch {
       alert("Ошибка сети — попробуйте ещё раз");
     } finally {
-      setPaying(false);
+      setMarkingSent(false);
     }
   }
 
@@ -224,7 +194,6 @@ function CheckoutSuccessContent() {
     );
   }
 
-  const paid = ["succeeded", "escrow", "released"].includes(order.payment_status);
   const subtotal = order.subtotal ?? order.total;
   const deliveryCost = order.delivery_cost ?? 0;
   const discount = order.discount ?? 0;
@@ -233,33 +202,28 @@ function CheckoutSuccessContent() {
     <div className="container mx-auto px-4 py-8 lg:py-12 max-w-2xl">
       <Card className="p-6 lg:p-8 space-y-5">
         <div className="flex items-start gap-3">
-          {paid ? (
-            <CheckCircle2 className="h-10 w-10 shrink-0 text-emerald-600" aria-hidden="true" />
-          ) : order.payment_status === "cancelled" ? (
+          {order.status === "CANCELLED" ? (
             <XCircle className="h-10 w-10 shrink-0 text-red-500" aria-hidden="true" />
           ) : (
             <Clock className="h-10 w-10 shrink-0 text-amber-500" aria-hidden="true" />
           )}
           <div className="min-w-0">
             <h1 className="font-display text-xl lg:text-2xl font-bold">
-              {paid ? "Заказ оплачен!" : ORDER_STATUS_LABELS[order.status] || "Заказ принят"}
+              {ORDER_STATUS_LABELS[order.status] || "Заказ оформлен"}
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
               Номер заказа: <span className="font-semibold text-foreground">{order.number}</span>
-              {" "}· Оплата: <span className="font-medium text-foreground">
-                {PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}
-              </span>
+              {" "}· Расчёт: <span className="font-medium text-foreground">напрямую между покупателем и кондитером</span>
             </p>
-            {isPaymentUpdateMode && !paid ? (
-              <p className="mt-3 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
-                Сайт работает в режиме обновления платёжного модуля. Заказ сохранён и ожидает оплаты.
-                Сейчас деньги не списываются. После включения онлайн-оплаты возможность оплатить
-                заказ появится в личном кабинете.
-              </p>
-            ) : isDemo && !paid ? (
-              <p className="text-xs text-muted-foreground mt-2">
-                Демо-режим: заказ сохранён и ожидает оплаты.
-              </p>
+            <div className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              Переведите согласованную сумму кондитеру напрямую по СБП. Реквизиты и детали
+              расчёта согласуйте с ним в чате. Conditera не принимает и не переводит деньги.
+              Отметка об отправке — ваше заявление, а не банковское подтверждение.
+            </div>
+            {settlement?.status === "seller_confirmed_received" ? (
+              <p className="mt-2 text-sm font-medium text-emerald-700">Кондитер подтвердил получение средств.</p>
+            ) : settlement?.status === "buyer_marked_sent" ? (
+              <p className="mt-2 text-sm text-muted-foreground">Вы отметили перевод отправленным. Ожидается подтверждение кондитера о фактическом получении.</p>
             ) : null}
           </div>
         </div>
@@ -345,14 +309,14 @@ function CheckoutSuccessContent() {
 
         {/* Действия */}
         <div className="flex flex-col sm:flex-row gap-2 pt-2">
-          {paymentPending && !isPaymentUpdateMode && (
-            <Button onClick={handlePay} disabled={paying} className="flex-1">
-              {paying ? (
+          {settlement?.status !== "buyer_marked_sent" && settlement?.status !== "seller_confirmed_received" && (
+            <Button onClick={handleBuyerSent} disabled={markingSent} className="flex-1">
+              {markingSent ? (
                 <Loader2 className="h-4 w-4 mr-1 animate-spin" />
               ) : (
                 <CreditCard className="h-4 w-4 mr-1" />
               )}
-              {paying ? "Создаём платёж…" : "Оплатить"}
+              {markingSent ? "Сохраняем отметку…" : "Я отправил перевод"}
             </Button>
           )}
           <Button variant="outline" onClick={() => router.push("/dashboard")} className="flex-1">
