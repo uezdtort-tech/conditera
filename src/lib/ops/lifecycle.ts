@@ -798,10 +798,14 @@ export interface NextAction {
   label: string;
 }
 
+const LEGACY_PAID_PAYMENT_STATUSES = new Set(["escrow", "succeeded", "released"]);
+
 /** Производный «следующий шаг» по состояниям. */
 export function deriveNextAction(params: {
   status: string;
   paymentStatus: string;
+  paymentMethod?: string | null;
+  settlementReceived?: boolean;
   confectionerId: string | null;
   hasReservation: boolean;
   qcDone: boolean;
@@ -810,11 +814,17 @@ export function deriveNextAction(params: {
   photoAttached: boolean;
   deliveryType: string | null;
 }): NextAction {
-  const paid = PAID_PAYMENT_STATUSES.has(params.paymentStatus);
+  const settlementSatisfied = params.paymentMethod === "sbp"
+    ? params.settlementReceived === true
+    : LEGACY_PAID_PAYMENT_STATUSES.has(params.paymentStatus);
   switch (params.status) {
     case "PENDING":
     case "NEGOTIATING":
-      if (!paid) return { code: "WAIT_PAYMENT", label: "Ожидание оплаты" };
+      if (!settlementSatisfied) {
+        return params.paymentMethod === "sbp"
+          ? { code: "WAIT_SELLER_RECEIPT", label: "Ожидается подтверждение кондитера о получении перевода" }
+          : { code: "WAIT_PAYMENT", label: "Ожидание оплаты" };
+      }
       if (!params.confectionerId)
         return { code: "ASSIGN", label: "Назначить кондитера" };
       return { code: "PLAN", label: "Спланировать производство" };
