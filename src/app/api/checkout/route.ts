@@ -1,5 +1,5 @@
 /**
- * POST /api/checkout — оформить заказ + создать платёж YooKassa.
+ * POST /api/checkout — оформить заказ с прямым расчётом между сторонами.
  *
  * Flow:
  *   0. Rate limit (5/min, как payment/create) + auth (Supabase session)
@@ -21,7 +21,7 @@
  *   7. Платёж через lib/yookassa — детерминированный Idempotence-Key.
  *   8. Корзину чистим ТОЛЬКО после успешного создания платежа.
  *
- * Возвращает: { orderId, orderNumber, paymentUrl, total, isStub, subtotal,
+ * Возвращает: { orderId, orderNumber, settlement, total, subtotal,
  *               deliveryCost, discount, appliedPromoCode, items[] }
  */
 
@@ -29,7 +29,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { invokeInternalEdgeFunction } from "@/lib/supabase/edge-functions";
 // Единый auth-контракт (Bearer + cookie cd_session): getSession() требовал
 // GoTrue (/auth/v1 — 501-стаб в локальном runtime) и всегда отдавал 401.
 import { getUserFromRequest } from "@/lib/auth";
@@ -40,10 +39,8 @@ import {
   syncEffectiveProductPricesSafe,
 } from "@/lib/price-version";
 import { checkAcceptance } from "@/lib/ops/acceptance"; // P0.5 §29: capacity/inventory/deadline gate
-import { createPayment, isYookassaConfigured, isLocalE2EPaymentStubEnabled, isPaymentStubModeEnabled } from "@/lib/yookassa";
 import { enforceRateLimit, getClientIP, RATE_LIMITS } from "@/lib/rate-limit";
 import { loadConfectionerOrderSnapshot } from "@/lib/confectioner-tariff";
-import { recordFinancialEntrySafe } from "@/lib/financial-ledger";
 import {
   validatePromoCode,
   applyPromoCodeToOrder,
@@ -115,7 +112,8 @@ const CheckoutSchema = z
     promoCode: z.string().max(40).optional(),
     customerName: z.string().min(2).max(100),
     customerPhone: z.string().min(10).max(20),
-    paymentMethod: z.enum(["yookassa", "card", "sbp"]).optional(),
+    // СБП используется сторонами напрямую; платёжный провайдер не вызывается.
+    paymentMethod: z.literal("sbp").optional(),
     // Z-v32 (PR-5): опциональная привязка к принятым переговорам — цена
     // подменяется сервером из negotiations.quoted_price (в теле цены нет).
     negotiationId: z.string().uuid().optional(),
@@ -210,20 +208,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       );
     }
-    // Production checkout is allowed only with a real provider or explicit
-    // PAYMENT_MODE=STUB. STUB creates a real pending order, never a paid one.
-    if (
-      process.env.NODE_ENV === "production" &&
-      !isYookassaConfigured() &&
-      !isLocalE2EPaymentStubEnabled() &&
-      !isPaymentStubModeEnabled()
-    ) {
-      return NextResponse.json(
-        { error: "Онлайн-оплата временно недоступна. Заказ не создан.", code: "PAYMENT_PROVIDER_NOT_CONFIGURED" },
-        { status: 503 }
-      );
-    }
-
+    // Создание заказа не зависит от наличия платёжного провайдера: Conditera не принимает деньги.
     const requestFingerprint = checkoutRequestFingerprint(parsed.data);
 
     // 2. Идемпотентность: один ключ закреплён за одним нормализованным телом.
@@ -703,11 +688,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const total = subtotal + deliveryCost - discount; // рубли
 
-    // Production checkout must never create an unpaid order with a fabricated
-    // confirmation URL. Only a configured YooKassa provider or the explicitly
-    // enabled loopback E2E adapter may proceed to the order INSERT.
-    // PR-2C: аудит привязки цен (metadata.pricing; existing-ключи metadata не трогаем —
-    // объект собирается ниже одним литералом, pricing добавляется отдельным ключом).
+    // Сумма и доступность подтверждены сервером; расчёт выполняется сторонами напрямую.
     const pricingMeta = {
       resolvedAt: new Date().toISOString(),
       currency: "RUB" as const,
@@ -766,7 +747,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         delivery_date: deliveryDate,
         delivery_type: deliveryType,
         notes,
-        payment_method: paymentMethod || "card",
+        payment_method: paymentMethod || "sbp",
         promo_code: appliedPromoCode,
         promo_discount: discount,
         tariff_snapshot: snapshot.tariffSnapshot,
@@ -929,91 +910,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 6. Платёж через lib — детерминированный Idempotence-Key внутри lib
-    let paymentUrl = `/checkout/success?orderId=${order.id}&demo=true&paymentMode=stub`;
-    let yookassaPaymentId: string | null = null;
+    // Conditera не создаёт платежи, платёжные ссылки и финансовые проводки.
 
-    if (!isYookassaConfigured() && !isLocalE2EPaymentStubEnabled()) {
-      console.warn(
-        "[checkout] YooKassa не настроена (YOOKASSA_SHOP_ID/YOOKASSA_SECRET_KEY) — stub payment URL"
-      );
-    } else {
-      // In an explicitly enabled loopback E2E environment, call the adapter
-      // even without provider credentials so it persists a mock_* payment ID.
-      // Production remains fail-closed unless the dedicated local stub guard passes.
-      const paymentResult = await createPayment({
-        amount: total, // рубли
-        description: `Заказ ${order.number} — кондитерский маркетплейс «Уездный кондитер»`,
-        returnUrl: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/success?orderId=${order.id}`,
-        orderId: order.id,
-      });
-
-      if (!paymentResult.success || !paymentResult.payment?.confirmation?.confirmation_url) {
-        console.error("[checkout] Yookassa error:", paymentResult.error);
-        // Заказ оставляем (можно повторить оплату через /api/payment/create),
-        // корзину НЕ чистим
-        return NextResponse.json(
-          { error: "Ошибка создания платежа в Yookassa" },
-          { status: 502 }
-        );
-      }
-
-      yookassaPaymentId = paymentResult.payment.id;
-      paymentUrl = paymentResult.payment.confirmation.confirmation_url;
-    }
-
-    // 7. Запись в payments (существующие колонки 0002) + проверка ошибки.
-    // PAY-2: забираем id записи — нужен для журнала financial_ledger.
-    const { data: paymentRow, error: paymentError } = await supabaseAdmin
-      .from("payments")
-      .insert({
-        order_id: order.id,
-        yookassa_payment_id: yookassaPaymentId,
-        amount: total, // рубли
-        currency: "RUB",
-        status: "pending",
-        // payments.method is a closed payment_method enum; STUB is recorded in metadata.
-        method: "yookassa",
-        metadata: {
-          confirmation_url: paymentUrl,
-          payment_mode: isYookassaConfigured() ? "yookassa" : "stub",
-        },
-      })
-      .select("id")
-      .single();
-
-    if (paymentError) {
-      // Не выдаём confirmation URL без локальной записи платежа: webhook
-      // должен сверить сумму и конкретную попытку оплаты до подтверждения.
-      console.error("[checkout] Payment ledger insert failed:", paymentError.message);
-      return NextResponse.json(
-        { error: "Не удалось зафиксировать платёж. Повторите попытку оплаты.", code: "PAYMENT_LEDGER_UNAVAILABLE" },
-        { status: 503 }
-      );
-    } else {
-      // PAY-2: журнал — платёж создан (lifecycle-запись, amount 0 — деньги
-      // ещё не двигались; финальное +amount напишет webhook payment.succeeded)
-      void recordFinancialEntrySafe({
-        entryType: "payment_created",
-        amount: 0,
-        paymentId: paymentRow?.id ?? null,
-        orderId: order.id,
-        actorId: user.id,
-        idempotencyKey: `pay-created:${yookassaPaymentId ?? paymentRow?.id ?? order.id}`,
-        metadata: {
-          provider: isYookassaConfigured() ? "yookassa" : "stub",
-          mode: process.env.NODE_ENV,
-          total,
-        },
-      });
-    }
-
-    // 8. Корзину чистим только после успешного создания платежа
-    //    (раньше корзина стиралась даже если платёж не создался).
-    //    P1 «серверная корзина»: id от клиента — это client_ref позиции
-    //    (itemId Zustand-корзины), НЕ uuid cart_items. Удаление строго
-    //    в владении пользователя: .eq("user_id", user.id) — иначе admin-клиент
-    //    (RLS bypass) мог бы удалить ЧУЖИЕ строки по перебору uuid.
+    // Корзину очищаем только после успешной фиксации заказа и его позиций.
     const cartItemIds = cartItems
       .map((c) => c.id)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -1029,28 +928,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 9. Уведомление через внутренний Edge Function route (service_role через Kong).
-    try {
-      await invokeInternalEdgeFunction("send-notification", {
-        type: "order_created",
-        orderId: order.number,
-        amount: total, // рубли
-        customer: user.email,
-      });
-    } catch (e) {
-      console.warn("[checkout] Notification send error:", (e as Error).message);
-    }
-
     return NextResponse.json({
       orderId: order.id,
       orderNumber: order.number,
-      paymentUrl,
+      settlement: {
+        method: "sbp_direct",
+        status: "awaiting_party_confirmation",
+        amount: total,
+        currency: "RUB",
+        note: "Покупатель и кондитер рассчитываются напрямую. Conditera не принимает и не переводит деньги. Отметка покупателя об отправке не подтверждает получение средств.",
+      },
       total, // рубли
       subtotal,
       deliveryCost,
       discount,
       appliedPromoCode,
-      isStub: !isYookassaConfigured(),
       items: orderItems.map((i) => ({
         title: i.product_title,
         quantity: i.quantity,
@@ -1071,7 +963,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 /**
  * Ответ на повторный запрос с тем же Idempotency-Key: СУЩЕСТВУЮЩИЙ заказ
- * (позиции + платёж из БД), без создания нового заказа/платежа.
+ * (позиции из БД), без создания нового заказа или финансовой операции.
  */
 async function buildReplayResponse(existing: {
   id: string;
@@ -1081,34 +973,25 @@ async function buildReplayResponse(existing: {
   delivery_cost: number | null;
   discount: number | null;
 }): Promise<Record<string, unknown>> {
-  const [{ data: items }, { data: payments }] = await Promise.all([
-    supabaseAdmin
-      .from("order_items")
-      .select("product_title, quantity, unit_price, total, selected_attributes")
-      .eq("order_id", existing.id),
-    supabaseAdmin
-      .from("payments")
-      .select("yookassa_payment_id, metadata")
-      .eq("order_id", existing.id)
-      .order("created_at", { ascending: false })
-      .limit(1),
-  ]);
-
-  const paymentRow = payments?.[0] || null;
-  const storedUrl = (paymentRow?.metadata as { confirmation_url?: string } | null)
-    ?.confirmation_url;
-  const isStub = !paymentRow?.yookassa_payment_id;
+  const { data: items } = await supabaseAdmin
+    .from("order_items")
+    .select("product_title, quantity, unit_price, total, selected_attributes")
+    .eq("order_id", existing.id);
 
   return {
     orderId: existing.id,
     orderNumber: existing.number,
-    paymentUrl:
-      storedUrl || `/checkout/success?orderId=${existing.id}${isStub ? "&demo=true" : ""}`,
+    settlement: {
+      method: "sbp_direct",
+      status: "awaiting_party_confirmation",
+      amount: existing.total,
+      currency: "RUB",
+      note: "Расчёт выполняется покупателем и кондитером напрямую. Conditera не принимает и не переводит деньги.",
+    },
     total: existing.total,
     subtotal: existing.subtotal ?? 0,
     deliveryCost: existing.delivery_cost ?? 0,
     discount: existing.discount ?? 0,
-    isStub,
     idempotentReplay: true,
     items: (items || []).map((i) => ({
       title: i.product_title,
