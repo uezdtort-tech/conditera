@@ -177,9 +177,16 @@ export function useRealUpdateOrderStatus(options?: { onSuccess?: () => void }) {
       }
       return res.json();
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["orders-real"] });
-      toast.success(`Статус заказа изменён: ${variables.status}`);
+      const directResolutionRequired =
+        variables.status === "CANCELLED" &&
+        (data as { directSettlementRequiresResolution?: boolean })?.directSettlementRequiresResolution;
+      if (directResolutionRequired) {
+        toast.info("Заказ отменён. Поскольку кондитер подтвердил получение перевода, вопрос возврата стороны решают напрямую — Conditera не переводит деньги.");
+      } else {
+        toast.success(`Статус заказа изменён: ${variables.status}`);
+      }
       options?.onSuccess?.();
     },
     onError: (error: Error) => {
