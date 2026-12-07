@@ -26,6 +26,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import type { PoolClient } from "pg";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -180,6 +181,8 @@ function isValidRuPhone(raw: string): boolean {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  let idempotencyLockClient: PoolClient | null = null;
+  let idempotencyLockKey: string | null = null;
   try {
     // 0. Rate limit — деньги, тот же пресет что и payment/create
     const ip = getClientIP(request);
@@ -214,6 +217,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // 2. Идемпотентность: один ключ закреплён за одним нормализованным телом.
     //    Тот же ключ с другим payload — 409, а не replay чужого заказа.
     const idempotencyKey = extractIdempotencyKey(request);
+    // В live-схеме уникальный индекс 0060 отсутствует. Session advisory lock
+    // сериализует checkout с одинаковым ключом даже до миграции индекса.
+    if (idempotencyKey) {
+      idempotencyLockKey = `checkout:${user.id}:${idempotencyKey}`;
+      idempotencyLockClient = await getPool().connect();
+      await idempotencyLockClient.query(
+        "SELECT pg_advisory_lock(hashtextextended($1, 0))",
+        [idempotencyLockKey]
+      );
+    }
     if (idempotencyKey) {
       const since = new Date(Date.now() - IDEMPOTENCY_TTL_MINUTES * 60 * 1000).toISOString();
       const existingResult = await getPool().query(
@@ -996,6 +1009,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { error: "Внутренняя ошибка" },
       { status: 500 }
     );
+  } finally {
+    if (idempotencyLockClient) {
+      try {
+        if (idempotencyLockKey) {
+          await idempotencyLockClient.query(
+            "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+            [idempotencyLockKey]
+          );
+        }
+      } catch (unlockError) {
+        console.error("[checkout] advisory lock release failed:", (unlockError as Error).message);
+      } finally {
+        idempotencyLockClient.release();
+      }
+    }
   }
 }
 
