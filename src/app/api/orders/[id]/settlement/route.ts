@@ -76,12 +76,12 @@ export async function POST(
   try {
     await client.query("BEGIN");
     const orderResult = await client.query(
-      `SELECT id, user_id::text, confectioner_id::text, total::numeric AS total, payment_method, status::text AS status
+      `SELECT id, number, user_id::text, confectioner_id::text, total::numeric AS total, payment_method, status::text AS status
          FROM public.orders WHERE id = $1::uuid FOR UPDATE`,
       [id]
     );
     const order = orderResult.rows[0] as {
-      id: string; user_id: string; confectioner_id: string | null; total: string | number; payment_method: string | null; status: string;
+      id: string; number: string; user_id: string; confectioner_id: string | null; total: string | number; payment_method: string | null; status: string;
     } | undefined;
     if (!order) {
       await client.query("ROLLBACK");
@@ -140,6 +140,23 @@ export async function POST(
       event = replay.rows[0];
     }
     await client.query("COMMIT");
+    if (inserted.rows.length > 0) {
+      const recipientId = action === "buyer_sent" ? order.confectioner_id : order.user_id;
+      const template = action === "buyer_sent" ? "SETTLEMENT_SENT" : "SETTLEMENT_RECEIVED";
+      if (recipientId) {
+        void import("@/lib/notifications").then(({ sendNotification }) =>
+          sendNotification({
+            userId: recipientId,
+            template,
+            vars: { orderNumber: order.number, amount: Number(order.total) },
+            metadata: { orderId: id, settlementEventId: event.id, bankVerified: false },
+            dedupKey: `settlement:${id}:${action}`,
+          }).catch((notificationError) => {
+            console.warn("[orders/settlement] notification failed:", notificationError);
+          })
+        );
+      }
+    }
     return NextResponse.json({
       orderId: id,
       action,
