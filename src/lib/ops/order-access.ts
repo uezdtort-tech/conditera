@@ -19,6 +19,7 @@ export interface OrderRowLite {
   user_id: string;
   confectioner_id: string | null;
   payment_status: string;
+  payment_method: string | null;
   delivery_date: string | null;
   delivery_time_window: string | null;
   delivery_time: string | null;
@@ -39,6 +40,7 @@ export async function loadOrderLite(orderId: string): Promise<OrderRowLite | nul
     user_id: string;
     confectioner_id: string | null;
     payment_status: string;
+    payment_method: string | null;
     delivery_date: string | null;
     delivery_time_window: string | null;
     delivery_time: string | null;
@@ -49,7 +51,7 @@ export async function loadOrderLite(orderId: string): Promise<OrderRowLite | nul
     is_draft: boolean | null;
   }>(
     `SELECT id::text, number, status::text, user_id::text, confectioner_id::text,
-            payment_status::text,
+            payment_status::text, payment_method::text,
             to_char(delivery_date, 'YYYY-MM-DD') AS delivery_date,
             delivery_time_window, delivery_time, delivery_type, delivery_city,
             total, created_at, is_draft
@@ -65,6 +67,7 @@ export async function loadOrderLite(orderId: string): Promise<OrderRowLite | nul
     user_id: r.user_id,
     confectioner_id: r.confectioner_id,
     payment_status: r.payment_status,
+    payment_method: r.payment_method,
     delivery_date: r.delivery_date,
     delivery_time_window: r.delivery_time_window,
     delivery_time: r.delivery_time,
