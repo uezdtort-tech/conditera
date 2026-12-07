@@ -47,7 +47,6 @@ import { loadConfectionerOrderSnapshot } from "@/lib/confectioner-tariff";
 import { buildAcceptanceSnapshot, type AcceptanceSnapshot } from "@/lib/ops/snapshot";
 import { safeJsonBody, HttpError, handleRouteError } from "@/lib/http-helpers";
 import { calculateDelivery } from "@/lib/finance";
-import { getPool } from "@/lib/postgrest/pool";
 import {
   resolveCurrentPriceSafe,
   syncEffectiveProductPricesSafe,
@@ -93,14 +92,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         { status: 401 }
       );
     }
-    return NextResponse.json(
-      {
-        error: "Этот устаревший способ создания заказа отключён. Используйте основное оформление: заказ с прямым расчётом по СБП, серверной проверкой цены и защитой от повторного создания.",
-        code: "CHECKOUT_REQUIRED",
-      },
-      { status: 409 }
-    );
-
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
 
@@ -115,8 +106,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .select(
         `
         id, number, status, total, delivery_address, delivery_date,
-        delivery_time, delivery_cost, payment_method, payment_status,
-        comment, confectioner_id, user_id, created_at
+        delivery_time_window, delivery_cost, payment_status,
+        notes, metadata, confectioner_id, user_id, created_at
       `
       );
 
@@ -154,18 +145,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const { data: items } = await supabaseAdmin
         .from("order_items")
         .select(
-          "id, order_id, product_id, title, image, price, product_title, product_image, unit_price, quantity, customization"
+          "id, order_id, product_id, product_title, product_image, unit_price, quantity, selected_attributes, total"
         )
         .in("order_id", orderIds);
       for (const raw of items || []) {
         const item = {
           ...raw,
-          title: raw.title || raw.product_title || null,
-          image: raw.image || raw.product_image || null,
-          price:
-            Number(raw.price) > 0
-              ? Number(raw.price)
-              : Number(raw.unit_price ?? 0),
+          title: raw.product_title || null,
+          image: raw.product_image || null,
+          price: Number(raw.unit_price ?? 0),
+          customization: raw.selected_attributes ?? null,
         };
         const arr = itemsByOrder.get(item.order_id) || [];
         arr.push(item);
@@ -273,6 +262,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const result = (orders || []).map((o: any) => ({
       ...o,
+      payment_method:
+        typeof o.metadata?.payment_method === "string" ? o.metadata.payment_method : null,
+      delivery_time: o.delivery_time_window ?? null,
+      comment: o.notes ?? null,
       confectioner: o.confectioner_id ? confByKey.get(o.confectioner_id) || null : null,
       customer_name: customerNames.get(o.user_id) || "",
       settlement_status: settlementByOrder.get(o.id) || "awaiting_transfer",
@@ -314,6 +307,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 401 }
       );
     }
+
+    return NextResponse.json(
+      {
+        error: "Этот устаревший способ создания заказа отключён. Используйте основное оформление: заказ с прямым расчётом между покупателем и кондитером, серверной проверкой цены и защитой от повторного создания.",
+        code: "CHECKOUT_REQUIRED",
+      },
+      { status: 409 }
+    );
 
     // 1. Anti-fraud: не более 5 заказов в час с IP
     const { checkFraudLimit } = await import("@/lib/anti-fraud");
