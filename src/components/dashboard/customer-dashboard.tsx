@@ -770,7 +770,7 @@ export function CustomerDashboard() {
                                   ? "Картой"
                                   : order.paymentMethod === "cash"
                                   ? "Наличными"
-                                  : "СБП"}
+                                  : "СБП напрямую кондитеру"}
                               </div>
                             </div>
                           </div>
