@@ -409,7 +409,7 @@ export function ConfectionerDashboard() {
                 <SidebarTab icon={ShoppingBag} label="Заказы" badge={String(myOrders.length)} active={activeTab === "orders"} onClick={() => setActiveTab("orders")} />
                 <SidebarTab icon={MessagesSquare} label="Чат" active={activeTab === "chat"} onClick={() => setActiveTab("chat")} />
                 <SidebarTab icon={Package} label="Каталог" badge={String(myProducts.length)} active={activeTab === "products"} onClick={() => setActiveTab("products")} />
-                <SidebarTab icon={Coins} label="Финансы" active={activeTab === "finance"} onClick={() => setActiveTab("finance")} />
+                <SidebarTab icon={Coins} label="Расчёты сторон" active={activeTab === "finance"} onClick={() => setActiveTab("finance")} />
                 <SidebarTab icon={Calculator} label="НПД и налоги" active={activeTab === "tax"} onClick={() => setActiveTab("tax")} />
                 <SidebarTab icon={Gift} label="Акции" badge={String(promotionsCount)} active={activeTab === "promotions"} onClick={() => setActiveTab("promotions")} />
                 <SidebarTab icon={ChefHat} label="Рецепты" active={activeTab === "recipes"} onClick={() => setActiveTab("recipes")} />
@@ -1042,11 +1042,11 @@ export function ConfectionerDashboard() {
                 <Card className="p-4">
                   <h3 className="font-semibold mb-3">Калькулятор налогов</h3>
                   <p className="text-xs text-muted-foreground mb-3">
-                    Расчёт для заказа на 5 000 ₽ (после комиссии платформы)
+                    Пример налога для заказа на 5 000 ₽
                   </p>
                   <div className="grid sm:grid-cols-2 gap-3">
                     {[false, true].map((isLegal) => {
-                      const amount = 4250; // ~5000 - 15% commission
+                      const amount = 5000; // прямой расчёт без удержания комиссии Conditera
                       const tax = calculateTaxByLegalStatus(amount, confectioner.legalInfo, isLegal);
                       return (
                         <div key={String(isLegal)} className="p-3 border border-border rounded-lg">
@@ -1060,7 +1060,7 @@ export function ConfectionerDashboard() {
                             {tax.details}
                           </div>
                           <div className="mt-2 pt-2 border-t flex justify-between text-xs">
-                            <span className="text-muted-foreground">К выплате:</span>
+                            <span className="text-muted-foreground">После налога:</span>
                             <span className="font-semibold text-emerald-600">{formatCurrency(amount - tax.tax)}</span>
                           </div>
                         </div>
