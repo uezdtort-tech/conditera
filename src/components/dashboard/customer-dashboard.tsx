@@ -231,7 +231,7 @@ export function CustomerDashboard() {
       queryClient.invalidateQueries({ queryKey: ["orders-real"] });
       if ((data as { directSettlementRequiresResolution?: boolean })?.directSettlementRequiresResolution) {
         toast.info("Заказ отменён", {
-          description: "Кондитер подтвердил получение перевода. Возврат или иной взаиморасчёт стороны согласуют напрямую; Conditera не переводит деньги.",
+          description: "В заказе уже есть отметка о переводе. Если деньги были отправлены или получены, возврат или иной взаиморасчёт стороны согласуют напрямую; Conditera не переводит деньги.",
         });
       } else {
         toast.success("Заказ отменён");
