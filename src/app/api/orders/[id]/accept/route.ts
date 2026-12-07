@@ -56,9 +56,9 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
       return NextResponse.json({ error: `Заказ уже ${order.status}` }, { status: 400 });
     }
 
-    // Единый lifecycle engine атомарно проверяет оплату/наличные,
+    // Единый lifecycle engine атомарно проверяет отметку кондитера о прямом получении,
     // принадлежность заказа кондитеру, статус и конкурентные переходы.
-    // Прямой UPDATE здесь запрещён: он позволял принимать неоплаченные заказы.
+    // Прямой UPDATE здесь запрещён: он позволял принимать заказы без подтверждения получения.
     try {
       const transition = await applyOrderTransition({
         orderId,
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<N
         const status =
           err.code === "ORDER_NOT_FOUND" ? 404 :
           err.code === "FORBIDDEN_ROLE" ? 403 :
-          err.code === "PAYMENT_NOT_CONFIRMED" ? 422 : 409;
+          (err.code === "PAYMENT_NOT_CONFIRMED" || err.code === "SETTLEMENT_NOT_ACKNOWLEDGED") ? 422 : 409;
         return NextResponse.json(
           { error: err.code, message: err.message, detail: err.detail },
           { status }
