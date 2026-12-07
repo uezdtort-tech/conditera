@@ -213,7 +213,7 @@ export function CustomerDashboard() {
     retry: 1,
   });
 
-  // Отмена заказа (POST /api/orders/[id]/cancel — с возвратом денег, если оплачен)
+  // Отмена заказа; для прямого СБП Conditera не инициирует возврат.
   const cancelOrderMutation = useMutation({
     mutationFn: async (orderId: string) => {
       const headers = await getSessionAuthHeaders(await getCsrfToken());
@@ -227,11 +227,15 @@ export function CustomerDashboard() {
       if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
       return body;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["orders-real"] });
-      toast.success("Заказ отменён", {
-        description: "Если заказ был оплачен — деньги вернутся автоматически",
-      });
+      if ((data as { directSettlementRequiresResolution?: boolean })?.directSettlementRequiresResolution) {
+        toast.info("Заказ отменён", {
+          description: "Кондитер подтвердил получение перевода. Возврат или иной взаиморасчёт стороны согласуют напрямую; Conditera не переводит деньги.",
+        });
+      } else {
+        toast.success("Заказ отменён");
+      }
     },
     onError: (error: Error) => {
       toast.error("Не удалось отменить заказ", { description: error.message });
