@@ -96,7 +96,7 @@ export function computeOrderRisk(input: RiskInput): RiskResult {
       reasons.push("SETTLEMENT_NOT_ACKNOWLEDGED");
       details.push("Кондитер ещё не подтвердил получение прямого перевода.");
     }
-  } else if (!["escrow", "succeeded", "released"].includes(order.paymentStatus)) {
+  } else if (order.paymentMethod !== "cash" && !["escrow", "succeeded", "released"].includes(order.paymentStatus)) {
     reasons.push("PAYMENT_NOT_CONFIRMED");
     details.push("Платёж через платёжный провайдер не подтверждён.");
   }
