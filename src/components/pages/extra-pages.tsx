@@ -2049,8 +2049,8 @@ export function CheckoutPage() {
                     Conditera не проводит и не подтверждает банковские операции.
                   </p>
                   <div>
-                    <Button onClick={() => navigate("dashboard-customer", { tab: "orders" })}>
-                      Мои заказы в личном кабинете
+                    <Button onClick={() => window.location.assign(`/checkout/success?orderId=${encodeURIComponent(orderResult.orderId)}`)}>
+                      Открыть заказ и отметить перевод
                     </Button>
                   </div>
                 </div>
