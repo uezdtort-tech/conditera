@@ -115,6 +115,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const user = await getUserFromRequest(request);
     if (!user) return unauthorizedResponse();
+    return NextResponse.json(
+      { error: "В первом этапе Conditera не выполняет выплаты пользователям.", code: "DIRECT_SETTLEMENT_NO_PLATFORM_PAYOUT" },
+      { status: 409 }
+    );
+
 
     // pay3: выплаты — только для кондитеров (прежде POST принимал любой
     // аутентифицированный запрос на любую сумму без связи с балансом)
@@ -227,6 +232,10 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     if (!hasRole(user, ADMIN_PAYOUT_MANAGE_ROLES)) {
       return forbiddenResponse("Только ADMIN/SUPER_ADMIN");
     }
+    return NextResponse.json(
+      { error: "В первом этапе Conditera не выполняет выплаты пользователям.", code: "DIRECT_SETTLEMENT_NO_PLATFORM_PAYOUT" },
+      { status: 409 }
+    );
 
     const { data: body, error: parseErr } = await safeJsonBody<PatchPayoutBody>(request);
     if (parseErr) {
