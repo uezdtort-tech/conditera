@@ -44,8 +44,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         `
         id, number, status, total, delivery_address, delivery_date,
         delivery_time_window, delivery_cost, payment_status,
-        comment:notes, payment_method:metadata->>payment_method,
-        confectioner_id, user_id, created_at
+        notes, metadata, confectioner_id, user_id, created_at
       `
       );
 
@@ -198,15 +197,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    const result = (orders || []).map((o: any) => ({
-      ...o,
+    const result = (orders || []).map((o: any) => {
+      const { metadata, ...safeOrder } = o;
+      return {
+      ...safeOrder,
+      payment_method:
+        typeof metadata?.payment_method === "string" ? metadata.payment_method : null,
       delivery_time: o.delivery_time_window ?? null,
+      comment: o.notes ?? null,
       confectioner: o.confectioner_id ? confByKey.get(o.confectioner_id) || null : null,
       customer_name: customerNames.get(o.user_id) || "",
       settlement_status: settlementByOrder.get(o.id) || "awaiting_transfer",
       settlement_bank_verified: false,
       items: itemsByOrder.get(o.id) || [],
-    }));
+      };
+    });
 
     return NextResponse.json({ orders: result });
   } catch (error: any) {
