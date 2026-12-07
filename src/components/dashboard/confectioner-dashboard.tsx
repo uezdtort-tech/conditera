@@ -108,7 +108,6 @@ import {
   ConfectionerRemindersTab,
 } from "@/components/dashboard/confectioner-extra-tabs";
 import { ConfectionerPaymentTab } from "@/components/dashboard/confectioner-payment-tab";
-import { ConfectionerNpdVerification } from "@/components/dashboard/confectioner-npd-verification";
 import { ConfectionerInquiriesTab } from "@/components/dashboard/confectioner-inquiries-tab";
 import { ConfectionerChannelTab } from "@/components/dashboard/confectioner-channel-tab";
 import { ConfectionerTastingTab } from "@/components/dashboard/confectioner-tasting-tab";
