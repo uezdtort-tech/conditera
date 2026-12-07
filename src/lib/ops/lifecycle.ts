@@ -67,7 +67,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
     {
       to: "CONFIRMED",
       roles: ["CONFECTIONER", "ADMIN", "SUPER_ADMIN"],
-      condition: "payment_confirmed_or_cash",
+      condition: "seller_receipt_required",
       label: "заказ принят",
       event: "order.accepted",
       notification: "ORDER_CONFIRMED",
@@ -86,7 +86,7 @@ export const ORDER_TRANSITIONS: Record<string, TransitionDef[]> = {
     {
       to: "CONFIRMED",
       roles: ["CONFECTIONER", "ADMIN", "SUPER_ADMIN"],
-      condition: "payment_confirmed_or_cash",
+      condition: "seller_receipt_required",
       label: "заказ принят",
       event: "order.accepted",
       notification: "ORDER_ACCEPTED",
@@ -357,8 +357,6 @@ interface OrderRow {
   category_slug: string | null;
 }
 
-const PAID_PAYMENT_STATUSES = new Set(["escrow", "succeeded", "released"]);
-
 /**
  * Применить переход жизненного цикла. Атомарно (FOR UPDATE + CAS),
  * с проверкой условий, событием, историей и side effects.
@@ -450,14 +448,23 @@ export async function applyOrderTransition(
       );
     }
 
-    if (def.condition === "payment_confirmed_or_cash") {
-      const paid = PAID_PAYMENT_STATUSES.has(order.payment_status);
-      const cash = order.payment_method === "cash";
-      if (!paid && !cash) {
+    if (def.condition === "seller_receipt_required") {
+      // Не доверяем orders.payment_status/payments: Conditera не является
+      // платёжным провайдером. Нужна явная отметка кондитера о фактическом
+      // получении денег, записанная отдельным append-only событием.
+      const receipt = await client.query(
+        `SELECT 1
+           FROM public.order_settlement_events
+          WHERE order_id = $1::uuid
+            AND event_type = 'seller_received'
+          LIMIT 1`,
+        [input.orderId]
+      );
+      if (receipt.rowCount === 0) {
         throw new LifecycleError(
           "PAYMENT_NOT_CONFIRMED",
-          "Оплата не подтверждена — переход невозможен",
-          `payment_status=${order.payment_status}`
+          "Кондитер ещё не подтвердил получение расчёта напрямую от покупателя",
+          "seller_receipt_acknowledgement_missing"
         );
       }
     }
