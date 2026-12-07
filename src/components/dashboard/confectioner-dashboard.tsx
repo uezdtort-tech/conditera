@@ -646,7 +646,9 @@ export function ConfectionerDashboard() {
                       ? { label: "Кондитер подтвердил получение", color: "bg-emerald-100 text-emerald-800" }
                       : order.settlementStatus === "buyer_marked_sent"
                         ? { label: "Покупатель отметил отправку", color: "bg-amber-100 text-amber-800" }
-                        : PAYMENT_STATUS_LABELS[order.paymentStatus];
+                        : order.paymentMethod === "sbp"
+                          ? { label: "Ожидается прямой расчёт", color: "bg-amber-100 text-amber-800" }
+                          : PAYMENT_STATUS_LABELS[order.paymentStatus];
                     return (
                       <Card
                         key={order.id}
