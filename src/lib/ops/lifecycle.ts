@@ -206,7 +206,7 @@ export function isTransitionAllowed(from: string, to: string): TransitionDef | n
 export type LifecycleErrorCode =
   | "INVALID_TRANSITION"
   | "FORBIDDEN_ROLE"
-  | "PAYMENT_NOT_CONFIRMED"
+  | "SETTLEMENT_NOT_ACKNOWLEDGED"
   | "ASSIGNMENT_REQUIRED"
   | "QC_GATE_FAILED"
   | "READY_PHOTO_REQUIRED"
@@ -459,7 +459,7 @@ export async function applyOrderTransition(
       );
       if (receipt.rowCount === 0) {
         throw new LifecycleError(
-          "PAYMENT_NOT_CONFIRMED",
+          "SETTLEMENT_NOT_ACKNOWLEDGED",
           "Кондитер ещё не подтвердил получение расчёта напрямую от покупателя",
           "seller_receipt_acknowledgement_missing"
         );
