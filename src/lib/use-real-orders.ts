@@ -183,7 +183,7 @@ export function useRealUpdateOrderStatus(options?: { onSuccess?: () => void }) {
         variables.status === "CANCELLED" &&
         (data as { directSettlementRequiresResolution?: boolean })?.directSettlementRequiresResolution;
       if (directResolutionRequired) {
-        toast.info("Заказ отменён. Поскольку кондитер подтвердил получение перевода, вопрос возврата стороны решают напрямую — Conditera не переводит деньги.");
+        toast.info("Заказ отменён. В заказе уже есть отметка о переводе. Возврат или иной взаиморасчёт стороны решают напрямую — Conditera не переводит деньги.");
       } else {
         toast.success(`Статус заказа изменён: ${variables.status}`);
       }
