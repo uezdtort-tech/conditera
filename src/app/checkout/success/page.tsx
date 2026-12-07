@@ -10,7 +10,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, Clock, CreditCard, Loader2, PackageCheck, XCircle } from "lucide-react";
+import { Clock, CreditCard, Loader2, PackageCheck, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
