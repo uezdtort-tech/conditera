@@ -27,6 +27,8 @@ export interface ApiOrder {
   delivery_cost?: number | null;
   payment_method?: string | null;
   payment_status?: string | null;
+  settlement_status?: "awaiting_transfer" | "buyer_marked_sent" | "seller_confirmed_received";
+  settlement_bank_verified?: false;
   comment?: string | null;
   confectioner_id?: string | null;
   user_id: string;
@@ -91,6 +93,7 @@ export function mapApiOrderToStoreOrder(raw: ApiOrder): Order {
     deliveryCost: Number(raw.delivery_cost) || 0,
     createdAt: raw.created_at,
     paymentMethod: (["card", "cash", "split", "sbp"].includes(method) ? method : "sbp") as Order["paymentMethod"],
+    settlementStatus: raw.settlement_status || "awaiting_transfer",
     paymentStatus: (VALID_PAYMENT_STATUSES.has(paymentStatus)
       ? PAYMENT_STATUS_ALIASES[paymentStatus] || paymentStatus
       : "pending") as Order["paymentStatus"],
