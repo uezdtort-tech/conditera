@@ -311,7 +311,10 @@ export async function POST(request: NextRequest) {
     if (!order) {
       console.warn(`[webhook] Order ${orderId} not found in DB`);
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
-    } 
+    }
+    const orderMetadata = (order.metadata ?? {}) as Record<string, unknown>;
+    const paymentMethod = typeof orderMetadata.payment_method === "string" ? orderMetadata.payment_method : null;
+
     // Восстанавливаем точную локальную payment-запись только после PAY-1
     // provider re-fetch, и только если сумма/валюта совпадают с текущим заказом.
     // Это закрывает редкий сбой, когда YooKassa создала платёж, а checkout не
@@ -735,7 +738,7 @@ export async function POST(request: NextRequest) {
             orderNumber: order.number,
             amount: order.total,
             customerName,
-            paymentMethod: order.payment_method,
+            paymentMethod: paymentMethod,
           });
         } catch (e) {
           console.warn("[webhook] Telegram payment notification failed:", e);
@@ -765,7 +768,7 @@ export async function POST(request: NextRequest) {
                 orderNumber: order.number,
                 customerName,
                 amount: order.total,
-                paymentMethod: order.payment_method,
+                paymentMethod: paymentMethod,
               },
             });
           } catch (e) {
