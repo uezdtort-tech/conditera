@@ -1187,7 +1187,7 @@ export interface Order {
   deliveryTime?: string;
   deliveryCost: number;
   createdAt: string;
-  paymentMethod: "card" | "cash" | "split";
+  paymentMethod: "card" | "cash" | "split" | "sbp";
   paymentStatus: "pending" | "paid" | "escrow" | "released" | "refunded";
   comment?: string;
 }
