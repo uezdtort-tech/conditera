@@ -61,12 +61,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const { data: order, error } = await supabaseAdmin
       .from("orders")
-      .select("id, number, total, user_id, payment_status, status")
+      .select("id, number, total, user_id, payment_status, payment_method, status")
       .eq("id", orderId)
       .maybeSingle();
 
     if (error || !order) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
     if (order.user_id !== user.id) return NextResponse.json({ error: "Нет доступа" }, { status: 403 });
+    // Заказы первого этапа рассчитываются сторонами напрямую. Нельзя создать
+    // для них платёж через старый YooKassa endpoint даже прямым HTTP-вызовом.
+    if (order.payment_method === "sbp") {
+      return NextResponse.json(
+        { error: "Для этого заказа расчёт выполняется покупателем и кондитером напрямую. Conditera не создаёт платёж.", code: "DIRECT_SETTLEMENT_ONLY" },
+        { status: 409 }
+      );
+    }
     if (PAID_ORDER_STATUSES.has(order.payment_status)) {
       return NextResponse.json({ error: "Заказ уже оплачен" }, { status: 400 });
     }
